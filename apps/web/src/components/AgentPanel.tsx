@@ -1,13 +1,5 @@
 import { GitHubIdentity } from "./GitHubIdentity";
-import { githubRequest } from "../api/github";
-import {
-  bindingKeys,
-  githubContext,
-  readGithubBindings,
-  route,
-  type Repo,
-  pullIntent,
-} from "../state/github-identity.ts";
+import { githubContext, pullIntent } from "../state/github-identity.ts";
 import { useLocale } from "./Locale";
 import {
   chatMode,
@@ -197,14 +189,9 @@ export function AgentPanel({
     title: string;
     login?: string;
     pr?: string;
+    prompt?: string;
   }>();
   const [githubName, setGithubName] = useState("");
-  const [routeVersion, refreshRoutes] = useState(0);
-  useEffect(() => {
-    const refresh = () => refreshRoutes((v) => v + 1);
-    window.addEventListener("fq-github-routes", refresh);
-    return () => window.removeEventListener("fq-github-routes", refresh);
-  }, []);
   const githubScope = JSON.stringify([project?.id, agent.session?.id]);
   useEffect(() => {
     showGithub(undefined);
@@ -515,26 +502,6 @@ export function AgentPanel({
   const localCommand = exactCommand(draft);
   const prIntent = pullIntent(draft);
   const prNumber = draft.match(/#([1-9][0-9]*)/)?.[1];
-  useEffect(() => {
-    if (!project?.id || githubIntent) return;
-    let current = true;
-    setGithubName("");
-    githubRequest<Repo>("context", { project: project.id })
-      .then((repo) => {
-        if (!current) return;
-        const saved = readGithubBindings(
-          bindingKeys(repo, agent.session?.id ?? "", prNumber),
-          repo.repo,
-        );
-        setGithubName(route(Object.values(saved), saved).account?.login ?? "");
-      })
-      .catch(() => {
-        if (current) setGithubName("");
-      });
-    return () => {
-      current = false;
-    };
-  }, [githubScope, prNumber, githubIntent, routeVersion]);
   const slashQuery = prIntent ? null : commandQuery(draft);
   const commands = matchCommands(draft);
   const selectedIndex = Math.min(
@@ -673,7 +640,8 @@ export function AgentPanel({
       : [];
   const submit = async () => {
     if (prIntent) {
-      showGithub(prIntent);
+      if (!githubIntent)
+        showGithub({ ...prIntent, pr: prNumber, prompt: draft });
       return;
     }
     if (localCommand) {
@@ -1070,31 +1038,38 @@ export function AgentPanel({
           )}
         </Modal>
       )}
-      {githubIntent && (
-        <GitHubIdentity
-          key={githubScope}
-          intent={githubIntent}
-          onChange={setGithubName}
-          project={project?.id}
-          session={agent.session?.id ?? ""}
-          close={() => showGithub(undefined)}
-        />
-      )}
       <div className="fq-agent-composer">
-        <button
-          type="button"
-          className="fq-github-button"
-          aria-label={githubChinese ? "GitHub 身份" : "GitHub identity"}
-          onClick={() => showGithub(prIntent ?? { title: "", pr: prNumber })}
-        >
-          GitHub ·{" "}
-          {githubName
-            ? "@" + githubName
-            : githubChinese
-              ? "选择身份"
-              : "Identity"}{" "}
-          ▾
-        </button>
+        {project?.id ? (
+          <GitHubIdentity
+            key={githubScope}
+            intent={githubIntent}
+            pr={githubIntent ? githubIntent.pr : prNumber}
+            onChange={setGithubName}
+            project={project.id}
+            session={agent.session?.id ?? ""}
+            start={() =>
+              showGithub({
+                ...prIntent,
+                title: prIntent?.title ?? "",
+                pr: prNumber,
+                prompt: prIntent ? draft : undefined,
+              })
+            }
+            close={(created) => {
+              showGithub(undefined);
+              if (created && draft === githubIntent?.prompt) setDraft("");
+            }}
+          />
+        ) : (
+          githubIntent && (
+            <div className="fq-gh-hint" role="status">
+              {githubChinese
+                ? "请先打开 GitHub 仓库。"
+                : "Open a GitHub repository first."}
+              <button onClick={() => showGithub(undefined)}>×</button>
+            </div>
+          )
+        )}
         {(progress || experiment.enabled) && (
           <div
             className="fq-experiment"

@@ -1,6 +1,7 @@
 import { githubRequest as call } from "../api/github";
-import { useState, useEffect } from "react";
-import { Modal } from "./Modal";
+import { useState, useEffect, useRef, useId } from "react";
+import { Credentials } from "./Credentials";
+import { UIIcon } from "./UIIcon";
 import { CloseButton } from "./CloseButton";
 import { useLocale } from "./Locale";
 import {
@@ -16,38 +17,52 @@ import {
 } from "../state/github-identity.ts";
 import "./credentials.css";
 
-type Intent = { login?: string; title: string; pr?: string };
+type Intent = { login?: string; title: string };
 type Props = {
-  session: string;
-  project?: string;
-  intent: Intent;
-  close: () => void;
-  onChange: (login: string) => void;
+  project: string;
+  session?: string;
+  pr?: string;
+  intent?: Intent;
+  source?: boolean;
+  onBusy?: (busy: boolean) => void;
+  close?: (created: boolean) => void;
+  start?: () => void;
+  onChange?: (login: string) => void;
 };
 export function GitHubIdentity({
-  session,
+  session = "",
   project,
   intent,
+  pr,
+  source,
+  onBusy,
   close,
+  start,
   onChange,
 }: Props) {
+  const menu = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const id = useId();
+  const [manage, setManage] = useState(false);
+  const [version, refresh] = useState(0);
+  const [unavailable, setUnavailable] = useState(false);
+  const [expanded, expand] = useState(false);
   const { chinese } = useLocale();
   const t = (en: string, zh: string) => (chinese ? zh : en);
   const scopes = {
-    task: t("Next PR", "下一次 PR"),
-    session: t("This chat", "当前会话"),
     branch: t("This branch", "当前分支"),
     project: t("This project", "当前项目"),
     organization: t("This organization", "当前组织"),
     global: t("GitHub.com default", "GitHub.com 全局默认"),
     repository: t("Repository default", "仓库默认"),
   };
-  const [scope, setScope] = useState<Scope>("task");
+  const [scope, setScope] =
+    useState<Exclude<Scope, "task" | "session">>("repository");
   const [repo, setRepo] = useState<Repo>();
   const [accounts, setAccounts] = useState<Identity[]>([]);
   const [picked, pick] = useState<string>();
   const [bindings, bind] = useState<Bindings>({});
-  const [title, setTitle] = useState(intent.title);
+  const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [base, setBase] = useState("main");
   const [error, fail] = useState("");
@@ -57,7 +72,8 @@ export function GitHubIdentity({
   const [storeWarning, warn] = useState(false);
   const [loaded, load] = useState(false);
   const [checked, check] = useState(false);
-  const keys = repo && bindingKeys(repo, session, intent.pr);
+  const keys = repo && bindingKeys(repo, session, pr);
+  if (source && keys) keys.task = "";
   const registered = profiles();
   const choices = [
     ...accounts,
@@ -69,7 +85,7 @@ export function GitHubIdentity({
           !accounts.some((b) => a.id === b.id)),
     ),
   ];
-  const automatic = route(choices, bindings, intent.login);
+  const automatic = route(choices, bindings, intent?.login);
   const selected =
     picked === undefined
       ? automatic.account
@@ -79,9 +95,9 @@ export function GitHubIdentity({
   );
   const sshOnly = selected?.id.startsWith("ssh:");
   const mismatch = !!(
-    intent.login &&
+    intent?.login &&
     selected &&
-    intent.login.toLowerCase() !== selected.login.toLowerCase()
+    intent?.login.toLowerCase() !== selected.login.toLowerCase()
   );
   const [push, setPush] = useState<{ ticket: string; login: string }>();
   const [pushed, setPushed] = useState("");
@@ -139,32 +155,118 @@ export function GitHubIdentity({
         ),
     );
   useEffect(() => {
+    if (!source && !intent)
+      onChange?.(
+        loaded && !unavailable ? (automatic.account?.login ?? "") : "",
+      );
+  }, [automatic.account?.login, loaded, source, onChange, intent, unavailable]);
+  useEffect(() => {
+    onBusy?.(busy);
+  }, [busy, onBusy]);
+  useEffect(() => {
+    setTitle(intent?.title ?? "");
+    setBody("");
+    setBase("main");
+    setReview(undefined);
+    done(undefined);
+    pick(undefined);
+    fail("");
+  }, [intent]);
+  useEffect(() => {
+    const update = () => refresh((v) => v + 1);
+    window.addEventListener("fq-github-routes", update);
+    return () => window.removeEventListener("fq-github-routes", update);
+  }, []);
+  useEffect(() => {
     let current = true;
-    if (project)
-      call<Repo>("context", { project })
-        .then((result) => {
+    if (manage || review || push) return;
+    load(false);
+    call<Repo>("context", { project })
+      .then(async (result) => {
+        if (!current) return;
+        setRepo(result);
+        setUnavailable(false);
+        try {
+          const result = await call<{ accounts: Identity[] }>("accounts");
           if (current) {
-            setRepo(result);
-            bind(read(bindingKeys(result, session, intent.pr), result.repo));
+            setAccounts(result.accounts);
+            warn(false);
           }
-        })
-        .catch((e) => {
-          if (current) report(e);
-        });
-    call<{ accounts: Identity[] }>("accounts")
-      .then((result) => {
-        if (current) setAccounts(result.accounts);
+        } catch {
+          if (current) {
+            setAccounts([]);
+            warn(true);
+          }
+        }
+        if (current) {
+          check(false);
+          load(true);
+        }
       })
       .catch(() => {
-        if (current) warn(true);
-      })
-      .finally(() => {
-        if (current) load(true);
+        if (current) {
+          setRepo(undefined);
+          setUnavailable(true);
+        }
       });
     return () => {
       current = false;
     };
-  }, [project, session]);
+  }, [project, version, manage, !!intent]);
+  useEffect(() => {
+    if (!repo || !keys) return;
+    try {
+      bind(read(keys, repo.repo));
+    } catch (e) {
+      report(e);
+    }
+  }, [repo, session, pr, version]);
+  function dismiss() {
+    menu.current?.hidePopover();
+    trigger.current?.focus();
+  }
+  function choose(account?: Identity, scope: "task" | "session" = "task") {
+    if (!keys) return;
+    try {
+      sessionStorage.removeItem(keys.task);
+      if (account) {
+        const { id, name, login } = account;
+        (scope === "task" ? sessionStorage : localStorage).setItem(
+          keys[scope],
+          JSON.stringify({ id, name, login }),
+        );
+      } else if (scope === "session") localStorage.removeItem(keys.session);
+      bind(read(keys, repo!.repo));
+      fail("");
+      dismiss();
+    } catch (e) {
+      report(e);
+    }
+  }
+  function position() {
+    const box = trigger.current?.getBoundingClientRect(),
+      panel = menu.current;
+    if (!box || !panel) return;
+    const above = box.top > window.innerHeight - box.bottom;
+    panel.style.left =
+      Math.max(
+        8,
+        Math.min(box.left, window.innerWidth - panel.offsetWidth - 8),
+      ) + "px";
+    panel.style.top = above ? "auto" : box.bottom + 5 + "px";
+    panel.style.bottom = above
+      ? window.innerHeight - box.top + 5 + "px"
+      : "auto";
+    panel.style.maxHeight =
+      Math.min(360, (above ? box.top : window.innerHeight - box.bottom) - 14) +
+      "px";
+  }
+  useEffect(() => {
+    if (!expanded) return;
+    position();
+    window.addEventListener("resize", position);
+    return () => window.removeEventListener("resize", position);
+  }, [expanded]);
   async function discover() {
     setLinks([]);
     setPushed("");
@@ -187,6 +289,7 @@ export function GitHubIdentity({
           })),
         ]),
       );
+      if (source) window.dispatchEvent(new Event("fq-github-routes"));
       if (!result.accounts.length)
         fail(
           t(
@@ -205,7 +308,7 @@ export function GitHubIdentity({
     setPushed("");
     if (!keys || !keys[scope] || (!selected && !remove)) return;
     try {
-      const store = scope === "task" ? sessionStorage : localStorage;
+      const store = localStorage;
       if (remove) store.removeItem(keys[scope]);
       else
         store.setItem(
@@ -220,7 +323,7 @@ export function GitHubIdentity({
       bind(updated);
       pick(undefined);
       fail("");
-      onChange(route(choices, updated).account?.login ?? "");
+      window.dispatchEvent(new Event("fq-github-routes"));
     } catch (e) {
       report(e);
     }
@@ -263,7 +366,7 @@ export function GitHubIdentity({
     }
   }
   async function submit() {
-    if (!repo || !selected || !keys || busy) return;
+    if (!repo || !selected || !keys || busy || mismatch || sshOnly) return;
     wait(true);
     fail("");
     try {
@@ -288,7 +391,7 @@ export function GitHubIdentity({
             JSON.stringify(selected),
           );
           sessionStorage.removeItem(keys.task);
-          onChange("");
+          bind(read(keys, repo.repo));
         } catch {
           fail(
             t(
@@ -305,340 +408,392 @@ export function GitHubIdentity({
       wait(false);
     }
   }
+  if (!repo) {
+    if (!intent && !source) return null;
+    return (
+      <div className="fq-gh-hint" role="status">
+        {unavailable
+          ? t(
+              "Open a GitHub repository with a committed branch.",
+              "请打开含已提交分支的 GitHub 仓库。",
+            )
+          : t("Checking repository…", "正在检查仓库…")}
+        {close && (
+          <CloseButton
+            label={t("Cancel", "取消")}
+            onClick={() => close(false)}
+          />
+        )}
+      </div>
+    );
+  }
+  const management = manage && (
+    <Credentials
+      github
+      close={() => setManage(false)}
+      back={() => setManage(false)}
+    />
+  );
+  const label = (a: Identity) =>
+    [registered.find((b) => b.id === a.id)?.alias, "@" + a.login, a.name]
+      .filter(Boolean)
+      .join(" · ");
+  const connect = (
+    <button onClick={() => setManage(true)}>
+      {t("Manage accounts", "管理账号")}
+    </button>
+  );
+  const detect = (
+    <button disabled={busy || !loaded} onClick={discover}>
+      {t("Check GitHub CLI accounts", "检测 GitHub CLI 已登录账号")}
+    </button>
+  );
+  if (!source && !intent) {
+    if (!loaded && !manage) return null;
+    return (
+      <>
+        <button
+          type="button"
+          className="fq-github-button"
+          ref={trigger}
+          popoverTarget={id}
+          aria-expanded={expanded}
+          aria-label={t("GitHub account", "GitHub 账号")}
+          title={repo.repo}
+        >
+          {selected
+            ? "GitHub · @" + selected.login
+            : choices.length
+              ? t("Choose GitHub account", "选择 GitHub 账号")
+              : t("Connect GitHub", "连接 GitHub")}{" "}
+          ▾
+        </button>
+        <div
+          ref={menu}
+          id={id}
+          popover="auto"
+          className="fq-gh-menu"
+          onToggle={(e) => {
+            const open = e.currentTarget.matches(":popover-open");
+            expand(open);
+            if (open) position();
+          }}
+        >
+          <small>
+            {t("Next PR", "下一次 PR")} · {repo.repo}
+          </small>
+          {choices.map((a) => (
+            <button
+              key={a.id}
+              aria-pressed={a.id === selected?.id}
+              onClick={() => choose(a)}
+            >
+              <span>
+                {a.id === selected?.id && <UIIcon name="check" size={14} />}
+              </span>
+              {label(a)}
+            </button>
+          ))}
+          {bindings.task && (
+            <button onClick={() => choose()}>
+              {t("Use saved routing", "恢复默认路由")}
+            </button>
+          )}
+          {session && selected && (
+            <button onClick={() => choose(selected, "session")}>
+              {t("Use for this chat", "用于当前会话")}
+            </button>
+          )}
+          {bindings.session && (
+            <button onClick={() => choose(undefined, "session")}>
+              {t("Clear chat binding", "解除会话绑定")}
+            </button>
+          )}
+          {error && <p role="alert">{error}</p>}
+          {choices.length > 0 && <hr />}
+          {detect}
+          <button
+            onClick={() => {
+              dismiss();
+              setManage(true);
+            }}
+          >
+            {t("Add or manage accounts", "添加或管理账号")}
+          </button>
+          {choices.some((a) => !a.id.startsWith("ssh:")) && (
+            <button
+              onClick={() => {
+                dismiss();
+                start?.();
+              }}
+            >
+              {t("New draft PR", "新建草稿 PR")}
+            </button>
+          )}
+        </div>
+        {management}
+      </>
+    );
+  }
+  const accountPicker = (
+    <>
+      <label>
+        {source
+          ? t("GitHub account", "GitHub 账号")
+          : t("PR account", "PR 账号")}
+        <select
+          value={selected?.id ?? ""}
+          onChange={(e) => {
+            pick(e.target.value);
+            setLinks([]);
+            setPushed("");
+            fail("");
+          }}
+        >
+          <option value="">{t("Choose an account", "请选择账号")}</option>
+          {choices.map((a) => (
+            <option key={a.id} value={a.id}>
+              {label(a)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {intent?.login && (!selected || mismatch) && (
+        <small>
+          {t("Requested", "指定账号")} · @{intent.login}
+        </small>
+      )}
+      {mismatch && (
+        <p role="alert">
+          {t("Choose the requested login.", "请选择指令指定的账号。")}
+        </p>
+      )}
+      {(!choices.length || source || !selected) && (
+        <div className="fq-gh-actions">
+          {detect}
+          {connect}
+        </div>
+      )}
+      {storeWarning && !choices.length && (
+        <small>{t("System keychain unavailable.", "系统钥匙串不可用。")}</small>
+      )}
+    </>
+  );
   return (
-    <Modal
-      className="fq-pref-dialog fq-credentials"
-      label={t("GitHub identity", "GitHub 身份")}
-      layout="flush"
-      onClose={() => {
-        if (!busy) close();
+    <section
+      className={"fq-gh-card" + (source ? " fq-gh-source" : "")}
+      aria-label={source ? "GitHub" : t("Draft PR", "草稿 PR")}
+      onKeyDown={(e) => {
+        if (
+          close &&
+          !manage &&
+          e.key === "Escape" &&
+          !e.nativeEvent.isComposing
+        ) {
+          e.stopPropagation();
+          if (!busy) close(!!created);
+        }
       }}
     >
-      <header>
-        <h2>{t("GitHub identity", "GitHub 身份")}</h2>
-        <CloseButton
-          label={t("Close", "关闭")}
-          onClick={() => {
-            if (!busy) close();
-          }}
-        />
-      </header>
-      <div className="fq-pref-body">
-        <fieldset disabled={busy}>
-          {error && <p role="alert">{error}</p>}
-          {created ? (
-            <a
-              target="_blank"
-              rel="noreferrer"
-              href={"https://github.com/" + repo!.repo + "/pull/" + created}
-            >
-              {repo!.repo} #{created} · @{review?.login}
-            </a>
-          ) : (
-            <>
-              {repo ? (
-                <section>
-                  <strong>{repo.repo}</strong>
-                  <p>
-                    {repo.branch} · {repo.sha.slice(0, 10)}
-                  </p>
-                  <p>
-                    {t("Last commit author", "最近一次提交作者")} ·{" "}
-                    {repo.author}
-                  </p>
-                  {repo.configuredAuthor && (
-                    <p>
-                      {t("Git configuration", "Git 提交配置")} ·{" "}
-                      {repo.configuredAuthor}
-                    </p>
-                  )}
-                </section>
-              ) : (
+      {management}
+      <fieldset disabled={busy || !loaded}>
+        <header>
+          <strong>
+            {source ? repo.repo : t("Draft PR", "草稿 PR") + " · " + repo.repo}
+          </strong>
+          {close && (
+            <CloseButton
+              label={t("Close PR card", "关闭 PR 卡片")}
+              onClick={() => close(!!created)}
+            />
+          )}
+        </header>
+        {error && <p role="alert">{error}</p>}
+        {source ? (
+          <>
+            <small>
+              {repo.branch} · {repo.sha.slice(0, 10)}
+            </small>
+            <p>
+              {t("Last commit author", "最近一次提交作者")} · {repo.author}
+            </p>
+            {repo.configuredAuthor && (
+              <p>
+                {t("Git configuration", "Git 提交配置")} ·{" "}
+                {repo.configuredAuthor}
+              </p>
+            )}
+            {push ? (
+              <>
+                <strong>
+                  {t("Push as", "推送账号")} @{push.login}
+                </strong>
                 <p>
-                  {project
-                    ? t(
-                        "Requires a local GitHub project.",
-                        "需要本地 GitHub 项目。",
-                      )
-                    : t(
-                        "Open a local GitHub project to bind an identity or create a PR.",
-                        "打开本地 GitHub 项目后可绑定身份或创建 PR。",
-                      )}
+                  {repo.sha.slice(0, 10)} → refs/heads/{repo.branch}
                 </p>
-              )}
-              {push ? (
-                <section>
-                  <strong>
-                    {t("Push to GitHub as", "推送到 GitHub，使用账号")} @
-                    {push.login}
-                  </strong>
-                  <p>
-                    {repo?.repo} · {repo?.sha.slice(0, 10)} → refs/heads/
-                    {repo?.branch}
-                  </p>
-                  <p>{profile?.fingerprint || selected?.name}</p>
-                  <footer>
-                    <button onClick={() => setPush(undefined)}>
-                      {t("Back", "返回")}
-                    </button>
-                    <button className="primary" onClick={() => remote("push")}>
-                      {t("Confirm push", "确认推送")}
-                    </button>
-                  </footer>
-                </section>
-              ) : review ? (
-                <>
-                  <strong>
-                    {t("Create draft PR as", "创建草稿 PR，使用账号")} @
-                    {review.login}
-                  </strong>
-                  <p>
-                    {repo?.branch} → {base}
-                  </p>
-                  <strong>{title}</strong>
-                  <p style={{ whiteSpace: "pre-wrap" }}>{body}</p>
-                  <p>
-                    {t(
-                      "This publishes the title and description to GitHub. No Git push or account switch.",
-                      "将标题和说明发布到 GitHub。不推送代码或切换全局账号。",
-                    )}
-                  </p>
-                  <footer>
-                    <button onClick={() => setReview(undefined)}>
-                      {t("Back", "返回")}
-                    </button>
-                    <button className="primary" onClick={submit}>
-                      {t("Confirm draft PR", "确认创建草稿 PR")}
-                    </button>
-                  </footer>
-                </>
-              ) : (
-                <>
-                  <button disabled={!loaded} onClick={discover}>
-                    {t(
-                      "Check GitHub CLI accounts",
-                      "检测 GitHub CLI 已登录账号",
-                    )}
+                <small>{profile?.fingerprint || selected?.name}</small>
+                <footer>
+                  <button onClick={() => setPush(undefined)}>
+                    {t("Back", "返回")}
                   </button>
-                  <p>
-                    {t(
-                      "Checks GitHub.com on request. You can also add GitHub PATs in Credentials → System keychain.",
-                      "点击检测会访问 GitHub.com。也可以在「凭证管理 → 系统钥匙串」添加 GitHub PAT。",
-                    )}
-                  </p>
-                  {storeWarning && (
-                    <p>
-                      {t("System keychain unavailable.", "系统钥匙串不可用。")}
-                    </p>
-                  )}
-                  {intent.login && (
-                    <p>
-                      {t("Requested", "指令指定")} · @{intent.login}
-                    </p>
-                  )}
-                  <label>
-                    {t("PR account", "PR 账号")}
-                    <select
-                      value={selected?.id ?? ""}
-                      onChange={(e) => {
-                        pick(e.target.value);
-                        setLinks([]);
-                        setPushed("");
-                        fail("");
-                      }}
-                    >
-                      <option value="">
-                        {t("Choose an account", "请选择账号")}
+                  <button className="primary" onClick={() => remote("push")}>
+                    {t("Confirm push", "确认推送")}
+                  </button>
+                </footer>
+              </>
+            ) : (
+              <>
+                {accountPicker}
+                <label>
+                  {t("Binding scope", "绑定范围")}
+                  <select
+                    value={scope}
+                    onChange={(e) => setScope(e.target.value as typeof scope)}
+                  >
+                    {(
+                      [
+                        "branch",
+                        "project",
+                        "repository",
+                        "organization",
+                        "global",
+                      ] as const
+                    ).map((s) => (
+                      <option key={s} value={s}>
+                        {scopes[s]}
+                        {bindings[s] ? " · @" + bindings[s]!.login : ""}
                       </option>
-                      {choices.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          @{a.login} ·{" "}
-                          {registered.find((b) => b.id === a.id)?.alias}{" "}
-                          {a.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  {picked === undefined && automatic.reason !== "choose" && (
-                    <p>
-                      {automatic.reason === "explicit"
-                        ? t("This request", "本次指令")
-                        : automatic.reason === "pr"
-                          ? "PR #" + intent.pr
-                          : automatic.reason === "pattern"
-                            ? t("Repository rule", "仓库规则")
-                            : scopes[automatic.reason as Scope]}{" "}
-                      ·{" "}
-                      {selected
-                        ? "@" + selected.login
-                        : t(
-                            "Unavailable or ambiguous. Choose explicitly.",
-                            "身份不可用或存在歧义，请手动选择。",
-                          )}
-                    </p>
+                    ))}
+                  </select>
+                </label>
+                <div className="fq-gh-actions">
+                  {bindings[scope] && (
+                    <button onClick={() => remember(true)}>
+                      {t("Unbind", "解除绑定")}
+                    </button>
                   )}
-                  {intent.login &&
-                    selected &&
-                    intent.login.toLowerCase() !==
-                      selected.login.toLowerCase() && (
-                      <p role="alert">
-                        {t(
-                          "The selected login differs from the request.",
-                          "当前账号与指令不一致，请重新选择。",
-                        )}
+                  <button disabled={!selected} onClick={() => remember()}>
+                    {t("Bind identity", "绑定身份")}
+                  </button>
+                </div>
+                {selected && (
+                  <>
+                    <strong>
+                      @{selected.login} ·{" "}
+                      {profile?.fingerprint || selected.name}
+                    </strong>
+                    <div className="fq-gh-actions">
+                      <button
+                        disabled={sshOnly && !profile?.fingerprint}
+                        onClick={() => remote("reviewPush")}
+                      >
+                        {t("Review push", "核验推送")}
+                      </button>
+                      {!sshOnly &&
+                        ["PR", "CI", "Issues", "Releases"].map((kind) => (
+                          <button key={kind} onClick={() => remote(kind)}>
+                            {kind}
+                          </button>
+                        ))}
+                    </div>
+                    {pushed === selected.login && (
+                      <p>
+                        {t("Pushed as", "推送成功")} @{pushed}
                       </p>
                     )}
-                  {repo && (
-                    <>
-                      <label>
-                        {t("Binding scope", "绑定范围")}
-                        <select
-                          value={scope}
-                          onChange={(e) => setScope(e.target.value as Scope)}
-                        >
-                          {(Object.keys(scopes) as Scope[]).map((s) => (
-                            <option key={s} value={s} disabled={!keys?.[s]}>
-                              {scopes[s]}
-                              {bindings[s] ? " · @" + bindings[s]!.login : ""}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <footer>
-                        {bindings[scope] && (
-                          <button onClick={() => remember(true)}>
-                            {t("Unbind", "解除绑定")}
-                          </button>
-                        )}
-                        <button
-                          disabled={
-                            !selected ||
-                            !keys?.[scope] ||
-                            !!(
-                              intent.login &&
-                              intent.login.toLowerCase() !==
-                                selected.login.toLowerCase()
-                            )
-                          }
-                          onClick={() => remember()}
-                        >
-                          {t("Bind identity", "绑定身份")}
-                        </button>
-                      </footer>
-                      {selected && !mismatch && (
-                        <section>
-                          <strong>GitHub · @{selected.login}</strong>
-                          <p>{profile?.fingerprint || selected.name}</p>
-                          <button
-                            disabled={sshOnly && !profile?.fingerprint}
-                            onClick={() => remote("reviewPush")}
-                          >
-                            {t("Review push", "核验推送")}
-                          </button>
-                          {pushed === selected.login && (
-                            <p>
-                              {t("Pushed as", "推送成功")} @{pushed}
-                            </p>
-                          )}
-                          {!sshOnly && (
-                            <div className="options">
-                              {["PR", "CI", "Issues", "Releases"].map(
-                                (kind) => (
-                                  <button
-                                    key={kind}
-                                    onClick={() => remote(kind)}
-                                  >
-                                    {kind}
-                                  </button>
-                                ),
-                              )}
-                            </div>
-                          )}
-                          {links.map((link) => (
-                            <a
-                              key={link.url}
-                              href={link.url}
-                              target="_blank"
-                              rel="noreferrer"
-                            >
-                              {link.label}
-                            </a>
-                          ))}
-                        </section>
-                      )}
-                      {sshOnly ? (
-                        <p>
-                          {t(
-                            "Select gh or PAT for API access.",
-                            "请使用 gh 或 PAT 访问 API。",
-                          )}
-                        </p>
-                      ) : (
-                        <details open={!!intent.title || !!intent.login}>
-                          <summary>{t("New draft PR", "新建草稿 PR")}</summary>
-                          <p>
-                            {t(
-                              "Same repository, already pushed branches only. Verify before publishing.",
-                              "仅支持同仓库已推送的分支。发布前将核对账号和提交。",
-                            )}
-                          </p>
-                          <label>
-                            {t("Target branch", "目标分支")}
-                            <input
-                              value={base}
-                              onChange={(e) => setBase(e.target.value)}
-                            />
-                          </label>
-                          <label>
-                            {t("Title", "标题")}
-                            <input
-                              maxLength={256}
-                              value={title}
-                              onChange={(e) => setTitle(e.target.value)}
-                            />
-                          </label>
-                          <label>
-                            {t("Description", "说明")}
-                            <textarea
-                              rows={4}
-                              maxLength={60000}
-                              value={body}
-                              onChange={(e) => setBody(e.target.value)}
-                            />
-                          </label>
-                          <button
-                            className="primary"
-                            disabled={
-                              !selected ||
-                              !title.trim() ||
-                              !base ||
-                              base === repo.branch ||
-                              !!(
-                                intent.login &&
-                                intent.login.toLowerCase() !==
-                                  selected.login.toLowerCase()
-                              )
-                            }
-                            onClick={submit}
-                          >
-                            {t("Verify account and branch", "核验账号和分支")}
-                          </button>
-                        </details>
-                      )}
-                    </>
-                  )}
-                  <p>
-                    {t(
-                      "Shortcut: /pr @login title. Bindings select an identity and never grant shell permissions.",
-                      "快捷指令 /pr @账号 标题。绑定只用于身份选择，不授予命令行权限。",
-                    )}
-                  </p>
-                </>
-              )}
-            </>
-          )}
-        </fieldset>
-      </div>
-    </Modal>
+                    {links.map((link) => (
+                      <a
+                        key={link.url}
+                        href={link.url}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {link.label}
+                      </a>
+                    ))}
+                  </>
+                )}
+              </>
+            )}
+          </>
+        ) : created ? (
+          <a
+            target="_blank"
+            rel="noreferrer"
+            href={"https://github.com/" + repo.repo + "/pull/" + created}
+          >
+            {repo.repo} #{created} · @{review?.login}
+          </a>
+        ) : review ? (
+          <>
+            <strong>
+              @{review.login} · {repo.branch} → {base}
+            </strong>
+            <p>{title}</p>
+            {body && <p style={{ whiteSpace: "pre-wrap" }}>{body}</p>}
+            <footer>
+              <button onClick={() => setReview(undefined)}>
+                {t("Back", "返回")}
+              </button>
+              <button className="primary" onClick={submit}>
+                {t("Confirm draft PR", "确认创建草稿 PR")}
+              </button>
+            </footer>
+          </>
+        ) : (
+          <>
+            {accountPicker}
+            {sshOnly && (
+              <p>{t("Use gh or PAT for PRs.", "请使用 gh 或 PAT 创建 PR。")}</p>
+            )}
+            <label>
+              <span title={repo.branch}>{repo.branch} →</span>
+              <input
+                aria-label={t("Target branch", "目标分支")}
+                value={base}
+                onChange={(e) => setBase(e.target.value)}
+              />
+            </label>
+            <label>
+              {t("Title", "标题")}
+              <input
+                maxLength={256}
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+              />
+            </label>
+            <details>
+              <summary>{t("Description", "说明")}</summary>
+              <textarea
+                aria-label={t("Description", "说明")}
+                rows={3}
+                maxLength={60000}
+                value={body}
+                onChange={(e) => setBody(e.target.value)}
+              />
+            </details>
+            <footer>
+              <button onClick={() => close?.(false)}>
+                {t("Cancel", "取消")}
+              </button>
+              <button
+                className="primary"
+                disabled={
+                  !selected ||
+                  mismatch ||
+                  sshOnly ||
+                  !title.trim() ||
+                  !base ||
+                  base === repo.branch
+                }
+                onClick={submit}
+              >
+                {t("Review PR", "核验 PR")}
+              </button>
+            </footer>
+          </>
+        )}
+      </fieldset>
+    </section>
   );
 }

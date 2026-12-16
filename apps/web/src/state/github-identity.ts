@@ -62,6 +62,7 @@ export function route(choices: Identity[], saved: Bindings, explicit?: string) {
         reason,
       };
   }
+  if (choices.length === 1) return { account: choices[0], reason: "single" };
   return { account: undefined, reason: "choose" };
 }
 export function pullIntent(input: string) {
@@ -117,7 +118,7 @@ export function githubContext(draft: string, login: string) {
     : "No GitHub identity confirmed.";
   return (
     chosen +
-    " This is routing context only. Prepare changes locally. Do not publish, switch accounts or use ambient credentials. Use the GitHub identity dialog for PR confirmation."
+    " This is routing context only. Prepare changes locally. Do not publish, switch accounts or use ambient credentials. Use the inline PR card for confirmation."
   );
 }
 

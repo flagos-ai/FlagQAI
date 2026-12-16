@@ -32,8 +32,8 @@ if (typeof window !== "undefined")
   window.addEventListener("pagehide", () => {
     tabVault = empty;
   });
-type Props = { back: () => void; close: () => void };
-export function Credentials({ back, close }: Props) {
+type Props = { github?: boolean; back: () => void; close: () => void };
+export function Credentials({ back, close, github }: Props) {
   const { chinese: cn } = useLocale();
   const t = (en: string, zh: string) => (cn ? zh : en);
   const categories: Record<string, string> = {
@@ -51,7 +51,7 @@ export function Credentials({ back, close }: Props) {
   const [exporting, exportAccount] = useState<Account>();
   const [quick, setQuick] = useState(false);
   const [remember, setRemember] = useState(false);
-  const [filter, setFilter] = useState("");
+  const [filter, setFilter] = useState(github ? "git" : "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const builtins = useMemo(presets, []);
@@ -790,6 +790,7 @@ export function Credentials({ back, close }: Props) {
               </p>
               {system && (!filter || filter === "git") && (
                 <GitHubAccounts
+                  initiallyOpen={github}
                   accounts={vault?.accounts ?? []}
                   available={!!native}
                   add={() => {
@@ -945,7 +946,7 @@ export function Credentials({ back, close }: Props) {
                   </button>
                 )}
               <button onClick={back}>
-                {t("Back to settings", "返回设置")}
+                {github ? t("Done", "完成") : t("Back to settings", "返回设置")}
               </button>
             </>
           )}

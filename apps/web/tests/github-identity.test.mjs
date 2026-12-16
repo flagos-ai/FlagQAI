@@ -107,3 +107,11 @@ test("scoped defaults cannot override specific unavailable identities", () => {
     delete saved[scope];
   }
 });
+
+test("one available account is implicit only without a conflicting route", () => {
+  const [a, b] = users;
+  assert.equal(route([a], {}).account, a);
+  assert.equal(route([a], { repository: b }).account, undefined);
+  assert.equal(route([a], {}, "two").account, undefined);
+  assert.equal(route([a, b], {}).account, undefined);
+});

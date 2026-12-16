@@ -12,10 +12,12 @@ import type { Account } from "../state/credentials.ts";
 import { useLocale } from "./Locale";
 
 export function GitHubAccounts({
+  initiallyOpen,
   accounts,
   add,
   available,
 }: {
+  initiallyOpen?: boolean;
   accounts: Account[];
   add: () => void;
   available: boolean;
@@ -139,7 +141,7 @@ export function GitHubAccounts({
     }
   }
   return (
-    <details>
+    <details open={initiallyOpen}>
       <summary>
         GitHub · {t("Accounts and routing", "账号与路由")} ({rows.length})
       </summary>

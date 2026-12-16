@@ -350,7 +350,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
         e.key === "Escape" &&
         !e.defaultPrevented &&
         !(e.target instanceof Element && e.target.closest(".fq-monaco")) &&
-        !document.querySelector("dialog[open]")
+        !document.querySelector("dialog[open], :is(:popover-open)")
       ) {
         if (expanded) {
           setExpanded(false);

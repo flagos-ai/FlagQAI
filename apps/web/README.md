@@ -1183,7 +1183,12 @@ revoke an issued token or delete previously downloaded files.
 
 Open a local project whose Git origin is a GitHub.com repository. The repository
 and Git metadata must be inside the configured Agent workspace. In the Agent
-composer, choose **GitHub identity**. **Check GitHub CLI accounts** runs
+composer, the GitHub switcher appears only for a recognized repository
+on a committed branch. Choose an account for the next PR, or keep that
+choice for this chat. A single available account is selected automatically
+when no rule applies. Press Escape or click outside to dismiss the menu.
+**Add or manage accounts** opens the credentials center at Source control.
+**Check GitHub CLI accounts** runs
 `gh auth status` for github.com on demand. It may contact GitHub. Alternatively,
 save a **GitHub** account under **Credentials → System keychain** with the exact
 GitHub login and a repository-scoped PAT. Only literal secret token fields in
@@ -1206,7 +1211,7 @@ Add a rule like `github.com/flagos-ai/*` or `github.com/BAAI-*/**`. One
 trailing wildcard is allowed on the owner. Exact repository names take
 priority over wildcard repositories, then exact owners over owner prefixes,
 then the longest prefix. Set project, organization and global defaults in
-the GitHub identity dialog. Browser metadata includes references, fingerprints,
+**Source control → GitHub**. Browser metadata includes references, fingerprints,
 aliases and routing rules. Forgetting a reference does not log out of gh.
 Use the actual GitHub login in chat, even when the profile has an alias.
 
@@ -1218,7 +1223,7 @@ not determine the PR author. A binding stores an ID and login in this browser.
 Next-PR bindings are tab-scoped and consumed on successful creation. Other
 bindings persist in local storage for this origin. Clear bindings with **Unbind**.
 
-The selected account can list recent PRs, workflow runs, issues and releases
+In **Source control → GitHub**, the selected account can list recent PRs, workflow runs, issues and releases
 and open them on GitHub. **Review push** checks the account before offering
 a one-use confirmation for the current commit and same-named branch on
 the GitHub.com origin. An attached SSH key selects SSH. Otherwise HTTPS
@@ -1229,7 +1234,7 @@ no force option, upstream change or automatic retry. Check the remote after
 an interrupted push.
 
 For example, type `/pr @alice Fix notebook layout` in the Agent composer to
-open local review. Short requests such as `open a PR as alice` also open it.
+open the inline review card without leaving chat. Short requests such as `open a PR as alice` also open it.
 A title or an account in the draft does not publish anything. The local service
 checks the authenticated GitHub user and published branch SHA twice, before
 review and again on confirmation. Confirmation expires after three minutes.
@@ -1238,7 +1243,7 @@ repository. It never switches the active CLI account, edits Git configuration,
 changes commit authors, pushes during PR creation, or retries uncertain writes. Check GitHub
 before retrying after a connection loss.
 
-The dialog is the enforcement point for this workflow. Login hints for related
+Push review and PR creation require separate confirmations. Login hints for related
 chat messages are advisory. Other Agent tools, terminals and manually invoked
 Git commands keep their own permissions. Only use the loopback workspace with
 trusted local processes and projects. No PAT or CLI token enters model context.
