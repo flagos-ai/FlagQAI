@@ -1,3 +1,4 @@
+import { useLocale } from "./Locale";
 import { useEffect, useState } from "react";
 import {
   qpuTechnologies,
@@ -25,6 +26,7 @@ export function ExecutionConfiguration({
   target: string;
   onTargetChange: (target: string) => void;
 }) {
+  const { t: tr } = useLocale();
   const [selection, setSelection] = useState<ExecutionSelection>();
   const [draft, setDraft] = useState<ExecutionProfile>(defaultExecutionProfile);
   const [technologyId, setTechnologyId] = useState("superconducting");
@@ -428,7 +430,7 @@ export function ExecutionConfiguration({
               }
               onClick={() => void perform(true)}
             >
-              Apply
+              {tr("Apply")}
             </button>
           </div>
           <details className="fq-execution-more" open={expanded}>

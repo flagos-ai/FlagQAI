@@ -120,6 +120,21 @@ export function AgentTool({
           ›
         </span>
       </button>
+      {expanded && (
+        <div className="fq-tool-summary">
+          <span>
+            {
+              {
+                read: "Read / search",
+                exec: "Command",
+                mutate: "File edit",
+                other: "Tool",
+              }[presentation.category]
+            }
+          </span>
+          <code>{presentation.detail || tool.name}</code>
+        </div>
+      )}
       {output && (expanded || showPreview) && (
         <div
           className={"fq-activity-output " + (presentation.diff ? "diff" : "")}

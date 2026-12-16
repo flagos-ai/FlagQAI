@@ -18,6 +18,7 @@ test("organizes saved models without changing the active draft or submitting wor
   await editor.fill(saved);
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await editor.fill(draft);
+  await page.getByRole("button", { name: "Models", exact: true }).click();
   const models = page.getByRole("region", { name: "My models", exact: true });
   await models.getByRole("button", { name: "New model folder" }).click();
   const path = models.getByLabel("Model folder path", { exact: true });

@@ -1,3 +1,4 @@
+import { useLocale } from "./Locale";
 import { useEffect, useState } from "react";
 import { pythonAPI } from "../api/python-runs";
 import {
@@ -90,6 +91,7 @@ function WorkspaceActionCard({
   jobs: QuantumJob[];
   onOpen: (action: PlatformAction) => void;
 }) {
+  const { t: tr } = useLocale();
   if (action.result?.python_run)
     return <PythonAction action={action} onOpen={onOpen} />;
   const result = action.result,
@@ -128,8 +130,8 @@ function WorkspaceActionCard({
           {action.status === "completed"
             ? job?.status || "Completed"
             : action.status === "failed"
-              ? "Failed"
-              : "Running…"}
+              ? tr("Failed")
+              : tr("Running…")}
         </small>
       </div>
       {result?.python_run && (

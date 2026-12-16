@@ -42,6 +42,7 @@ test("raw notebook opens directly and reuses edited session across file switches
     name: "Quantum model code editor",
   });
   await editor.fill("# keep Python draft");
+  await page.getByRole("button", { name: "Models", exact: true }).click();
   await page.getByRole("button", { name: "Examples", exact: true }).click();
   const search = page.getByRole("textbox", { name: "Search models" });
   const tree = page.getByRole("region", {

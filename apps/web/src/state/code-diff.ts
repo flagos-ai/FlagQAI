@@ -90,3 +90,79 @@ export async function sourceRevision(source: string): Promise<string> {
     byte.toString(16).padStart(2, "0"),
   ).join("");
 }
+
+export type Block = {
+  start: number;
+  end: number;
+  rows: DiffRow[];
+  line: number;
+};
+export function reviewBlocks(
+  before: string,
+  after: string,
+  ranges?: [number, number, number, number][],
+) {
+  const rows = ranges
+      ? spliceRows(before, after, ranges)
+      : lineDiff(before, after),
+    blocks: Block[] = [];
+  for (let i = 0; i < rows.length; ) {
+    if (rows[i].kind === "equal") {
+      i++;
+      continue;
+    }
+    const start = i;
+    while (i < rows.length && rows[i].kind !== "equal") i++;
+    blocks.push({
+      start,
+      end: i,
+      rows: rows.slice(start, i),
+      line: rows[start].oldLine ?? rows[start].newLine!,
+    });
+  }
+  return { rows, blocks };
+}
+export function selectedSource(
+  diff: ReturnType<typeof reviewBlocks>,
+  choices: Record<number, boolean>,
+) {
+  const lines: string[] = [];
+  let index = 0;
+  for (const [i, b] of diff.blocks.entries()) {
+    if (typeof choices[i] !== "boolean")
+      throw Error("Decide every change first.");
+    while (index < b.start) lines.push(diff.rows[index++].text);
+    for (const r of b.rows)
+      if (r.kind === (choices[i] ? "added" : "removed")) lines.push(r.text);
+    index = b.end;
+  }
+  while (index < diff.rows.length) lines.push(diff.rows[index++].text);
+  return lines.join("\n");
+}
+
+// Keep displayed decisions aligned with the server's immutable splice indices.
+function spliceRows(
+  before: string,
+  after: string,
+  ranges: [number, number, number, number][],
+) {
+  const a = before.split("\n"),
+    b = after.split("\n"),
+    rows: DiffRow[] = [];
+  let i = 0,
+    j = 0;
+  function equal(end: number) {
+    while (i < end)
+      rows.push({ kind: "equal", text: a[i], oldLine: ++i, newLine: ++j });
+  }
+  for (const [start, end, from, to] of ranges) {
+    equal(start);
+    while (i < end)
+      rows.push({ kind: "removed", text: a[i], oldLine: ++i, newLine: null });
+    j = from;
+    while (j < to)
+      rows.push({ kind: "added", text: b[j], oldLine: null, newLine: ++j });
+  }
+  equal(a.length);
+  return rows;
+}

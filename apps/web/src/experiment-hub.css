@@ -1,0 +1,238 @@
+.fq-workspace.fq-ui-controls .fq-modal.fq-ex-hub[open] {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  width: min(1040px, 94vw);
+  height: min(700px, 87dvh);
+  overflow: hidden;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 18px;
+  box-shadow: 0 28px 84px #0c143739;
+  --rc-muted: var(--quiet);
+  --rc-soft: var(--wash);
+  --rc-accent: var(--mark);
+  --ex-line: var(--rule);
+  --ex-fill: var(--wash);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.fq-workspace.fq-ui-controls .fq-ex-hub::backdrop {
+  background: #0d163a52;
+  backdrop-filter: blur(4px);
+}
+.fq-hub-heading,
+.fq-hub-heading h2,
+.fq-hub-heading nav,
+.fq-hub-heading nav button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fq-hub-heading {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--rule);
+  flex-wrap: wrap;
+  flex: none;
+}
+.fq-workspace.fq-ui-controls .fq-ex-hub .fq-hub-heading h2 {
+  margin: 0 auto 0 0;
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 600;
+}
+.fq-hub-heading h2 svg {
+  width: 21px;
+  height: 21px;
+  color: var(--mark);
+}
+.fq-hub-heading nav {
+  padding: 3px;
+  gap: 2px;
+  border-radius: 10px;
+  background: var(--wash);
+  margin-right: 8px;
+}
+.fq-workspace.fq-ui-controls .fq-hub-heading nav button {
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--quiet);
+  white-space: nowrap;
+  min-height: 31px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 4px 13px;
+  box-shadow: none;
+}
+.fq-hub-heading nav svg {
+  width: 15px;
+  height: 15px;
+}
+.fq-workspace.fq-ui-controls .fq-hub-heading nav button:hover {
+  color: var(--ink);
+}
+.fq-workspace.fq-ui-controls .fq-hub-heading nav button[aria-pressed="true"] {
+  background: var(--paper);
+  border-color: var(--rule);
+  color: var(--mark);
+  box-shadow: 0 1px 3px #0c143710;
+}
+.fq-hub-heading nav span {
+  color: var(--mark);
+  background: var(--tint);
+  border-radius: 10px;
+  padding: 1px 6px;
+  font-size: 11px;
+}
+.fq-ex-hub > :is(.fq-ex-center, .fq-center) {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+.fq-ex-hub .ex-body {
+  flex: 1;
+}
+.fq-ex-hub .rc-side,
+.fq-ex-hub .ex-body > aside {
+  min-width: 0;
+  overflow: auto;
+  padding: 14px;
+  border-right-color: var(--rule);
+}
+.fq-ex-hub .ex-list,
+.fq-ex-hub .rc-list {
+  min-height: 60px;
+}
+.fq-workspace.fq-ui-controls
+  .fq-ex-hub
+  :is(.ex-body > aside, .rc-side)
+  :is(input[type="search"], select) {
+  width: 100%;
+  background-color: var(--paper);
+  font-size: 13px;
+  min-height: 34px;
+  border-color: var(--rule);
+  color: var(--ink);
+}
+.fq-workspace.fq-ui-controls .fq-ex-hub :is(.ex-list, .rc-list) button {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: var(--ink);
+  font-size: 13px;
+  margin: 2px 0;
+}
+.fq-workspace.fq-ui-controls .fq-ex-hub :is(.ex-list, .rc-list) button:hover,
+.fq-workspace.fq-ui-controls
+  .fq-ex-hub
+  :is(.ex-list, .rc-list)
+  button[aria-current="true"] {
+  background: var(--tint);
+  border-color: transparent;
+  color: var(--mark);
+}
+.fq-ex-hub .fq-hub-empty {
+  height: 100%;
+  min-height: 160px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 12px;
+  text-align: center;
+}
+.fq-ex-hub .fq-hub-empty h3 {
+  font-size: 18px;
+  margin: 0;
+  color: var(--ink);
+}
+.fq-ex-hub .fq-hub-empty p {
+  margin: 0 0 4px;
+  color: var(--quiet);
+  max-width: 340px;
+}
+.fq-ex-hub .fq-round-links {
+  padding: 12px 0;
+  border-block: 1px solid var(--rule);
+}
+.fq-ex-hub .fq-round-links summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+.fq-ex-hub .fq-round-links button {
+  margin: 8px 6px 0 0;
+}
+.fq-ex-hub .fq-queue .rc-body {
+  width: 100%;
+  max-width: 860px;
+  margin: auto;
+}
+.fq-ex-hub .queue-nav,
+.fq-ex-hub .queue-submit {
+  flex: none;
+}
+@media (max-width: 760px) {
+  .fq-hub-heading {
+    padding: 10px 12px;
+    gap: 6px;
+  }
+  .fq-hub-heading nav {
+    order: 1;
+    width: 100%;
+    margin: 0;
+    overflow: auto;
+  }
+  .fq-workspace.fq-ui-controls .fq-hub-heading nav button {
+    flex: 1;
+    padding: 3px 6px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .fq-ex-hub .rc-side,
+  .fq-ex-hub .ex-body > aside {
+    padding: 8px 12px;
+  }
+  .fq-ex-hub .fq-queue .rc-body {
+    padding: 12px;
+  }
+}
+@media (max-width: 440px) {
+  .fq-hub-heading nav svg {
+    display: none;
+  }
+}
+.fq-hub-file {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 12px;
+  background: var(--wash);
+  border-radius: 9px;
+  margin-bottom: 8px;
+}
+.fq-ex-center .fq-hub-file a {
+  margin: 0 auto 0 0;
+  color: var(--mark);
+  overflow-wrap: anywhere;
+}
+.fq-ex-hub .fq-hub-file button {
+  font-size: 12px;
+}
+@media (min-width: 660px) and (max-width: 760px) {
+  .fq-ex-hub :is(.rc-grid, .ex-body) {
+    grid-template-columns: 210px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .fq-workspace .fq-ex-hub .rc-list button {
+    display: block;
+  }
+  .fq-ex-hub .rc-side {
+    border-right: 1px solid var(--rule);
+  }
+}

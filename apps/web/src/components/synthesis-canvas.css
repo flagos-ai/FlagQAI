@@ -1,0 +1,96 @@
+.fq-workspace.fq-ui-controls .fq-studio .fq-studio-bottom .fq-compare-circuit {
+  & .fq-stage-tools,
+  & .fq-module-cost {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 7px 12px;
+    overflow: auto;
+    white-space: nowrap;
+    flex: none;
+    color: var(--quiet);
+    font-size: 11.5px;
+  }
+  & .fq-stage-tools {
+    border-bottom: 1px solid var(--rule);
+    gap: 3px;
+  }
+  & .fq-levels {
+    display: flex;
+    margin-right: auto;
+    background: var(--wash);
+    border: 1px solid var(--rule);
+    padding: 2px;
+    border-radius: 8px;
+  }
+  & .fq-stage-tools button,
+  & .fq-module-cost button {
+    height: 26px;
+    min-height: 0;
+    border: 0;
+    padding: 0 9px;
+    color: var(--quiet);
+    background: none;
+    box-shadow: none;
+    font-size: 12px;
+  }
+  & .fq-stage-tools button[aria-pressed="true"],
+  & .fq-module-cost button {
+    background: var(--paper);
+    color: var(--mark);
+    box-shadow: 0 1px 3px #0002;
+    font-weight: 600;
+  }
+  & .fq-stage-tools button:hover:not(:disabled),
+  & .fq-module-cost button:hover {
+    background: var(--tint);
+    color: var(--mark);
+  }
+  & .fq-stage-tools .fq-scale {
+    min-width: 49px;
+    font-variant-numeric: tabular-nums;
+  }
+  & .fq-module-cost {
+    border-top: 1px solid var(--rule);
+    background: var(--wash);
+    gap: 15px;
+    min-height: 38px;
+  }
+  & .fq-module-cost b {
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+  & .fq-pan-view {
+    display: flex;
+    padding: 0;
+    overflow: auto;
+    touch-action: none;
+    cursor: grab;
+    user-select: none;
+    min-height: 120px;
+  }
+  & .fq-pan-view:active {
+    cursor: grabbing;
+  }
+  & .fq-pan-view > svg {
+    flex: none;
+    margin: auto;
+  }
+  & .fq-semantic-block {
+    cursor: pointer;
+  }
+  & .fq-semantic-block:hover > rect:first-of-type,
+  & .fq-semantic-block:focus-visible > rect:first-of-type {
+    stroke: var(--mark);
+    fill-opacity: 0.14;
+  }
+  & .fq-map {
+    width: 100%;
+    height: 28px;
+    flex: none;
+    background: var(--wash);
+    touch-action: none;
+    cursor: crosshair;
+    border-top: 1px solid var(--rule);
+  }
+}

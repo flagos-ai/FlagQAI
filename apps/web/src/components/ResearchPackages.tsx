@@ -1,3 +1,4 @@
+import { useLocale } from "./Locale";
 import { useEffect, useState } from "react";
 import {
   researchPackages,
@@ -14,6 +15,7 @@ export function ResearchPackages({
 }: {
   dispatch: React.Dispatch<WorkspaceAction>;
 }) {
+  const { t: tr } = useLocale();
   const [open, setOpen] = useState(false),
     [items, setItems] = useState<ResearchPackageItem[]>([]),
     [selected, setSelected] = useState<ResearchPackage>(),
@@ -48,7 +50,7 @@ export function ResearchPackages({
           setOpen(true);
         }}
       >
-        Research
+        {tr("Research")}
       </button>
       {open && !selected && (
         <Modal

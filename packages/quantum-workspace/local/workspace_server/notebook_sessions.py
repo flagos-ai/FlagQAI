@@ -286,8 +286,12 @@ class NotebookSessions:
                 if not record['notebook_id'].startswith('import:'):
                     from .synthesis_inputs import prepare
                     prepare(self.settings.web_root, item['path'] + '/walkthrough.ipynb', root)
+                # Only the bundled, hash-checked examples may need the legacy Pauli import.
+                legacy_observables = any('from flagquantum.observables' in source
+                                         for source in bundle['files'].values())
                 log = tempfile_log(root)
                 process = subprocess.Popen([selected.local_python or sys.executable, '-u', '-c',
+                    'LEGACY_OBSERVABLES = ' + repr(legacy_observables) + '\n' +
                     'CELL_TIMEOUT_SECONDS = ' + str(selected.notebook_cell_timeout_seconds) + '\n' +
                     Path(__file__).with_name('notebook_kernel_worker.py').read_text()], cwd=root,
                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, text=True,

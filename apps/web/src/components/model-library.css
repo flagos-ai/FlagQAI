@@ -1,0 +1,430 @@
+/* Model explorer and local template picker */
+.fq-workspace.fq-ui-controls .fq-sidebar:has(> .fq-model-library-tabs) {
+  container: library / inline-size;
+  background: var(--wash);
+  & .fq-model-library-tabs button {
+    border: none;
+    background: transparent;
+    color: var(--quiet);
+    box-shadow: none;
+    position: relative;
+    outline-offset: -3px;
+  }
+  & .fq-model-library-tabs button.active {
+    color: var(--mark);
+    &::after {
+      content: "";
+      position: absolute;
+      inset: auto 12% 0;
+      height: 2px;
+      background: currentColor;
+      border-radius: 2px;
+    }
+  }
+  & :is(.fq-model-library, .fq-template-library) {
+    padding: 12px;
+    gap: 12px;
+    background: var(--wash);
+    color: var(--ink);
+  }
+  & .fq-model-library-tools {
+    background: transparent;
+  }
+  & .fq-library-create-row {
+    gap: 8px;
+    & > .fq-toolbar-menu > summary,
+    & .fq-model-import {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 32px;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 500;
+      gap: 5px;
+      padding: 0 10px;
+      border: 1px solid var(--rule);
+      background: var(--paper);
+      color: var(--ink);
+    }
+    & > .fq-toolbar-menu > summary {
+      background: var(--action);
+      border-color: transparent;
+      color: white;
+      & svg:last-child {
+        transform: rotate(90deg);
+      }
+      &:hover {
+        filter: brightness(1.08);
+      }
+    }
+    & .fq-model-import:hover {
+      background: var(--ui-hover);
+    }
+  }
+  & .fq-library-search {
+    position: relative;
+    color: var(--quiet);
+    & > svg {
+      position: absolute;
+      left: 9px;
+      pointer-events: none;
+    }
+    & input {
+      border: 1px solid var(--rule);
+      border-radius: 7px;
+      background: var(--paper);
+      padding: 0 27px 0 30px;
+      font-size: 12px;
+      box-shadow: none;
+      height: 32px;
+      &:focus {
+        border-color: var(--mark);
+        outline: 2px solid var(--tint);
+      }
+    }
+    & button {
+      position: absolute;
+      right: 4px;
+      border: none;
+      background: transparent;
+    }
+  }
+  & .fq-library-view-switch {
+    flex-shrink: 0;
+    gap: 2px;
+    padding: 3px;
+    border: none;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--rule) 65%, var(--wash));
+    & button {
+      height: 26px;
+      background: transparent;
+      color: var(--quiet);
+      border: 0;
+      border-radius: 6px;
+      font-size: 12px;
+      padding: 0 2px;
+      &[aria-pressed="true"] {
+        background: var(--paper);
+        color: var(--ink);
+        font-weight: 600;
+        box-shadow: 0 1px 3px #0001;
+      }
+      &:hover {
+        color: var(--mark);
+      }
+    }
+  }
+  & .fq-model-folders-heading {
+    padding: 0 2px 4px;
+    & strong {
+      font-size: 12px;
+      font-weight: 600;
+    }
+    & small {
+      margin-left: 3px;
+      font-size: 11px;
+      color: var(--quiet);
+      font-weight: 400;
+    }
+    & button {
+      font-size: 11px;
+      color: var(--quiet);
+      align-items: center;
+    }
+  }
+  & :is(.fq-model-folders-heading button, .fq-model-folder-move) {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    &:hover {
+      background: var(--tint);
+      color: var(--mark);
+    }
+  }
+  & .fq-model-folder-toggle {
+    gap: 5px;
+    padding-inline: 0 6px;
+    font-weight: 500;
+  }
+  & .fq-model-folder-toggle .fq-ui-icon {
+    color: var(--mark);
+    flex-shrink: 0;
+  }
+  & .fq-model-folder-contents {
+    margin-left: 7px;
+    border-color: var(--rule);
+  }
+  & .fq-model-folder-file .fq-library-card {
+    font-size: 12px;
+    min-height: 44px;
+  }
+  & .fq-model-empty {
+    display: grid;
+    justify-items: center;
+    text-align: center;
+    padding: 24px 12px;
+    gap: 6px;
+    color: var(--quiet);
+    font-size: 12px;
+    line-height: 1.5;
+    & strong {
+      color: var(--ink);
+      font-weight: 500;
+    }
+    & svg {
+      margin-bottom: 4px;
+    }
+  }
+  & .fq-template-library {
+    gap: 10px;
+    & > * {
+      flex-shrink: 0;
+    }
+    & .fq-code-example {
+      border: 1px solid var(--rule);
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--paper);
+      min-width: 0;
+      gap: 0;
+      & .fq-code-heading {
+        padding: 4px 8px;
+        border-bottom: 1px solid var(--rule);
+      }
+      & h3 {
+        font-size: 12px;
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+      & pre {
+        margin: 0;
+        padding: 9px;
+        font-size: 11px;
+        line-height: 1.6;
+      }
+    }
+    & h2 {
+      font-size: 13px;
+      font-weight: 600;
+      margin: 2px 0 0;
+    }
+    & [role="alert"] {
+      font-size: 12px;
+      line-height: 1.5;
+    }
+  }
+  & .fq-preset-list {
+    display: grid;
+    gap: 6px;
+    & button {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      gap: 10px;
+      padding: 9px;
+      align-items: center;
+      background: var(--paper);
+      border: 1px solid var(--rule);
+      border-radius: 9px;
+      color: var(--ink);
+      font-size: 12px;
+      line-height: 1.4;
+      font-weight: 500;
+      text-align: left;
+      &:hover,
+      &[aria-pressed="true"] {
+        border-color: var(--mark);
+        background: var(--tint);
+      }
+      & > svg {
+        color: var(--quiet);
+      }
+    }
+    & small {
+      display: block;
+      font-size: 11px;
+      color: var(--quiet);
+      font-weight: 400;
+    }
+  }
+  & .fq-preset-icon {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 7px;
+    color: var(--mark);
+    background: var(--tint);
+  }
+  & .fq-template-input {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    margin-top: 4px;
+    border-top: 1px solid var(--rule);
+    padding-top: 14px;
+    & label {
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 500;
+    }
+    & textarea {
+      display: block;
+      width: 100%;
+      min-width: 0;
+      min-height: 56px;
+      height: 56px;
+      margin-top: 7px;
+      font: 12px/1.5 monospace;
+      padding: 9px;
+      resize: vertical;
+      border: 1px solid var(--rule);
+      border-radius: 7px;
+      background: var(--paper);
+      box-shadow: none;
+    }
+    & button {
+      height: 32px;
+      font-size: 12px;
+    }
+  }
+  & > footer {
+    padding: 9px 12px;
+    font-size: 11px;
+    color: var(--quiet);
+  }
+}
+@container library (max-width: 230px) {
+  .fq-workspace.fq-ui-controls
+    .fq-sidebar:has(> .fq-model-library-tabs)
+    .fq-library-create-row {
+    & > .fq-toolbar-menu > summary {
+      padding-inline: 3px;
+      gap: 3px;
+      white-space: nowrap;
+    }
+    & .fq-toolbar-menu-items {
+      min-width: 0;
+      width: calc(100cqi - 24px);
+      & button {
+        padding: 6px;
+        white-space: normal;
+      }
+    }
+  }
+  .fq-library-create-row .fq-model-import span,
+  .fq-model-folders-heading button span,
+  .fq-preset-list button > svg {
+    display: none;
+  }
+  .fq-workspace.fq-ui-controls .fq-sidebar .fq-preset-list button {
+    grid-template-columns: auto 1fr;
+    gap: 6px;
+    padding: 6px;
+  }
+}
+
+.fq-workspace.fq-ui-controls .fq-model-library .fq-source-library {
+  padding: 0;
+  min-width: 0;
+  & h3 {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--quiet);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    margin: 0 0 5px;
+    padding: 3px 5px;
+  }
+  & h3:not(:first-child) {
+    margin-top: 12px;
+    padding-top: 14px;
+    border-top: 1px solid var(--rule);
+  }
+  & button.fq-source-row {
+    border: none;
+    box-shadow: none;
+    background: transparent;
+    min-height: 31px;
+    padding: 5px;
+    gap: 7px;
+    border-radius: 6px;
+    font-size: 12px;
+    color: var(--ink);
+    & svg {
+      color: var(--quiet);
+    }
+    &:hover {
+      background: var(--ui-hover);
+    }
+    &:is([aria-current="true"], [aria-busy="true"]) {
+      background: var(--tint);
+      color: var(--mark);
+    }
+    & > small {
+      margin-left: auto;
+      color: var(--quiet);
+      font-size: 11px;
+    }
+    & > span {
+      min-width: 0;
+    }
+  }
+  & .fq-source-children {
+    margin-left: 10px;
+    border-color: var(--rule);
+  }
+  & .fq-source-children .fq-source-file {
+    padding-left: 17px;
+  }
+  & .fq-example-starters button.fq-source-row {
+    gap: 10px;
+    min-height: 36px;
+    & svg {
+      width: 24px;
+      height: 24px;
+      padding: 4px;
+      border-radius: 6px;
+      color: var(--mark);
+      background: var(--tint);
+    }
+  }
+  & .fq-example-results button {
+    & span {
+      display: block;
+    }
+    & small {
+      display: block;
+      margin-top: 2px;
+      color: var(--quiet);
+      font-size: 11px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      direction: rtl;
+      text-align: left;
+    }
+  }
+}
+@container library (max-width: 230px) {
+  .fq-source-library .fq-source-children {
+    margin-left: 4px;
+    padding-left: 0;
+  }
+  .fq-source-library .fq-source-folder-toggle > small {
+    display: none;
+  }
+  .fq-workspace.fq-ui-controls
+    .fq-model-library
+    .fq-source-library
+    button.fq-source-folder-toggle {
+    gap: 4px;
+    padding-inline: 2px;
+  }
+  .fq-source-library .fq-example-starters button.fq-source-row > span {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

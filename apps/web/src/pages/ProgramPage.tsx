@@ -1,3 +1,4 @@
+import { useLocale } from "../components/Locale";
 import { CircuitSources } from "../components/CircuitSources";
 import { UIIcon } from "../components/UIIcon";
 import { CloseButton } from "../components/CloseButton";
@@ -30,11 +31,17 @@ export function ProgramPage({
   state,
   dispatch,
   compile,
+  initialGate,
+  onUpload,
 }: {
   state: WorkspaceState;
   dispatch: React.Dispatch<WorkspaceAction>;
   compile: () => void;
+  initialGate?: number;
+  onUpload: () => void;
 }) {
+  const { t: tr, chinese } = useLocale();
+  const emptyHint = chinese ? "请先编译或导入电路" : "Compile or import a circuit first";
   const stacked = useStackedPanels();
   const [selection, setSelection] = useState<CircuitSelection | null>(null),
     [info, setInfo] = useState(() => {
@@ -69,10 +76,7 @@ export function ProgramPage({
     selection && "module" in selection ? selection.module : null;
   const sourceStart = selectedModule?.source_start;
   const sourceEnd = selectedModule?.source_end;
-  useEffect(() => {
-    setSelection(null);
-    setSourceView(null);
-  }, [program?.id]);
+  // App keys this page by program ID so each circuit starts with its own selection.
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
       if (event.key === "Escape") setFocus(false);
@@ -115,26 +119,29 @@ export function ProgramPage({
           )}
           <div className="push" />
           <button
-            aria-pressed={info}
+            aria-pressed={info && !focus}
             aria-expanded={info && !focus}
             aria-controls="fq-program-info-panel"
             title={
-              info ? "Hide program information" : "Show program information"
+              info && !focus ? "Hide program information" : "Show program information"
             }
-            onClick={() => changeInfo(!info)}
+            onClick={() => {
+              setFocus(false);
+              changeInfo(focus || !info);
+            }}
           >
             <UIIcon name="info" size={14} />
-            Info
+            {tr("Info")}
           </button>
           <button onClick={() => setReference("")}>
             <UIIcon name="book" size={14} />
-            Gate reference
+            {tr("Gate reference")}
           </button>
           <button
             disabled={!program}
             className="fq-control-icon"
-            title="Download circuit"
-            aria-label="Download circuit"
+            title={program ? tr("Download circuit") : emptyHint}
+            aria-label={tr("Download circuit")}
             onClick={() =>
               svg.current &&
               download(
@@ -158,16 +165,18 @@ export function ProgramPage({
           <button
             className="primary"
             disabled={!program}
+            title={program ? undefined : emptyHint}
             onClick={() => dispatch({ type: "navigate", page: "execution" })}
           >
             <UIIcon name="play" size={14} />
-            {program?.experiment ? "Run again" : "Execute"}
+            {program?.experiment ? tr("Run again") : tr("Execute")}
           </button>
         </div>
         {c ? (
           <CircuitCanvas
             key={program.id}
             compiled={c}
+            initialGate={initialGate}
             zoom={state.zoom}
             onZoom={(zoom) => dispatch({ type: "preferences", zoom })}
             selection={selection}
@@ -179,18 +188,54 @@ export function ProgramPage({
             svgRef={svg}
           />
         ) : (
-          <div className="fq-empty">
-            <div className="fq-empty-circuit">─── H ───⊕───</div>
-            <h1>Quantum Circuit Visualizer</h1>
-            <p>Compile a model, upload OpenQASM or import a .fqx experiment.</p>
-            <button className="primary" disabled={state.busy} onClick={compile}>
-              Compile current model →
-            </button>
-            <button
-              onClick={() => dispatch({ type: "navigate", page: "model" })}
+          <div className="fq-empty fq-workspace-empty">
+            <svg
+              className="fq-circuit-glyph"
+              viewBox="0 0 128 54"
+              aria-hidden="true"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
             >
-              Back to Model
-            </button>
+              <path d="M3 14h29m24 0h69M3 40h122M85 14v26" />
+              <rect x="32" y="2" width="24" height="24" rx="5" />
+              <path d="M40 8v12m8-12v12m-8-6h8" />
+              <circle cx="85" cy="14" r="3" fill="currentColor" />
+              <circle cx="85" cy="40" r="9" />
+            </svg>
+            <h1>{tr("Quantum Circuit Visualizer")}</h1>
+            <p>
+              {state.language === "python"
+                ? chinese
+                  ? "在模型编辑器运行 Python 并保存电路，或导入 OpenQASM 和 .fqx 文件。"
+                  : "Run Python in Model and save a circuit, or import an OpenQASM or .fqx file."
+                : chinese
+                  ? "编译当前 OpenQASM 模型，或导入已有电路。"
+                  : "Compile the current OpenQASM model or import a saved circuit."}
+            </p>
+            <div>
+              {state.language === "python" ? (
+                <button
+                  className="primary"
+                  onClick={() => dispatch({ type: "navigate", page: "model" })}
+                >
+                  <UIIcon name="code" size={15} />
+                  {chinese ? "在模型中打开 Python" : "Open Python in Model"}
+                </button>
+              ) : (
+                <button
+                  className="primary"
+                  disabled={state.busy}
+                  onClick={compile}
+                >
+                  {tr("Compile current model →")}
+                </button>
+              )}
+              <button onClick={onUpload} disabled={state.busy}>
+                <UIIcon name="upload" size={15} />
+                {chinese ? "导入电路" : "Import circuit"}
+              </button>
+            </div>
           </div>
         )}
       </section>
@@ -212,7 +257,7 @@ export function ProgramPage({
             style={stacked ? { height: infoWidth + 100 } : undefined}
           >
             <div className="fq-pane-title">
-              PROGRAM INFO
+              Program info
               <CloseButton
                 label="Collapse program information"
                 title="Hide program information"
@@ -276,7 +321,7 @@ export function ProgramPage({
                       state={state}
                     />
                     <p>
-                      {program.experiment ? "Saved with" : "Compiler"}{" "}
+                      {program.experiment ? "Saved with" : tr("Compiler")}{" "}
                       <b>FlagQuantum {c.version}</b>
                     </p>
                     <p>

@@ -61,7 +61,7 @@ test("real QAOA metrics compare saved versions and preserve drafts on refresh", 
     (r) => r.metrics.find((m) => m.key === "expected_cut").value,
   );
   const before = (await read(page, "/api/python/runs")).map((r) => r.id);
-  await page.getByRole("button", { name: "JOBS", exact: true }).click();
+  await page.getByRole("button", { name: "Jobs", exact: true }).click();
   for (const record of records)
     await page
       .getByRole("checkbox", {
@@ -111,7 +111,7 @@ test("real QAOA metrics compare saved versions and preserve drafts on refresh", 
   expect((await read(page, "/api/python/runs")).map((r) => r.id)).toEqual(
     before,
   );
-  await page.getByRole("button", { name: "MODEL", exact: true }).click();
+  await page.getByRole("button", { name: "Model", exact: true }).click();
   await expect(editor(page)).toHaveValue(draft);
   if ((await agent.getAttribute("aria-expanded")) !== "true")
     await agent.click();

@@ -1,3 +1,4 @@
+import { activateLibrary, checkpointLibrary, openTabs } from "./editor-tabs.ts";
 import type {
   WorkspaceState,
   WorkspaceAction,
@@ -46,7 +47,14 @@ export type ProjectDraft = Pick<
 >;
 export type ProjectAction =
   | { type: "project-select"; project: ProjectInfo }
-  | { type: "project-open-file"; project: ProjectInfo; file: ProjectFile }
+  | { type: "project-pin"; id: string }
+  | {
+      type: "project-open-file";
+      preview?: boolean;
+      project: ProjectInfo;
+      file: ProjectFile;
+    }
+  | { type: "project-reorder"; id: string; target: string }
   | { type: "project-tab"; id?: string }
   | { type: "project-close-tab"; id: string }
   | { type: "project-file-update"; file: ProjectFile }
@@ -56,6 +64,7 @@ export const projectNeedsReview = (tab: ProjectTab) =>
 export const projectDirty = (tab: ProjectTab) =>
   tab.source !== tab.editorLink.base;
 export function checkpointProject(state: WorkspaceState): WorkspaceState {
+  if (state.activeLibraryTab) return checkpointLibrary(state);
   if (state.activeProjectTab)
     return {
       ...state,
@@ -71,7 +80,7 @@ export function checkpointProject(state: WorkspaceState): WorkspaceState {
           : tab,
       ),
     };
-  return state.project
+  return state.project || state.libraryTabs?.length
     ? {
         ...state,
         projectScratch: {
@@ -86,6 +95,9 @@ export function checkpointProject(state: WorkspaceState): WorkspaceState {
     : state;
 }
 function activate(state: WorkspaceState, id?: string): WorkspaceState {
+  const local = state.libraryTabs?.find((t) => t.id === id);
+  if (local) return activateLibrary(state, local);
+  state = { ...state, activeLibraryTab: undefined };
   const tab = state.projectTabs?.find((item) => item.id === id);
   if (!tab)
     return {
@@ -156,15 +168,24 @@ export function projectTransition(
   switch (action.type) {
     case "project-select":
       return { ...state, project: action.project };
+    case "project-pin":
+      return state;
+    case "project-reorder":
+      return state;
     case "project-tab":
       return activate(state, action.id);
     case "project-close-tab": {
       const tabs = state.projectTabs?.map((tab) =>
         tab.id === action.id ? { ...tab, closed: true } : tab,
       );
-      const next = { ...state, projectTabs: tabs };
-      return state.activeProjectTab === action.id
-        ? activate(next, tabs?.find((tab) => !tab.closed)?.id)
+      const libraryTabs = state.libraryTabs
+        ?.filter((t) => t.id !== action.id || t.source !== t.base)
+        .map((t) => (t.id === action.id ? { ...t, closed: true } : t));
+      const next = { ...state, projectTabs: tabs, libraryTabs };
+      const index = openTabs(state).findIndex((t) => t.id === action.id);
+      const remaining = openTabs(next);
+      return (state.activeLibraryTab ?? state.activeProjectTab) === action.id
+        ? activate(next, (remaining[index] ?? remaining[index - 1])?.id)
         : next;
     }
     case "project-open-file": {

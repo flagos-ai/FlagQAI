@@ -84,7 +84,7 @@ fq.save("nonunit9.fqx", nonunit.plan, result=nonunit)
     });
   }
   await page.reload();
-  await page.getByRole("button", { name: "JOBS", exact: true }).click();
+  await page.getByRole("button", { name: "Jobs", exact: true }).click();
   const result = page.getByRole("region", {
     name: "Saved statevector probabilities",
     exact: true,
@@ -139,6 +139,6 @@ fq.save("nonunit9.fqx", nonunit.plan, result=nonunit)
     sparse.program.experiment.sha256,
   );
   expect(reopened.job.result.counts).toEqual({});
-  await page.getByRole("button", { name: "MODEL", exact: true }).click();
+  await page.getByRole("button", { name: "Model", exact: true }).click();
   await expect(editor).toHaveValue(draft);
 });

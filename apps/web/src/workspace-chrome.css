@@ -1,0 +1,639 @@
+/* Shared control geometry. Color tokens follow the workbench theme. */
+.fq-workspace {
+  --control-height: 28px;
+  --control-radius: 7px;
+  --panel-gap: 8px;
+  --control-text: 12px;
+  --label-text: 11px;
+}
+.fq-workspace.fq-ui-controls
+  :is(
+    .fq-source-bar,
+    .fq-panel-tabs,
+    .fq-agent-composer-actions,
+    .fq-chat-mode,
+    .fq-task-options
+  )
+  button {
+  font-size: var(--control-text);
+  font-weight: 500;
+  border-radius: var(--control-radius);
+  line-height: 1.35;
+}
+.fq-workspace.fq-ui-controls .fq-model-center > .fq-source-bar {
+  min-height: 46px;
+  padding: 6px var(--panel-gap);
+  justify-content: flex-start;
+  gap: 3px;
+}
+.fq-workspace .fq-source-bar .fq-language-tabs {
+  margin-right: auto;
+  flex-shrink: 0;
+}
+.fq-workspace .fq-model-toolbar.fq-source-bar .fq-editor-tools {
+  margin: 0;
+}
+.fq-workspace .fq-source-bar .fq-model-commands {
+  gap: 5px;
+  order: 0;
+  flex-basis: auto;
+}
+.fq-source-bar .fq-model-command-group {
+  gap: 1px;
+}
+.fq-source-bar .fq-model-command-group + .fq-model-command-group {
+  padding-left: 5px;
+}
+.fq-workspace.fq-ui-controls
+  .fq-source-bar
+  .fq-model-commands
+  button:not(.primary) {
+  min-height: var(--control-height);
+  padding: 4px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--quiet);
+}
+.fq-workspace.fq-ui-controls
+  .fq-source-bar
+  .fq-model-commands
+  button:hover:not(:disabled, .primary) {
+  background: var(--wash);
+  color: var(--ink);
+}
+.fq-workspace.fq-ui-controls .fq-source-bar .fq-model-commands .fq-run-primary {
+  min-inline-size: 0;
+  white-space: nowrap;
+  padding: 5px 10px;
+}
+.fq-workspace.fq-ui-controls .fq-model-toolbar .fq-open-edit {
+  background: var(--tint);
+  color: var(--mark);
+  padding: 4px 7px;
+  min-height: var(--control-height);
+}
+.fq-workspace.fq-ui-controls .fq-model-toolbar .fq-open-edit:hover {
+  outline: 1px solid var(--mark);
+}
+.fq-workspace .fq-editor-status .fq-caret-position {
+  font-size: var(--label-text);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--quiet);
+}
+.fq-workspace .fq-panel-tabs {
+  padding: 0 var(--panel-gap);
+  gap: 2px;
+}
+.fq-workspace.fq-ui-controls .fq-panel-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  flex: none;
+  padding: 6px 8px;
+  border-radius: 0;
+  white-space: nowrap;
+}
+.fq-panel-tabs .fq-fold-panel {
+  margin-left: auto;
+}
+.fq-fold-panel svg {
+  transform: rotate(90deg);
+}
+.fq-fold-panel[aria-expanded="false"] svg {
+  transform: rotate(-90deg);
+}
+.fq-workspace .fq-editor-status .fq-run-state {
+  font-size: var(--label-text);
+}
+@container (max-width: 735px) {
+  .fq-workspace.fq-ui-controls
+    .fq-source-bar
+    .fq-model-commands
+    .fq-control-icon {
+    width: 25px;
+    flex-basis: 25px;
+  }
+  .fq-workspace.fq-ui-controls .fq-source-bar .fq-model-commands button {
+    font-size: 11px;
+    gap: 4px;
+  }
+  .fq-workspace .fq-source-bar .fq-model-commands {
+    gap: 3px;
+  }
+  .fq-workspace .fq-source-bar .fq-language-tabs button {
+    font-size: 11px;
+    padding-inline: 5px;
+  }
+}
+@container (max-width: 590px) {
+  .fq-workspace .fq-source-bar .fq-model-commands {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .fq-workspace .fq-source-bar .fq-run-primary {
+    margin-left: auto;
+  }
+  .fq-workspace .fq-editor-status .fq-caret-position {
+    display: none;
+  }
+}
+@container (max-width: 460px) {
+  .fq-workspace.fq-ui-controls .fq-panel-tabs button {
+    font-size: 11px;
+    padding-inline: 5px;
+  }
+  .fq-panel-tabs button:not(.fq-fold-panel) svg {
+    display: none;
+  }
+}
+.fq-workspace .fq-agent-composer {
+  padding: var(--panel-gap) 12px 12px;
+}
+.fq-workspace .fq-agent-input {
+  border-radius: 16px;
+}
+.fq-workspace .fq-agent-input > .fq-agent-composer-actions {
+  padding: 2px 8px 8px;
+  gap: 2px;
+  justify-content: flex-start;
+}
+.fq-composer-space {
+  flex: 1;
+}
+.fq-workspace.fq-ui-controls
+  .fq-agent-composer-actions
+  :is(
+    .fq-chat-options,
+    .fq-follow-toggle,
+    .fq-attach-reference,
+    .fq-experiment-toggle
+  ) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 0;
+  width: 26px;
+  height: var(--control-height);
+  padding: 0;
+  color: var(--quiet);
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.fq-workspace.fq-ui-controls
+  .fq-agent-composer-actions
+  button:not(.primary, .fq-agent-send):is(
+    :hover,
+    [aria-checked="true"],
+    [aria-pressed="true"]
+  ) {
+  color: var(--mark);
+  background: var(--tint);
+}
+.fq-workspace .fq-agent-composer-actions .fq-chat-start {
+  padding: 6px 13px;
+  min-height: 30px;
+}
+.fq-workspace .fq-agent-composer-actions .fq-composer-model {
+  flex: 1 1 42px;
+  text-align: left;
+  margin: 0 auto 0 0;
+}
+.fq-workspace .fq-agent-composer-actions .fq-composer-model-trigger {
+  max-width: 100%;
+}
+.fq-workspace .fq-agent-draft-meta:not(:has(> :not(.fq-sr-only))) {
+  display: none;
+}
+.fq-workspace .fq-agent-draft-meta small[role="status"] {
+  font-size: var(--label-text);
+}
+.fq-workspace .fq-agent-input .fq-smart-context button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.fq-workspace .fq-agent-input .fq-smart-context .fq-context-source {
+  display: block;
+}
+.fq-usage-controls {
+  display: grid;
+  gap: var(--panel-gap);
+  font-size: 13px;
+}
+.fq-usage-controls .fq-agent-ctx {
+  flex-wrap: wrap;
+  font-size: var(--control-text);
+  color: var(--quiet);
+}
+.fq-workspace.fq-ui-controls .fq-usage-controls .fq-agent-ctx button {
+  font-size: var(--control-text);
+  padding: 4px 8px;
+  min-height: var(--control-height);
+}
+.fq-model-center[data-notebook="false"] > .fq-errors:not([data-folded="true"]) {
+  max-height: min(52%, max(110px, 100dvh - 310px));
+}
+@media (max-height: 550px) {
+  .fq-workspace
+    .fq-model-center[data-notebook="false"]
+    > :is(.fq-editor, .fq-monaco) {
+    min-height: 75px;
+  }
+  .fq-workspace
+    .fq-model-center[data-notebook="false"]
+    > .fq-errors:not([data-folded="true"]) {
+    min-height: 80px;
+    overflow: auto;
+  }
+}
+@media (max-height: 740px) {
+  .fq-workspace .fq-nav {
+    padding-block: 6px;
+    gap: 3px;
+  }
+  .fq-workspace .fq-app:not(.slim) .fq-nav button:not(.fq-rail-toggle) {
+    height: clamp(48px, calc((100dvh - 124px) / 9), 64px);
+    gap: 3px;
+    padding-block: 4px;
+  }
+  .fq-workspace .fq-nav button:not(.fq-rail-toggle) svg {
+    width: 19px;
+    height: 19px;
+  }
+}
+
+/* Keep standard dialogs and transient menus on the same surface as the editor. */
+.fq-workspace.fq-ui-controls
+  :is(.fq-modal[data-layout="standard"], .fq-toolbar-menu-items) {
+  color: var(--ink);
+  background: var(--paper);
+  border-color: var(--rule);
+}
+.fq-workspace.fq-ui-controls .fq-toolbar-menu-items {
+  border-radius: 10px;
+  box-shadow: 0 8px 26px light-dark(#17203c1f, #0006);
+}
+.fq-workspace.fq-ui-controls .fq-toolbar-menu-items > button {
+  gap: var(--panel-gap);
+  min-height: var(--control-height);
+  font-size: var(--control-text);
+  border-radius: var(--control-radius);
+}
+.fq-workspace :is(.fq-project-empty, .fq-quick-empty, .fq-model-folder-empty) {
+  color: var(--quiet);
+  font-size: var(--control-text);
+  line-height: 1.5;
+}
+.fq-workspace
+  :is(
+    .fq-project-error,
+    .fq-agent-error,
+    .fq-python-request-error,
+    .fq-quick-error
+  ) {
+  color: light-dark(#a12c29, #ffb4ad);
+  font-size: var(--control-text);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.fq-workspace .fq-agent-error {
+  background: light-dark(#fff1f0, #412527);
+}
+
+/* Project entry and shared workbench hierarchy */
+.fq-workspace.fq-ui-controls .fq-nav {
+  background: var(--paper);
+  padding: 10px 0;
+  gap: 4px;
+}
+@media (max-height: 760px) {
+  .fq-workspace.fq-ui-controls .fq-app .fq-nav {
+    padding-block: 5px;
+    gap: 2px;
+  }
+}
+.fq-workspace.fq-ui-controls .fq-nav button {
+  border-radius: 9px;
+  color: var(--quiet);
+}
+.fq-workspace.fq-ui-controls .fq-nav button.active {
+  color: var(--mark);
+  background: var(--tint);
+  font-weight: 600;
+  box-shadow: none;
+}
+.fq-workspace.fq-ui-controls .fq-nav button[aria-expanded="true"] {
+  background: var(--wash);
+  color: var(--ink);
+}
+.fq-workspace.fq-ui-controls .fq-nav button.active::after {
+  display: none;
+}
+.fq-workspace.fq-ui-controls .fq-header .fq-theme-button {
+  border: 0;
+  background: transparent;
+  color: var(--quiet);
+  box-shadow: none;
+}
+.fq-workspace.fq-ui-controls .fq-header .fq-theme-button:hover {
+  background: var(--wash);
+  color: var(--ink);
+}
+.fq-workspace .fq-header-tools {
+  gap: 6px;
+}
+.fq-workspace.fq-ui-controls .fq-command-launch {
+  background: var(--wash);
+  height: 32px;
+  padding-inline: 12px;
+  gap: 10px;
+  font-size: 12px;
+}
+.fq-workspace .fq-header-partners {
+  border-left: 1px solid var(--rule);
+  padding-left: 14px;
+}
+.fq-workspace .fq-project-explorer .fq-project-start {
+  padding: 4px 0;
+  line-height: 1.5;
+}
+.fq-workspace .fq-project-start h3 {
+  font-size: 16px;
+  letter-spacing: -0.35px;
+  color: var(--ink);
+  margin: 3px 0 4px;
+}
+.fq-workspace .fq-project-start > p {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--quiet);
+  margin: 0 0 15px;
+}
+.fq-start-options {
+  border: 1px solid var(--rule);
+  border-radius: 11px;
+  overflow: hidden;
+  background: var(--paper);
+  box-shadow: 0 2px 4px #12204004;
+}
+.fq-workspace.fq-ui-controls .fq-start-options button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 11px;
+  align-items: center;
+  width: 100%;
+  height: auto;
+  min-height: 62px;
+  padding: 11px 12px;
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
+  color: var(--ink);
+  text-align: left;
+  white-space: normal;
+  background: transparent;
+}
+.fq-workspace.fq-ui-controls .fq-start-options button + button {
+  border-top: 1px solid var(--rule);
+}
+.fq-workspace.fq-ui-controls .fq-start-options button:hover {
+  background: var(--tint);
+}
+.fq-start-options span {
+  display: grid;
+  gap: 2px;
+}
+.fq-start-options b {
+  font-weight: 500;
+  font-size: 13.5px;
+}
+.fq-start-options small {
+  font-size: 12px;
+  color: var(--quiet);
+}
+.fq-start-options svg:first-child {
+  color: var(--mark);
+}
+.fq-start-options svg:last-child {
+  color: var(--quiet);
+}
+.fq-workspace .fq-project-start .fq-welcome {
+  border: 0;
+  border-top: 1px solid var(--rule);
+  padding: 16px 1px 0;
+  background: none;
+  border-radius: 0;
+  margin-top: 24px;
+  box-shadow: none;
+}
+.fq-workspace .fq-project-start .fq-welcome strong {
+  color: var(--ink);
+  font-size: 13px;
+}
+.fq-workspace .fq-project-start .fq-welcome p {
+  margin: 4px 0 10px;
+  font-size: 12.5px;
+}
+.fq-workspace.fq-ui-controls .fq-welcome div:last-child button {
+  font-size: 12px;
+}
+.fq-workspace .fq-model-library-tabs button {
+  font-size: 12.5px;
+}
+.fq-workspace .fq-agent-welcome h2 {
+  letter-spacing: -0.6px;
+}
+.fq-workspace.fq-ui-controls .fq-agent-suggestions button {
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  padding: 11px 12px;
+  gap: 12px;
+  margin: 0;
+}
+.fq-workspace.fq-ui-controls .fq-agent-suggestions button:hover {
+  background: var(--wash);
+  border-color: var(--rule);
+}
+.fq-workspace .fq-agent-suggestions button small {
+  font-size: 12px;
+  line-height: 1.5;
+}
+.fq-workspace .fq-sidebar footer {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--quiet);
+}
+.fq-workspace .fq-agent-welcome p {
+  max-width: 100%;
+  text-wrap: balance;
+}
+.fq-workspace .fq-agent-suggestions {
+  display: grid;
+  gap: 8px;
+}
+.fq-workspace.fq-ui-controls .fq-agent-suggestions button:hover {
+  border-color: var(--mark);
+  background: var(--paper);
+}
+.fq-workspace .fq-model-center .fq-python-console .fq-console-title {
+  display: none;
+}
+.fq-workspace .fq-model-center .fq-console-run-state {
+  grid-column: 1 / 3;
+  font-weight: 500;
+  line-height: 1.5;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--quiet);
+}
+.fq-workspace
+  .fq-model-center
+  .fq-console-run-state:not(.fq-run-working)::before {
+  content: "";
+  border-radius: 50%;
+  height: 6px;
+  width: 6px;
+  background: currentColor;
+}
+.fq-workspace .fq-model-center .fq-editor-status {
+  font-size: 12px;
+}
+@media (min-width: 1250px) {
+  .fq-header {
+    position: relative;
+  }
+  .fq-workspace.fq-ui-controls
+    .fq-header-tools:not(:has(.fq-disk-launch))
+    .fq-command-launch {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    width: clamp(190px, calc(100vw - 1100px), 410px);
+    justify-content: flex-start;
+    color: var(--quiet);
+    border: 1px solid var(--rule);
+    font-size: 13px;
+    border-radius: 9px;
+  }
+  .fq-workspace .fq-command-launch kbd {
+    margin-left: auto;
+    font: 500 11px/1.5 system-ui;
+    border: 1px solid var(--rule);
+    border-radius: 5px;
+    padding: 1px 5px;
+    background: var(--paper);
+  }
+}
+
+@media (min-width: 721px) {
+  .fq-app.explorer-hidden {
+    --base: var(--rail);
+  }
+  .fq-app.explorer-hidden
+    > :is(
+      .fq-sidebar:not(.fq-agent-right),
+      .fq-separator[aria-label="Resize left sidebar"]
+    ) {
+    display: none;
+  }
+}
+@media (max-width: 720px) {
+  .fq-workspace .fq-panel-switches {
+    display: none;
+  }
+}
+@media (min-width: 721px) and (max-width: 1150px) {
+  .fq-workspace .fq-app.explorer-hidden:not(.with-agent):not(:has(:where(.fq-model-workspace,.fq-program-workspace).focused)) {
+    grid-template-columns: var(--rail) minmax(0, 1fr) !important;
+  }
+}
+.fq-panel-switches {
+  display: flex;
+  gap: 2px;
+  border-right: 1px solid var(--rule);
+  padding-right: 8px;
+  margin-right: 3px;
+}
+.fq-workspace.fq-ui-controls :is(.fq-panel-switches button, .fq-minimize-ssh) {
+  display: inline-grid;
+  place-items: center;
+  height: 30px;
+  width: 30px;
+  padding: 0;
+  color: var(--quiet);
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.fq-workspace.fq-ui-controls .fq-panel-switches button[aria-pressed="true"] {
+  color: var(--mark);
+}
+.fq-workspace.fq-ui-controls
+  :is(.fq-panel-switches button, .fq-minimize-ssh):hover {
+  background: var(--wash);
+}
+.fq-remote > header .fq-minimize-ssh + button {
+  margin-left: 0;
+}
+.fq-workspace.fq-ui-controls .fq-restore-ssh {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 9px;
+  height: 29px;
+  max-width: min(260px, 26vw);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  background: var(--success-bg);
+  color: var(--success);
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+.fq-workspace.fq-ui-controls .fq-restore-ssh:hover {
+  border-color: currentColor;
+}
+.fq-restore-ssh span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fq-restore-ssh b {
+  font-size: 9px;
+}
+.fq-restore-ssh strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.fq-restore-ssh svg {
+  flex: none;
+}
+@media (max-width: 1400px) {
+  .fq-header:has(.fq-restore-ssh) .fq-header-partners {
+    display: none;
+  }
+}
+@media (max-width: 1080px) {
+  .fq-workspace:has(.fq-app.with-agent) .fq-panel-switches button:first-child,
+  .fq-workspace:has(.fq-app.with-agent)
+    .fq-panel-switches:not(:has(button:nth-child(2))) {
+    display: none;
+  }
+  .fq-restore-ssh span {
+    max-width: 9vw;
+  }
+}
+@media (max-width: 900px) {
+  .fq-restore-ssh span {
+    display: none;
+  }
+  .fq-restore-ssh strong {
+    font-size: 0;
+    gap: 0;
+  }
+}

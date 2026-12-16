@@ -14,3 +14,10 @@ The source release inventory permits only the BAAI PNG at this exact path and
 Git blob `ec4fef2eb6f643242adab89d00cf618209eb4716`. Replacing the file requires
 another review. These optional Web assets are excluded from the CLI tarball;
 its binary/artwork restriction is unchanged.
+
+## Agent settings logos
+
+The Codex, Claude Code, and DeepSeek logos in the Agent picker are from
+[Lobe Icons](https://github.com/lobehub/lobe-icons/tree/5034719d101444e1e5931831bdc1a858c9111f8a/packages/static-svg/icons),
+revision `5034719d101444e1e5931831bdc1a858c9111f8a`. They identify the
+corresponding Agent backends and remain the marks of their respective owners.

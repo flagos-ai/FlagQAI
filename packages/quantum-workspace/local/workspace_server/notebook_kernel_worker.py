@@ -21,6 +21,24 @@ try:
     client = manager.client()
     client.start_channels()
     client.wait_for_ready(timeout=25)
+    if globals().get('LEGACY_OBSERVABLES'):
+        # Preserve the verified companion files and notebook execution counts.
+        # The newer SDK moved these operators to its public top-level API.
+        bootstrap = '''
+import importlib.util, sys, types
+import flagquantum as fq
+if importlib.util.find_spec("flagquantum.observables") is None:
+    legacy = types.ModuleType("flagquantum.observables")
+    for symbol in ("I", "X", "Y", "Z", "Observable"):
+        setattr(legacy, symbol, getattr(fq, symbol))
+    legacy.__path__ = []
+    sys.modules[legacy.__name__] = legacy
+    from flagquantum.core.operators import fermion
+    legacy.fermion = fermion
+    sys.modules["flagquantum.observables.fermion"] = fermion
+'''
+        client.execute('exec(' + repr(bootstrap) + ', {})', silent=True, store_history=False,
+                       allow_stdin=False, stop_on_error=False)
     emit({'type': 'ready', 'python': sys.version.split()[0], 'executable': sys.executable,
           'cell_timeout_seconds': globals().get('CELL_TIMEOUT_SECONDS', 90),
           'cpu_threads': int(os.environ.get('OMP_NUM_THREADS', '2'))})

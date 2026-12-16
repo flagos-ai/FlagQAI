@@ -1,3 +1,33 @@
+import { useLocale } from "../components/Locale";
+import { repairGoal } from "../state/repair-loop";
+import { usePythonTools } from "../hooks/usePythonTools";
+import {
+  WorkspaceSearch,
+  type SearchRequest,
+  type SearchDoc,
+} from "../components/WorkspaceSearch";
+import { analyze, wordAt } from "../state/source-tools";
+import { nextEdits, completionContext } from "../state/next-edit";
+import { nextWord, suggestCode } from "../state/ai-tab";
+import { harnessClient, workspaceAgentConfig } from "../api/harness";
+import { Checkpoints } from "../components/Checkpoints";
+import { editFiles } from "../state/edit-batch";
+import { EditorSettings } from "../components/EditorOptions";
+import {
+  readOptions,
+  fonts,
+  optionsKey,
+  suggestions,
+} from "../state/editor-assist";
+import { modelFilename } from "../state/model-filename";
+import { InlineEdit, type EditTarget } from "../components/InlineEdit";
+import type { AgentConversation } from "../hooks/useAgentConversation";
+import { pythonAPI } from "../api/python-runs";
+import { MonacoSource, type EditorHandle } from "../components/MonacoSource";
+import { Terminal } from "../components/Terminal";
+import { pythonFailure } from "../state/python-failure";
+type BottomPanel = "Output" | "Terminal" | "Problems";
+import { ToolbarMenu } from "../components/ToolbarMenu";
 import type { NotebookContext } from "../state/notebook-context";
 import { NotebookWorkspace } from "../components/NotebookWorkspace";
 import { NotebookPicker } from "../components/NotebookPicker";
@@ -49,8 +79,19 @@ import type { PythonRun } from "../api/python-runs";
 import type { PlatformBridge } from "../hooks/usePlatformBridge";
 import type { ResearchTurn } from "../state/research-record";
 export function ModelPage({
+  sourceIndex,
+  agent,
+  focus,
+  setFocus,
+  monaco,
+  setMonaco,
+  bottom,
+  panelCollapsed,
+  collapsePanel,
+  setBottom,
   codePreview,
   notebookEditor,
+  onEnvironment,
   onNotebookEditorChange,
   onNotebookContextChange,
   state,
@@ -62,13 +103,26 @@ export function ModelPage({
   onOpenProject,
   onFindFile,
   onAttachSelection,
+  onSelection,
   onReferenceDocument,
   onRepairPython,
+  onRepairProject,
   backendLabel = "Configured CPU backend",
   research,
 }: {
+  sourceIndex: import("../hooks/useProjectIndex").SourceIndex;
+  agent: AgentConversation;
+  focus: boolean;
+  setFocus: (v: boolean) => void;
+  monaco: boolean;
+  setMonaco: (v: boolean) => void;
+  bottom: BottomPanel;
+  panelCollapsed: boolean;
+  collapsePanel: (value: boolean) => void;
+  setBottom: (v: BottomPanel) => void;
   notebookEditor: { active: boolean; id?: string };
   onNotebookContextChange: (value: NotebookContext) => void;
+  onEnvironment: () => void;
   onNotebookEditorChange: (value: { active: boolean; id?: string }) => void;
   projectWorkspace: ProjectWorkspace;
   onOpenProject: () => void;
@@ -77,8 +131,10 @@ export function ModelPage({
   python: PythonWorkspace;
   backendLabel?: string;
   research?: { turns: ResearchTurn[]; bridge: PlatformBridge };
+  onRepairProject: (goal: string, entry: string) => void;
   onRepairPython: (run: PythonRun) => Promise<void>;
   onReferenceDocument: () => void;
+  onSelection: (range?: { start: number; end: number }) => void;
   onAttachSelection: (
     source: string,
     startLine: number,
@@ -89,6 +145,7 @@ export function ModelPage({
   dispatch: React.Dispatch<WorkspaceAction>;
   compile: (source?: string, name?: string) => Promise<void>;
 }) {
+  const { t: tr } = useLocale();
   const notebookId =
     (/^import:[a-f0-9]{32}$/.test(notebookEditor.id || "")
       ? notebookEditor.id
@@ -101,6 +158,30 @@ export function ModelPage({
     id: string;
     sequence: number;
   }>();
+  const [options, setOptions] = useState(readOptions);
+  const [pointsOpen, setPointsOpen] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const [hint, setHint] = useState<{
+    source: string;
+    end: number;
+    index: number;
+    x: number;
+    y: number;
+    above: boolean;
+    match: NonNullable<ReturnType<typeof suggestions>>;
+  }>();
+  const advanced = useRef<EditorHandle | null>(null);
+  const [editorError, setEditorError] = useState(false);
+  const [terminalLoaded, setTerminalLoaded] = useState(false);
+  useEffect(() => {
+    if (bottom === "Terminal") setTerminalLoaded(true);
+  }, [bottom]);
+  useLayoutEffect(() => {
+    setSelection({ start: 0, end: 0 });
+    setHint(undefined);
+    setFindRequest(null);
+    setFindMatch(null);
+  }, [monaco, state.language, state.activeProjectTab, state.name]);
   const [selection, setSelection] = useState({ start: 0, end: 0 });
   const [findRequest, setFindRequest] = useState<{
     sequence: number;
@@ -114,6 +195,54 @@ export function ModelPage({
     x: number;
     y: number;
   } | null>(null);
+  const [target, setTarget] = useState<EditTarget | null>(null);
+  const identity = JSON.stringify([
+    state.editorLink?.id,
+    state.activeProjectTab,
+    state.activeLibraryTab,
+    state.project?.id,
+    state.language,
+    state.name,
+  ]);
+  useEffect(() => {
+    onSelection(
+      !codePreview && !notebookEditor.active && selection.end > selection.start
+        ? selection
+        : undefined,
+    );
+  }, [selection, codePreview, notebookEditor.active, onSelection]);
+  useEffect(() => () => onSelection(undefined), [onSelection]);
+  useLayoutEffect(() => {
+    const field = editor.current;
+    if (!field || state.activeProjectTab || state.editorLink) return;
+    field.setSelectionRange(0, 0);
+    field.scrollTo(0, 0);
+    setScroll({ top: 0, left: 0 });
+  }, [
+    state.name,
+    state.language,
+    state.activeProjectTab,
+    state.editorLink?.id,
+  ]);
+  const startEdit = (start = selection.start, end = selection.end) => {
+    if (codePreview || notebookEditor.active || target || !state.source.trim())
+      return;
+    if (start >= end) {
+      start = 0;
+      end = state.source.length;
+    }
+    setContextMenu(null);
+    setFindRequest(null);
+    setFindMatch(null);
+    setHint(undefined);
+    setTarget({
+      identity,
+      source: state.source,
+      start,
+      end,
+      language: state.language === "python" ? "python" : "qasm",
+    });
+  };
   const sendSelection = () => {
     if (selection.end <= selection.start) return;
     onAttachSelection(
@@ -138,7 +267,6 @@ export function ModelPage({
   const editor = useRef<HTMLTextAreaElement>(null),
     highlight = useRef<HTMLPreElement>(null),
     [scroll, setScroll] = useState({ top: 0, left: 0 }),
-    [focus, setFocus] = useState(false),
     [configuration, setConfiguration] = useState(() => {
       try {
         return localStorage.getItem("fq-editor-configuration") === "open";
@@ -183,9 +311,12 @@ export function ModelPage({
     }
   };
   const outputHeight =
-    state.language === "python" && compactOutput ? 112 : errorsHeight;
+    state.language === "python" && compactOutput && bottom === "Output"
+      ? 112
+      : errorsHeight;
   const capturePosition = useEditorPosition(
-    state.editorLink?.id ||
+    state.activeLibraryTab ||
+      state.editorLink?.id ||
       `${state.project?.id || "models"}:${state.language}:${state.name}`,
     editor,
     (view) => {
@@ -231,10 +362,134 @@ export function ModelPage({
       (tab) =>
         tab.project.id === state.editorLink?.project?.id && projectDirty(tab),
     );
-  const diagnostics = useMemo(
-    () => (isPython ? [] : (lintOpenQASM(state.source) as Diagnostic[])),
+  const analysis = useMemo(
+    () => analyze(state.source, isPython),
     [state.source, isPython],
   );
+  const tools = usePythonTools(
+    isPython && !codePreview && !notebookEditor.active && !target,
+    state.source,
+    identity,
+    (after) => {
+      const file = editFiles(state)[0];
+      dispatch({
+        type: "replace-drafts",
+        changes: [{ id: file.id, source: file.source, after }],
+      });
+    },
+  );
+  const diagnostics = useMemo(
+    () =>
+      isPython
+        ? [
+            ...analysis.issues,
+            ...(tools.issues ?? []).filter(
+              (d) => !analysis.issues.some((a) => a.start === d.start),
+            ),
+          ]
+        : (lintOpenQASM(state.source) as Diagnostic[]),
+    [state.source, isPython, tools.issues],
+  );
+  const [syntax, setSyntax] = useState<{
+    source: string;
+    issue?: Diagnostic;
+    error?: string;
+  }>();
+  const checkSyntax =
+    isPython && !notebookEditor.active && !codePreview && !!state.source;
+  useEffect(() => {
+    if (!checkSyntax) return;
+    const controller = new AbortController();
+    const source = state.source;
+    const timer = setTimeout(
+      () =>
+        pythonAPI
+          .check(source, controller.signal)
+          .then(({ diagnostic: d }) => {
+            if (controller.signal.aborted) return;
+            if (!d) {
+              setSyntax({ source });
+              return;
+            }
+            const rows = source.split("\n");
+            const start =
+              rows
+                .slice(0, d.line - 1)
+                .reduce((n, row) => n + row.length + 1, 0) +
+              Array.from(rows[d.line - 1] || "")
+                .slice(0, Math.max(0, d.column - 1))
+                .join("").length;
+            setSyntax({
+              source,
+              issue: { ...d, start, length: 1, severity: "error" },
+            });
+          })
+          .catch((e) => {
+            if (!controller.signal.aborted)
+              setSyntax({ source, error: String(e) });
+          }),
+      450,
+    );
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [state.source, checkSyntax]);
+  const issues = useMemo(() => {
+    if (isPython && syntax?.source === state.source && syntax.issue)
+      return [
+        syntax.issue,
+        ...diagnostics.filter((d) => d.line !== syntax.issue!.line),
+      ];
+    const run = python.run;
+    const failure =
+      isPython && run?.source === state.source ? pythonFailure(run) : null;
+    if (!failure) return diagnostics;
+    const line = failure.line ?? 1;
+    const rows = state.source.split("\n");
+    return [
+      {
+        message: failure.summary,
+        line,
+        column: 1,
+        start: rows.slice(0, line - 1).reduce((n, t) => n + t.length + 1, 0),
+        length: rows[line - 1]?.length || 1,
+        severity: "error" as const,
+      },
+    ];
+  }, [isPython, python.run, state.source, diagnostics, syntax]);
+  const issueLines = new Map<number, Diagnostic>();
+  for (const d of issues)
+    if (!issueLines.has(d.line) || d.severity === "error")
+      issueLines.set(d.line, d);
+  const fixIssue = (d: Diagnostic) => {
+    if (target || codePreview || notebookEditor.active) return;
+    locate(d.start, 0, false);
+    setFindRequest(null);
+    setFindMatch(null);
+    const first = Math.max(0, d.line - 4);
+    let start = lines.slice(0, first).reduce((n, t) => n + t.length + 1, 0);
+    let end = start + lines.slice(first, d.line + 3).join("\n").length;
+    if (end - start > 16000) {
+      start = Math.max(0, d.start - 8000);
+      end = Math.min(state.source.length, start + 16000);
+    }
+    setTarget({
+      identity,
+      source: state.source,
+      start,
+      end,
+      language: isPython ? "python" : "qasm",
+      instruction:
+        "Fix the error at line " +
+        d.line +
+        " (column " +
+        d.column +
+        "): " +
+        d.message.slice(0, 3000) +
+        ". Preserve all other behavior.",
+    });
+  };
   const errors = diagnostics.filter((d) => d.severity === "error"),
     lines = state.source.split("\n");
   const highlightedLines = useMemo(
@@ -250,6 +505,38 @@ export function ModelPage({
       return start;
     });
   }, [state.source]);
+  const cursorLine = useMemo(() => {
+    let low = 0,
+      high = lineStarts.length;
+    while (low + 1 < high) {
+      const mid = (low + high) >>> 1;
+      if (lineStarts[mid] <= selection.end) low = mid;
+      else high = mid;
+    }
+    return low;
+  }, [lineStarts, selection.end]);
+  const researchOpen = !!research?.bridge.experiment.studies.open;
+  const folded = panelCollapsed && !researchOpen;
+  useEffect(() => {
+    if (focus || notebookEditor.active) return;
+    function toggle(e: KeyboardEvent) {
+      if (
+        !(e.ctrlKey || e.metaKey) ||
+        e.shiftKey ||
+        e.altKey ||
+        e.key.toLowerCase() !== "j" ||
+        e.isComposing ||
+        document.querySelector("dialog[open],.fq-app.ssh-active,.fq-task-editor")
+      )
+        return;
+      e.preventDefault();
+      if (e.repeat) return;
+      research?.bridge.experiment.studies.setOpen(false);
+      collapsePanel(!folded);
+    }
+    window.addEventListener("keydown", toggle, true);
+    return () => window.removeEventListener("keydown", toggle, true);
+  }, [focus, notebookEditor.active, folded, research, collapsePanel]);
   const loadingRun =
     !!python.selectedRunId &&
     python.run?.id !== python.selectedRunId &&
@@ -262,6 +549,8 @@ export function ModelPage({
     : errors.length === 0 && !state.busy;
   const runCurrent = () => {
     if (!canRun || codePreview) return;
+    setBottom("Output");
+    research?.bridge.experiment.studies.setOpen(false);
     if (isPython) void python.start(!!needsProjectSave);
     else compile();
   };
@@ -269,14 +558,228 @@ export function ModelPage({
     state.error?.source === state.source ? state.error.message : null;
   const compiled = state.programs.find((p) => p.source === state.source);
   const agentLines = useMemo(() => {
+    const latest = state.checkpoints?.[0];
+    if (latest?.label === "AI edit") {
+      const id = editFiles(state)[0].id;
+      const file = latest.files.find(
+        (f) => f.id === id && f.after === state.source,
+      );
+      if (file) return changedLines(file.source, file.after);
+    }
     const change = state.editorLink?.change;
     return change &&
       state.source === change.after &&
       ["pending", "accepted"].includes(change.outcome)
       ? changedLines(change.before, change.after)
       : { added: new Set<number>(), removedAt: new Set<number>() };
-  }, [state.source, state.editorLink?.change]);
+  }, [state.source, state.editorLink?.change, state.checkpoints, identity]);
+  const changeLines = useMemo(
+    () =>
+      Array.from(new Set([...agentLines.added, ...agentLines.removedAt])).sort(
+        (a, b) => a - b,
+      ),
+    [agentLines],
+  );
+  const changeStarts = useMemo(
+    () =>
+      changeLines.filter((line, i) => !i || changeLines[i - 1] + 1 !== line),
+    [changeLines],
+  );
+  const suggest = (field: HTMLTextAreaElement) => {
+    const end = field.selectionEnd,
+      source = field.value;
+    const before = source.slice(0, end);
+    const match = suggestions(before, isPython ? "python" : "qasm");
+    if (!match || field.selectionStart !== end) return setHint(undefined);
+    const css = getComputedStyle(field),
+      lh = parseFloat(css.lineHeight);
+    const line = before.split("\n");
+    const top =
+      parseFloat(css.paddingTop) + (line.length - 1) * lh - field.scrollTop;
+    const context = document.createElement("canvas").getContext("2d")!;
+    context.font = css.fontSize + " " + css.fontFamily;
+    const left =
+      parseFloat(css.paddingLeft) +
+      context.measureText(
+        line.at(-1)!.replaceAll("\t", " ".repeat(options.indent)),
+      ).width -
+      field.scrollLeft;
+    const above = top > field.clientHeight / 2;
+    setHint({
+      match,
+      source,
+      end,
+      index: 0,
+      x: Math.max(2, Math.min(field.clientWidth - 352, left)),
+      y: above ? field.clientHeight - top : top + lh,
+      above,
+    });
+  };
+  const [search, setSearch] = useState<SearchRequest>();
+  const [destination, setDestination] = useState<{
+    doc: SearchDoc;
+    start: number;
+    length: number;
+  }>();
+  const [ghost, setGhost] = useState<{
+    source: string;
+    offset: number;
+    text: string;
+    line: number;
+  }>();
+  const [tabStatus, setTabStatus] = useState("");
+  const pendingTab = useRef<AbortController | null>(null);
+  function cancelTab() {
+    pendingTab.current?.abort();
+    pendingTab.current = null;
+    setGhost(undefined);
+    setTabStatus("");
+  }
+  useEffect(() => {
+    cancelTab();
+    return () => pendingTab.current?.abort();
+  }, [identity, options, monaco, target, codePreview, search]);
+  const [nextIndex, setNextIndex] = useState(0);
+  const [dismissed, setDismissed] = useState("");
+  const [calls, setCalls] = useState<ReturnType<typeof nextEdits>>([]);
+  useEffect(() => {
+    const project = state.project?.id;
+    if (
+      !project ||
+      !isPython ||
+      !state.activeProjectTab ||
+      sourceIndex.loading
+    ) {
+      setCalls([]);
+      return;
+    }
+    const timer = setTimeout(
+      () =>
+        setCalls(
+          nextEdits(sourceIndex.index.docs, state.projectTabs ?? [], project),
+        ),
+      320,
+    );
+    return () => clearTimeout(timer);
+  }, [
+    sourceIndex.index,
+    sourceIndex.loading,
+    state.project?.id,
+    state.activeProjectTab,
+    state.projectTabs,
+    isPython,
+  ]);
+  const candidate = calls[nextIndex % calls.length];
+  const currentCall =
+    candidate &&
+    !sourceIndex.loading &&
+    [candidate.doc, candidate.origin].every(
+      (doc) =>
+        doc.projectId === state.project?.id &&
+        sourceIndex.index.docs.some(
+          (d) => d.id === doc.id && d.source === doc.source,
+        ) &&
+        (state.activeProjectTab !== doc.id || state.source === doc.source) &&
+        !state.projectTabs?.some(
+          (t) => t.id === doc.id && !!t.editorLink.incoming,
+        ),
+    )
+      ? candidate
+      : undefined;
+  const callKey = JSON.stringify(
+    calls.map((c) => [c.doc.id, c.signature, c.start, c.replacement]),
+  );
+  const askTab = async (
+    source: string,
+    offset: number,
+    signal: AbortSignal,
+  ) => {
+    const cwd = agent.cwd || (await workspaceAgentConfig(signal)).cwd;
+    return suggestCode(
+      harnessClient,
+      options,
+      cwd,
+      source,
+      offset,
+      state.language || "qasm",
+      signal,
+      options.projectContext
+        ? completionContext(
+            sourceIndex.index,
+            sourceIndex.activeId,
+            state.project?.id,
+            source.slice(0, offset),
+          )
+        : undefined,
+    );
+  };
+  function queueTab(field: HTMLTextAreaElement) {
+    cancelTab();
+    const offset = field.selectionEnd,
+      source = field.value;
+    if (
+      !options.aiBackend ||
+      target ||
+      codePreview ||
+      offset !== field.selectionStart ||
+      (offset !== source.length && source[offset] !== "\n") ||
+      suggestions(source.slice(0, offset), isPython ? "python" : "qasm")
+    )
+      return;
+    const c = new AbortController();
+    pendingTab.current = c;
+    const valid = () =>
+      !c.signal.aborted &&
+      field === editor.current &&
+      document.activeElement === field &&
+      field.value === source &&
+      field.selectionStart === offset &&
+      field.selectionEnd === offset;
+    const timer = setTimeout(async () => {
+      if (!valid()) return;
+      setTabStatus("AI Tab…");
+      try {
+        const text = await askTab(source, offset, c.signal);
+        if (valid() && text)
+          setGhost({
+            source,
+            offset,
+            text,
+            line: source.slice(0, offset).split("\n").length,
+          });
+        if (!c.signal.aborted) setTabStatus("");
+      } catch {
+        if (!c.signal.aborted) setTabStatus("AI Tab unavailable");
+      }
+    }, 900);
+    c.signal.addEventListener("abort", () => clearTimeout(timer), {
+      once: true,
+    });
+  }
+  const showHint = hint?.source === state.source ? hint : undefined;
+  const complete = (i: number) => {
+    const field = editor.current;
+    if (!showHint || !field || field.selectionEnd !== showHint.end)
+      return setHint(undefined);
+    const { match, end, source } = showHint;
+    const item = match.items[i],
+      text = source[end] === "(" ? item.name : item.text;
+    const next = source.slice(0, match.start) + text + source.slice(end);
+    const arg = /\d+|\bcircuit\b/.exec(text);
+    const start = match.start + (arg?.index ?? text.length);
+    pendingEditView.current = {
+      source: next,
+      start,
+      end: start + (arg?.[0].length ?? 0),
+      direction: "none",
+      top: field.scrollTop,
+      left: field.scrollLeft,
+    };
+    setHint(undefined);
+    dispatch({ type: "edit", source: next });
+  };
   const openFind = () => {
+    if (advanced.current) return advanced.current.find();
     const e = editor.current;
     const selected = e
       ? state.source.slice(e.selectionStart, e.selectionEnd)
@@ -288,6 +791,7 @@ export function ModelPage({
     }));
   };
   const locate = (start: number, length: number, focusEditor = true) => {
+    if (advanced.current) return advanced.current.locate(start, length);
     const e = editor.current;
     if (!e) return;
     start = Math.max(0, Math.min(state.source.length, start));
@@ -335,6 +839,189 @@ export function ModelPage({
     setSelection({ start, end });
     setScroll({ top: e.scrollTop, left: e.scrollLeft });
   };
+  function openSearch(mode: SearchRequest["mode"], rename = false) {
+    if (target || codePreview || notebookEditor.active) return;
+    const field = editor.current;
+    const start = field?.selectionStart ?? selection.start,
+      end = field?.selectionEnd ?? selection.end;
+    const query =
+      mode === "Text"
+        ? state.source.slice(start, end).split("\n")[0].slice(0, 200)
+        : wordAt(state.source, start);
+    setContextMenu(null);
+    setHint(undefined);
+    setFindRequest(null);
+    setSearch({
+      query,
+      mode,
+      rename,
+      direct: mode === "Definitions" && !!query,
+    });
+  }
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (
+        e.isComposing ||
+        document.querySelector("dialog[open],.fq-app.ssh-active") ||
+        target ||
+        codePreview ||
+        notebookEditor.active
+      )
+        return;
+      if (
+        (e.metaKey || e.ctrlKey) &&
+        e.shiftKey &&
+        e.key.toLowerCase() === "f"
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        openSearch("Text");
+        return;
+      }
+      if (
+        !(e.target instanceof Element) ||
+        !e.target.closest(".fq-editor,.fq-monaco")
+      )
+        return;
+      if (e.key === "F12" || e.key === "F2") {
+        e.preventDefault();
+        e.stopPropagation();
+        openSearch(
+          e.shiftKey || e.key === "F2" ? "References" : "Definitions",
+          e.key === "F2",
+        );
+      }
+    };
+    window.addEventListener("keydown", handler, true);
+    return () => window.removeEventListener("keydown", handler, true);
+  });
+  function jump(doc: SearchDoc, start: number, length: number) {
+    if (doc.id !== editFiles(state)[0].id) {
+      if (doc.file && state.project)
+        dispatch({
+          type: "project-open-file",
+          project: state.project,
+          file: doc.file,
+        });
+      else dispatch({ type: "project-tab", id: doc.id });
+    }
+    setSearch(undefined);
+    setDestination({ doc, start, length });
+  }
+  useEffect(() => {
+    if (!destination) return;
+    const { doc, start, length } = destination;
+    let timer = 0,
+      attempt = 0;
+    function reveal() {
+      if (monaco && !advanced.current && attempt++ < 150) {
+        timer = requestAnimationFrame(reveal);
+        return;
+      }
+      if (editFiles(state)[0].id === doc.id && state.source === doc.source)
+        locate(start, length);
+      setDestination(undefined);
+    }
+    timer = requestAnimationFrame(reveal);
+    return () => cancelAnimationFrame(timer);
+  }, [destination, identity, monaco, state.source]);
+  const visibleCall =
+    currentCall &&
+    dismissed !== callKey &&
+    !target &&
+    !codePreview &&
+    !notebookEditor.active &&
+    !search &&
+    !findRequest;
+  const atCall =
+    currentCall &&
+    state.activeProjectTab === currentCall.doc.id &&
+    selection.start === currentCall.start &&
+    selection.end === currentCall.start + currentCall.length;
+  const acceptCall = () => {
+    if (!currentCall || !visibleCall) return;
+    const { doc, start, length, replacement } = currentCall;
+    cancelTab();
+    if (!atCall || replacement === undefined) return jump(doc, start, length);
+    const source =
+      doc.source.slice(0, start) +
+      replacement +
+      doc.source.slice(start + length);
+    dispatch({ type: "edit", source });
+    setDestination({
+      doc: { ...doc, source },
+      start: start + replacement.length,
+      length: 0,
+    });
+    setCalls([]);
+    setNextIndex(0);
+  };
+  useEffect(() => {
+    if (!visibleCall || !currentCall) return;
+    const handler = (e: KeyboardEvent) => {
+      if (
+        e.isComposing ||
+        e.defaultPrevented ||
+        e.altKey ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.shiftKey ||
+        !(e.target instanceof HTMLElement) ||
+        !(e.target === editor.current || e.target.closest(".fq-monaco")) ||
+        showHint ||
+        ghost ||
+        contextMenu ||
+        document.querySelector(
+          "dialog[open],.fq-app.ssh-active,.fq-monaco .suggest-widget.visible,.fq-monaco .ghost-text-decoration",
+        )
+      )
+        return;
+      if (e.key === "Escape") {
+        setDismissed(callKey);
+        return;
+      }
+      if (
+        e.key !== "Tab" ||
+        currentCall.replacement === undefined ||
+        destination
+      )
+        return;
+      const start = editor.current?.selectionStart ?? selection.start;
+      const end = editor.current?.selectionEnd ?? selection.end;
+      if (
+        atCall
+          ? start !== currentCall.start || end !== start + currentCall.length
+          : state.activeProjectTab !== currentCall.origin.id ||
+            start !== end ||
+            !state.source.slice(0, start).split("\n").at(-1)?.trim() ||
+            state.source.slice(start).split("\n")[0].trim()
+      )
+        return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) acceptCall();
+    };
+    window.addEventListener("keydown", handler, true);
+    return () => window.removeEventListener("keydown", handler, true);
+  });
+  const [changeIndex, setChangeIndex] = useState(0);
+  const showChange = (i: number) => {
+    if (!changeStarts.length) return;
+    const next = (i + changeStarts.length) % changeStarts.length;
+    setChangeIndex(next);
+    locate(lineStarts[changeStarts[next] - 1] ?? 0, 0, false);
+  };
+  useLayoutEffect(() => {
+    if (
+      !changeStarts.length ||
+      target ||
+      codePreview ||
+      notebookEditor.active ||
+      monaco
+    )
+      return;
+    showChange(0);
+  }, [changeStarts, target, codePreview, notebookEditor.active, monaco]);
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
       if (event.isComposing) return;
@@ -357,41 +1044,20 @@ export function ModelPage({
         className="fq-model-center"
         data-notebook={notebookEditor.active}
       >
-        <div className="fq-pane-title">
+        <div
+          className={
+            notebookEditor.active
+              ? "fq-pane-title"
+              : "fq-toolbar fq-model-toolbar fq-source-bar"
+          }
+        >
           <span className="fq-editor-mode-label">
-            {notebookEditor.active ? "NOTEBOOK" : "MODEL EDITOR"}
+            {notebookEditor.active ? "NOTEBOOK" : tr("MODEL EDITOR")}
           </span>
-          {!notebookEditor.active && (
-            <button
-              className="fq-control-icon"
-              aria-label="Find in code"
-              title="Find in code (⌘F / Ctrl+F)"
-              disabled={notebookEditor.active}
-              onClick={openFind}
-            >
-              <UIIcon name="code" size={14} />
-            </button>
-          )}
-          <button
-            className="fq-project-open"
-            aria-label="Open project workspace"
-            onClick={onOpenProject}
-          >
-            Project{state.project ? " · " + state.project.name : ""}
-          </button>
-          <button
-            className="fq-control-icon"
-            aria-keyshortcuts="Meta+P Control+P"
-            aria-label="Find file"
-            title="Find file (⌘P / Ctrl+P)"
-            onClick={onFindFile}
-          >
-            <UIIcon name="search" />
-          </button>
           <div
             className="fq-language-tabs"
             role="group"
-            aria-label="Source language"
+            aria-label={tr("Source language")}
           >
             <button
               disabled={!!state.activeProjectTab && !isPython}
@@ -419,7 +1085,7 @@ export function ModelPage({
                 onNotebookEditorChange({ active: true, id: notebookId })
               }
             >
-              Notebook
+              {tr("Notebook")}
             </button>
           </div>
           {notebookEditor.active && (
@@ -428,48 +1094,269 @@ export function ModelPage({
               onChange={(id) => onNotebookEditorChange({ active: true, id })}
             />
           )}
-          {isPython && !notebookEditor.active && (
-            <select
-              className="fq-python-style"
-              aria-label="Python authoring style"
-              title="Code classification"
-              value={pythonStyleOverride(state) || "auto"}
-              onChange={(event) =>
-                dispatch({
-                  type: "python-style",
-                  style: validPythonStyle(event.target.value),
-                })
-              }
+          {!notebookEditor.active && (
+            <div
+              className="fq-model-commands"
+              role="toolbar"
+              inert={!!codePreview}
+              aria-label="Model commands"
             >
-              <option value="auto">
-                {detectedStyle
-                  ? `Auto · ${pythonStyleLabels[detectedStyle]}`
-                  : "Auto · Python"}
-              </option>
-              <option value="gates">{pythonStyleLabels.gates}</option>
-              <option value="synthesis">{pythonStyleLabels.synthesis}</option>
-            </select>
-          )}
-          {!notebookEditor.active && selection.end > selection.start && (
-            <button
-              className="fq-selection-action"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={sendSelection}
-            >
-              Send selection to Agent ↗
-            </button>
+              <div className="fq-model-command-group">
+                <button
+                  className="fq-control-icon"
+                  aria-label={tr("Undo")}
+                  title="Undo last edit"
+                  onClick={() => dispatch({ type: "undo" })}
+                  disabled={!state.undo.length}
+                >
+                  <UIIcon name="undo" size={14} />
+                </button>
+                <button
+                  disabled={projectWorkspace.busy || python.submitting}
+                  title="Save current file (⌘S / Ctrl+S)"
+                  onClick={() => void projectWorkspace.save()}
+                >
+                  <UIIcon name="save" size={14} /> {tr("Save")}
+                </button>
+                {state.project && needsProjectSave && (
+                  <button
+                    disabled={projectWorkspace.busy || python.submitting}
+                    onClick={() => void projectWorkspace.saveAll()}
+                  >
+                    {tr("Save all")}
+                  </button>
+                )}
+                <button
+                  className="fq-control-icon"
+                  title={tr("Download model")}
+                  aria-label={tr("Download model")}
+                  onClick={() =>
+                    download(
+                      modelFilename(state.name, state.language),
+                      state.source,
+                    )
+                  }
+                >
+                  <UIIcon name="download" />
+                </button>
+              </div>
+              <div className="fq-model-command-group">
+                <button
+                  className="fq-model-reference"
+                  aria-label={tr("Reference in chat ↗")}
+                  title="Reference in chat · Attach a snapshot to your next message without sending it"
+                  onClick={onReferenceDocument}
+                >
+                  <UIIcon name="arrow" size={14} />
+                  <span className="fq-model-command-label">{tr("Reference")}</span>
+                </button>
+                <button
+                  aria-label={tr("Configuration")}
+                  title={
+                    isPython ? tr("Python environment") : tr("Synthesis configuration")
+                  }
+                  aria-expanded={configuration}
+                  onClick={() => setConfiguration(!configuration)}
+                >
+                  <UIIcon name="settings" size={14} />
+                  <span className="fq-model-command-label">
+                    {isPython ? tr("Environment") : tr("Configuration")}
+                  </span>
+                </button>
+              </div>
+              <button
+                className="primary fq-run-primary"
+                aria-label={
+                  isPython
+                    ? needsProjectSave
+                      ? tr("Save & run")
+                      : tr("Run Python")
+                    : tr("Compile")
+                }
+                disabled={!canRun}
+                aria-keyshortcuts="Meta+Enter Control+Enter"
+                title={
+                  needsProjectSave
+                    ? "Save changed project files, then run this Python entry"
+                    : tr("Run the current code")
+                }
+                onClick={runCurrent}
+              >
+                <UIIcon
+                  name={
+                    !canRun &&
+                    (python.submitting ||
+                      loadingRun ||
+                      ["queued", "running"].includes(
+                        python.run?.status || "",
+                      ) ||
+                      state.busy)
+                      ? "refresh"
+                      : isPython
+                        ? "play"
+                        : "circuit"
+                  }
+                  className={
+                    !canRun &&
+                    (python.submitting ||
+                      loadingRun ||
+                      ["queued", "running"].includes(
+                        python.run?.status || "",
+                      ) ||
+                      state.busy)
+                      ? "fq-ui-busy"
+                      : ""
+                  }
+                  size={14}
+                />
+                {isPython
+                  ? python.submitting
+                    ? tr("Starting…")
+                    : loadingRun
+                      ? tr("Loading run…")
+                      : python.run?.status === "queued"
+                        ? tr("Queued…")
+                        : python.run?.status === "running"
+                          ? tr("Running…")
+                          : needsProjectSave
+                            ? tr("Save & run")
+                            : tr("Run Python")
+                  : state.busy
+                    ? tr("Compiling…")
+                    : tr("Compile")}
+              </button>
+            </div>
           )}
           <button
+            title={focus ? tr("Exit focus mode") : tr("Focus model editor")}
             className="fq-control-icon"
             aria-pressed={focus}
-            aria-label="Focus model editor"
+            aria-label={tr("Focus model editor")}
             onClick={() => setFocus(!focus)}
           >
             <UIIcon name={focus ? "restore" : "expand"} />
           </button>
+          {!notebookEditor.active && !target && (
+            <button
+              className="fq-open-edit"
+              disabled={!state.source.trim() || !!codePreview}
+              onClick={() => startEdit()}
+              title="Edit code or multiple open files (⌘I / Ctrl+I)"
+            >
+              {tr("AI Edit")}
+            </button>
+          )}
+          <ToolbarMenu
+            label={tr("Editor tools")}
+            className="fq-editor-tools"
+            closeOnSelect
+          >
+            {!notebookEditor.active && (
+              <button
+                onClick={() => {
+                  setEditorError(false);
+                  setMonaco(!monaco);
+                }}
+              >
+                <UIIcon name="code" />
+                {monaco ? tr("Use basic editor") : tr("Use Monaco Editor")}
+              </button>
+            )}
+            {!notebookEditor.active && (
+              <>
+                {isPython && (
+                  <button
+                    disabled={
+                      !!target || !!codePreview || !!state.editorLink?.incoming
+                    }
+                    onClick={tools.format}
+                  >
+                    Format Python · Ruff
+                  </button>
+                )}
+                <button
+                  onClick={() => setSearch({ mode: "Semantic", query: "" })}
+                >
+                  {tr("Semantic search")}
+                </button>
+                <button onClick={() => openSearch("Text")}>
+                  Search workspace · ⇧⌘F
+                </button>
+                <button onClick={() => openSearch("Definitions")}>
+                  Go to definition · F12
+                </button>
+                <button onClick={() => openSearch("References")}>
+                  Find references · ⇧F12
+                </button>
+                <button onClick={() => openSearch("References", true)}>
+                  Rename by name · F2
+                </button>
+                <button onClick={() => setPointsOpen(true)}>
+                  Checkpoints ({state.checkpoints?.length ?? 0})
+                </button>
+                <button onClick={() => setSettings(true)}>
+                  {tr("Editor settings")}
+                </button>
+              </>
+            )}
+            {!notebookEditor.active && (
+              <button
+                aria-label={tr("Find in code")}
+                title="Find in code (⌘F / Ctrl+F)"
+                disabled={notebookEditor.active}
+                onClick={openFind}
+              >
+                <UIIcon name="code" size={14} /> {tr("Find in code")}
+              </button>
+            )}
+            <button
+              className="fq-project-open"
+              aria-label={tr("Open project workspace")}
+              onClick={onOpenProject}
+            >
+              <UIIcon name="folder" />
+              {tr("Project")}{state.project ? " · " + state.project.name : ""}
+            </button>
+            <button
+              aria-keyshortcuts="Meta+P Control+P"
+              aria-label={tr("Find file")}
+              title="Find file (⌘P / Ctrl+P)"
+              onClick={onFindFile}
+            >
+              <UIIcon name="search" /> {tr("Find file")}
+            </button>
+            {isPython && !notebookEditor.active && (
+              <label>
+                Python authoring style
+                <select
+                  className="fq-python-style"
+                  aria-label="Python authoring style"
+                  title="Code classification"
+                  value={pythonStyleOverride(state) || "auto"}
+                  onChange={(event) =>
+                    dispatch({
+                      type: "python-style",
+                      style: validPythonStyle(event.target.value),
+                    })
+                  }
+                >
+                  <option value="auto">
+                    {detectedStyle
+                      ? `Auto · ${pythonStyleLabels[detectedStyle]}`
+                      : tr("Auto · Python")}
+                  </option>
+                  <option value="gates">{pythonStyleLabels.gates}</option>
+                  <option value="synthesis">
+                    {pythonStyleLabels.synthesis}
+                  </option>
+                </select>
+              </label>
+            )}
+          </ToolbarMenu>
         </div>
         {notebookEditor.active && (
           <NotebookWorkspace
+            onEnvironment={onEnvironment}
             key={notebookId}
             notebookId={notebookId}
             onContextChange={onNotebookContextChange}
@@ -477,27 +1364,642 @@ export function ModelPage({
             onImport={(id) => onNotebookEditorChange({ active: true, id })}
           />
         )}
-        <ProjectTabs
-          state={state}
-          dispatch={dispatch}
-          onReview={(id) => {
-            dispatch({ type: "project-tab", id });
-            setReviewRequest((previous) => ({
-              id,
-              sequence: (previous?.sequence || 0) + 1,
-            }));
-          }}
-        />
-        <div className="fq-toolbar fq-model-toolbar" inert={!!codePreview}>
+        {pointsOpen && (
+          <Checkpoints
+            state={state}
+            close={() => setPointsOpen(false)}
+            restore={(id) => {
+              dispatch({ type: "restore-checkpoint", id });
+              setPointsOpen(false);
+            }}
+          />
+        )}
+        {search && (
+          <WorkspaceSearch
+            sourceIndex={sourceIndex}
+            state={state}
+            request={search}
+            close={() => setSearch(undefined)}
+            jump={jump}
+            dispatch={dispatch}
+          />
+        )}
+        {settings && (
+          <EditorSettings
+            value={{ ...options, wrap: options.wrap && monaco }}
+            close={() => setSettings(false)}
+            apply={(o) => {
+              setOptions(o);
+              try {
+                localStorage.setItem(optionsKey, JSON.stringify(o));
+              } catch {}
+              if (o.wrap) setMonaco(true);
+              setSettings(false);
+            }}
+          />
+        )}
+        {!notebookEditor.active && (
+          <ProjectTabs
+            state={state}
+            dispatch={dispatch}
+            onReview={(id) => {
+              dispatch({ type: "project-tab", id });
+              setReviewRequest((previous) => ({
+                id,
+                sequence: (previous?.sequence || 0) + 1,
+              }));
+            }}
+          />
+        )}
+        {currentCall && visibleCall && (
+          <div className="fq-next-call">
+            <strong>{tr("Next edit")}</strong>
+            <button
+              title={"Review call to " + currentCall.signature}
+              onClick={() => {
+                const doc = sourceIndex.index.docs.find(
+                  (d) =>
+                    d.id === currentCall.doc.id &&
+                    d.source === currentCall.doc.source,
+                );
+                if (doc) jump(doc, currentCall.start, currentCall.length);
+              }}
+            >
+              {currentCall.signature} → {currentCall.doc.name}:
+              {currentCall.line}
+            </button>
+            {currentCall.replacement !== undefined && (
+              <>
+                <code title={currentCall.replacement}>
+                  {currentCall.replacement}
+                </code>
+                <button className="fq-predict" onClick={acceptCall}>
+                  {atCall ? tr("Accept") : tr("Jump")} <kbd>Tab</kbd>
+                </button>
+              </>
+            )}
+            {calls.length > 1 && (
+              <button
+                aria-label="Next call site"
+                onClick={() => setNextIndex((nextIndex + 1) % calls.length)}
+              >
+                {1 + (nextIndex % calls.length)}/{calls.length} ›
+              </button>
+            )}
+            <CloseButton
+              label="Dismiss next edit"
+              onClick={() => setDismissed(callKey)}
+            />
+          </div>
+        )}
+        {target && !notebookEditor.active && (
+          <InlineEdit
+            target={target}
+            files={editFiles(state)}
+            agent={agent}
+            stale={
+              target.source !== state.source ||
+              target.identity !== identity ||
+              !!codePreview ||
+              notebookEditor.active
+            }
+            close={() => setTarget(null)}
+            verify={
+              isPython && canRun
+                ? async (file) => {
+                    await python.startDraft(file);
+                    setTarget(null);
+                    setBottom("Output");
+                    research?.bridge.experiment.studies.setOpen(false);
+                  }
+                : undefined
+            }
+            apply={(files) => {
+              dispatch({ type: "edit-batch", files });
+              setTarget(null);
+            }}
+          />
+        )}
+        {contextMenu && (
+          <div
+            className="fq-editor-context-menu"
+            role="menu"
+            style={{ left: contextMenu.x, top: contextMenu.y }}
+            onPointerDown={(event) => event.stopPropagation()}
+          >
+            <button role="menuitem" onClick={() => startEdit()}>
+              {tr("Edit with Agent")}
+            </button>
+            <button role="menuitem" onClick={sendSelection}>
+              {tr("Send selection to Agent")}
+            </button>
+          </div>
+        )}
+
+        {projectWorkspace.error &&
+          projectWorkspace.error !== editorSync.error && (
+            <p className="fq-project-error" role="alert">
+              {projectWorkspace.error}
+            </p>
+          )}
+        {findRequest && (
+          <EditorFind
+            source={state.source}
+            {...findRequest}
+            onMatch={(source, match) =>
+              setFindMatch(match ? { ...match, source } : null)
+            }
+            onReveal={(start, length) => locate(start, length, false)}
+            onClose={() => {
+              setFindRequest(null);
+              setFindMatch(null);
+              editor.current?.focus({ preventScroll: true });
+            }}
+          />
+        )}
+        {editorError && !monaco && (
+          <small role="alert">
+            Monaco could not load. Using the basic editor.
+          </small>
+        )}
+        {monaco && !codePreview && !notebookEditor.active ? (
+          <MonacoSource
+            options={options}
+            key={JSON.stringify([
+              state.language,
+              state.name,
+              state.activeProjectTab,
+            ])}
+            askTab={askTab}
+            symbols={analysis.symbols}
+            changed={changeLines}
+            reviewing={!!target}
+            edit={startEdit}
+            handle={advanced}
+            fallback={() => {
+              setEditorError(true);
+              setMonaco(false);
+            }}
+            source={state.source}
+            language={isPython ? "python" : "qasm"}
+            issues={issues}
+            change={(source) => dispatch({ type: "edit", source })}
+            select={(start, end) => setSelection({ start, end })}
+            run={runCurrent}
+            save={() => {
+              if (!projectWorkspace.busy && !python.submitting)
+                void projectWorkspace.save();
+            }}
+          />
+        ) : (
+          <div
+            className="fq-editor"
+            style={
+              {
+                fontSize: options.size || undefined,
+                fontFamily: fonts[options.font],
+                lineHeight: options.height + "px",
+                "--fq-indent": options.indent,
+              } as React.CSSProperties
+            }
+          >
+            {showHint && (
+              <div
+                role="listbox"
+                aria-label="Code suggestions"
+                className="fq-code-hints"
+                style={{
+                  left: showHint.x,
+                  [showHint.above ? "bottom" : "top"]: showHint.y,
+                }}
+              >
+                {showHint.match.items.map((item, i) => (
+                  <button
+                    key={item.name}
+                    role="option"
+                    aria-selected={showHint.index === i}
+                    onMouseEnter={() => setHint({ ...showHint, index: i })}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => complete(i)}
+                  >
+                    {item.signature}
+                  </button>
+                ))}
+                <small>{showHint.match.items[showHint.index].help}</small>
+              </div>
+            )}
+            <div
+              className="fq-line-numbers"
+              style={{
+                lineHeight: "inherit",
+                transform: `translateY(${-scroll.top}px)`,
+              }}
+            >
+              {lines.map((_, i) => (
+                <div
+                  key={i}
+                  className={[
+                    issueLines.get(i + 1)?.severity === "error"
+                      ? "invalid"
+                      : "",
+                    issueLines.get(i + 1)?.severity === "warning"
+                      ? "fq-line-warning"
+                      : "",
+                    agentLines.added.has(i + 1) ? "fq-line-added" : "",
+                    agentLines.removedAt.has(i + 1) ? "fq-line-removed" : "",
+                  ].join(" ")}
+                >
+                  {issueLines.has(i + 1) ? (
+                    <button
+                      className="fq-line-error"
+                      title={
+                        issueLines.get(i + 1)!.message + " · Show problems"
+                      }
+                      onClick={() => {
+                        setFocus(false);
+                        setBottom("Problems");
+                        locate(issueLines.get(i + 1)!.start, 1);
+                      }}
+                    >
+                      {i + 1}
+                    </button>
+                  ) : (
+                    i + 1
+                  )}
+                </div>
+              ))}
+            </div>
+            <pre
+              ref={highlight}
+              aria-hidden="true"
+              className="fq-highlight"
+              style={{
+                transform: `translate(${-scroll.left}px,${-scroll.top}px)`,
+              }}
+            >
+              {highlightedLines.map((tokens, i) => (
+                <span
+                  data-editor-line={i + 1}
+                  key={(state.editorLink?.updated || 0) + ":" + i}
+                  className={[
+                    issueLines.get(i + 1)?.severity === "error"
+                      ? "code-error"
+                      : "",
+                    agentLines.added.has(i + 1) ||
+                    agentLines.removedAt.has(i + 1)
+                      ? "fq-agent-changed-line"
+                      : "",
+                  ].join(" ")}
+                >
+                  {markCodeMatch(
+                    tokens.length ? tokens : [{ text: " ", kind: "plain" }],
+                    findMatch?.source === state.source
+                      ? findMatch.start - lineStarts[i]
+                      : -1,
+                    findMatch?.source === state.source
+                      ? findMatch.end - lineStarts[i]
+                      : -1,
+                  ).map((token, j) => (
+                    <span key={j} className={"fq-token-" + token.kind}>
+                      {token.matched ? (
+                        <mark className="fq-code-search-match">
+                          {token.text}
+                        </mark>
+                      ) : (
+                        token.text
+                      )}
+                    </span>
+                  ))}
+                  {ghost &&
+                    ghost.source === state.source &&
+                    ghost.line === i + 1 && (
+                      <span className="fq-ghost">
+                        {ghost.text.split("\n")[0]}
+                        {ghost.text.includes("\n") && (
+                          <span
+                            className="fq-ghost-lines"
+                            style={{ top: options.height * ghost.line }}
+                          >
+                            {ghost.text.slice(ghost.text.indexOf("\n") + 1)}
+                          </span>
+                        )}
+                      </span>
+                    )}
+                  <br />
+                </span>
+              ))}
+            </pre>
+            <textarea
+              ref={editor}
+              inert={!!codePreview}
+              aria-hidden={codePreview ? true : undefined}
+              onSelect={(event) => {
+                capturePosition(event.currentTarget);
+                setSelection({
+                  start: event.currentTarget.selectionStart,
+                  end: event.currentTarget.selectionEnd,
+                });
+              }}
+              onContextMenu={(event) => {
+                if (
+                  event.currentTarget.selectionEnd <=
+                  event.currentTarget.selectionStart
+                )
+                  return;
+                event.preventDefault();
+                setSelection({
+                  start: event.currentTarget.selectionStart,
+                  end: event.currentTarget.selectionEnd,
+                });
+                setContextMenu({
+                  x: Math.min(event.clientX, window.innerWidth - 220),
+                  y: Math.min(event.clientY, window.innerHeight - 48),
+                });
+              }}
+              value={state.source}
+              aria-label={tr("Quantum model code editor")}
+              aria-keyshortcuts="Meta+i Control+i Meta+/ Control+/ Meta+Enter Control+Enter Meta+p Control+p Meta+f Control+f Meta+s Control+s"
+              onMouseMove={(e) => {
+                const field = e.currentTarget,
+                  css = getComputedStyle(field);
+                const line =
+                  1 +
+                  Math.floor(
+                    (e.clientY -
+                      field.getBoundingClientRect().top +
+                      field.scrollTop -
+                      parseFloat(css.paddingTop)) /
+                      parseFloat(css.lineHeight),
+                  );
+                const col = Math.floor(
+                  (e.clientX -
+                    field.getBoundingClientRect().left +
+                    field.scrollLeft -
+                    parseFloat(css.paddingLeft)) /
+                    (parseFloat(css.fontSize) * 0.6),
+                );
+                const word = wordAt(lines[line - 1] ?? "", Math.max(0, col));
+                field.title =
+                  issueLines.get(line)?.message ??
+                  analysis.symbols.find((s) => s.definition && s.name === word)
+                    ?.info ??
+                  "Toggle line comment: ⌘/ or Ctrl+/";
+              }}
+              spellCheck={false}
+              onChange={(e) => {
+                setSelection({
+                  start: e.currentTarget.selectionStart,
+                  end: e.currentTarget.selectionEnd,
+                });
+                capturePosition(e.currentTarget);
+                if (!(e.nativeEvent as InputEvent).isComposing) {
+                  suggest(e.currentTarget);
+                  queueTab(e.currentTarget);
+                } else cancelTab();
+                dispatch({ type: "edit", source: e.target.value });
+              }}
+              onPointerDown={() => {
+                cancelTab();
+                setHint(undefined);
+              }}
+              onBlur={(e) => {
+                cancelTab();
+                setHint(undefined);
+                capturePosition(e.currentTarget);
+                setSelection({
+                  start: e.currentTarget.selectionStart,
+                  end: e.currentTarget.selectionEnd,
+                });
+              }}
+              onKeyUp={(e) => capturePosition(e.currentTarget)}
+              onScroll={(e) => {
+                capturePosition(e.currentTarget);
+                setScroll({
+                  top: e.currentTarget.scrollTop,
+                  left: e.currentTarget.scrollLeft,
+                });
+              }}
+              onKeyDown={(e) => {
+                if (!e.nativeEvent.isComposing) {
+                  if (pendingTab.current) {
+                    const field = e.currentTarget;
+                    if (["Meta", "Control", "Shift", "Alt"].includes(e.key))
+                      return;
+                    const word =
+                      e.key === "ArrowRight" &&
+                      (e.ctrlKey || e.metaKey) &&
+                      !e.altKey &&
+                      !e.shiftKey;
+                    cancelTab();
+                    if (e.key === "Escape") {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      return;
+                    }
+                    if (
+                      ghost &&
+                      !showHint &&
+                      (word ||
+                        (e.key === "Tab" &&
+                          !e.shiftKey &&
+                          !e.ctrlKey &&
+                          !e.metaKey &&
+                          !e.altKey)) &&
+                      field.value === ghost.source &&
+                      field.selectionStart === ghost.offset &&
+                      field.selectionEnd === ghost.offset
+                    ) {
+                      e.preventDefault();
+                      const insert = word ? nextWord(ghost.text) : ghost.text;
+                      const next =
+                        ghost.source.slice(0, ghost.offset) +
+                        insert +
+                        ghost.source.slice(ghost.offset);
+                      const end = ghost.offset + insert.length;
+                      if (insert.length < ghost.text.length) {
+                        pendingTab.current = new AbortController();
+                        setGhost({
+                          source: next,
+                          offset: end,
+                          text: ghost.text.slice(insert.length),
+                          line: next.slice(0, end).split("\n").length,
+                        });
+                      }
+                      pendingEditView.current = {
+                        source: next,
+                        start: end,
+                        end,
+                        direction: "none",
+                        top: field.scrollTop,
+                        left: field.scrollLeft,
+                      };
+                      dispatch({ type: "edit", source: next });
+                      return;
+                    }
+                  }
+                  if (e.ctrlKey && e.key === " ") {
+                    e.preventDefault();
+                    suggest(e.currentTarget);
+                    return;
+                  }
+                  if (showHint) {
+                    if (["ArrowUp", "ArrowDown"].includes(e.key)) {
+                      e.preventDefault();
+                      const n = showHint.match.items.length;
+                      setHint({
+                        ...showHint,
+                        index:
+                          (showHint.index +
+                            n +
+                            (e.key === "ArrowUp" ? -1 : 1)) %
+                          n,
+                      });
+                      return;
+                    }
+                    if (
+                      (e.key === "Enter" || e.key === "Tab") &&
+                      !e.shiftKey &&
+                      !e.metaKey &&
+                      !e.ctrlKey
+                    ) {
+                      e.preventDefault();
+                      complete(showHint.index);
+                      return;
+                    }
+                    if (e.key === "Escape") {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setHint(undefined);
+                      return;
+                    }
+                    setHint(undefined);
+                  }
+                }
+                if (
+                  e.key === "Escape" &&
+                  findRequest &&
+                  !e.nativeEvent.isComposing
+                ) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setFindRequest(null);
+                  setFindMatch(null);
+                  return;
+                }
+                if (
+                  (e.metaKey || e.ctrlKey) &&
+                  !e.altKey &&
+                  !e.shiftKey &&
+                  !e.nativeEvent.isComposing &&
+                  e.key.toLowerCase() === "f"
+                ) {
+                  e.preventDefault();
+                  openFind();
+                  return;
+                }
+                if (
+                  (e.metaKey || e.ctrlKey) &&
+                  !e.shiftKey &&
+                  !e.altKey &&
+                  !e.nativeEvent.isComposing &&
+                  e.key.toLowerCase() === "i"
+                ) {
+                  e.preventDefault();
+                  startEdit(
+                    e.currentTarget.selectionStart,
+                    e.currentTarget.selectionEnd,
+                  );
+                  return;
+                }
+                const shortcut = workspaceShortcut({
+                  ...e,
+                  isComposing: e.nativeEvent.isComposing,
+                });
+                if (shortcut === "run") {
+                  e.preventDefault();
+                  if (!e.repeat) runCurrent();
+                  return;
+                }
+                if (shortcut === "save") {
+                  e.preventDefault();
+                  if (!e.repeat && !projectWorkspace.busy && !python.submitting)
+                    void projectWorkspace.save();
+                  return;
+                }
+                const shortcutEvent = {
+                  ...e,
+                  isComposing: e.nativeEvent.isComposing,
+                };
+                const comment = isCommentShortcut(shortcutEvent);
+                if (comment || isIndentShortcut(shortcutEvent)) {
+                  e.preventDefault();
+                  const textarea = e.currentTarget,
+                    direction = textarea.selectionDirection,
+                    top = textarea.scrollTop,
+                    left = textarea.scrollLeft;
+                  const edit = comment
+                    ? toggleLineComments(
+                        state.source,
+                        textarea.selectionStart,
+                        textarea.selectionEnd,
+                        isPython ? "python" : "qasm",
+                      )
+                    : indentSelection(
+                        state.source,
+                        textarea.selectionStart,
+                        textarea.selectionEnd,
+                        e.shiftKey,
+                        options.indent,
+                      );
+                  if (edit.source !== state.source) {
+                    pendingEditView.current = { ...edit, direction, top, left };
+                    dispatch({ type: "edit", source: edit.source });
+                  }
+                  return;
+                }
+                if (e.key === "Escape" && !e.nativeEvent.isComposing)
+                  setFocus(false);
+              }}
+            />
+            {codePreview && (
+              <LivePythonPreview
+                key={codePreview.id}
+                preview={codePreview}
+                base={state.language === "python" ? state.source : ""}
+              />
+            )}
+          </div>
+        )}
+        <div className="fq-editor-status" inert={!!codePreview}>
+          {isPython && tools.status && (
+            <small role="status">{tools.status}</small>
+          )}
+          {options.aiBackend && (
+            <button
+              className="fq-selection-action"
+              title="AI completion settings"
+              onClick={() => setSettings(true)}
+            >
+              {tabStatus || "AI Tab"}
+            </button>
+          )}
+          {!!changeStarts.length && !target && !notebookEditor.active && (
+            <button
+              className="fq-selection-action"
+              title="Jump to next changed region"
+              onClick={() => showChange(changeIndex + 1)}
+            >
+              {tr("Changes")} {Math.min(changeIndex + 1, changeStarts.length)}/
+              {changeStarts.length} ↓
+            </button>
+          )}
           <div className="fq-model-document">
             <span
               className="fq-filename"
-              title={`${state.name}.${isPython ? "py" : "qasm"}`}
+              title={modelFilename(state.name, state.language)}
             >
               <UIIcon name="file" size={14} />
-              <span>
-                {state.name}.{isPython ? "py" : "qasm"}
-              </span>
+              <span>{modelFilename(state.name, state.language)}</span>
             </span>
             <EditorSyncBar
               state={state}
@@ -526,455 +2028,296 @@ export function ModelPage({
               }}
             />
           </div>
-          <div
-            className="fq-model-commands"
-            role="toolbar"
-            aria-label="Model commands"
-          >
-            <div className="fq-model-command-group">
-              <button
-                className="fq-control-icon"
-                aria-label="Undo"
-                title="Undo last edit"
-                onClick={() => dispatch({ type: "undo" })}
-                disabled={!state.undo.length}
-              >
-                <UIIcon name="undo" size={14} />
-              </button>
-              <button
-                disabled={projectWorkspace.busy || python.submitting}
-                title="Save current file (⌘S / Ctrl+S)"
-                onClick={() => void projectWorkspace.save()}
-              >
-                <UIIcon name="save" size={14} /> Save
-              </button>
-              {state.project && needsProjectSave && (
+          {!target &&
+            !notebookEditor.active &&
+            selection.end > selection.start && (
+              <>
                 <button
-                  disabled={projectWorkspace.busy || python.submitting}
-                  onClick={() => void projectWorkspace.saveAll()}
+                  className="fq-selection-action"
+                  title="Edit selection (⌘I / Ctrl+I)"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => startEdit()}
                 >
-                  Save all
+                  {tr("Edit with Agent")}
                 </button>
-              )}
-              <button
-                className="fq-control-icon"
-                title="Download model"
-                aria-label="Download model"
-                onClick={() =>
-                  download(
-                    state.name + (isPython ? ".py" : ".qasm"),
-                    state.source,
-                  )
-                }
-              >
-                <UIIcon name="download" />
-              </button>
-            </div>
-            <div className="fq-model-command-group">
-              <button
-                className="fq-model-reference"
-                aria-label="Reference in chat ↗"
-                title="Reference in chat · Attach a snapshot to your next message without sending it"
-                onClick={onReferenceDocument}
-              >
-                <UIIcon name="arrow" size={14} />
-                <span className="fq-model-command-label">Reference</span>
-              </button>
-              <button
-                aria-label="Configuration"
-                title={
-                  isPython ? "Python environment" : "Synthesis configuration"
-                }
-                aria-expanded={configuration}
-                onClick={() => setConfiguration(!configuration)}
-              >
-                <UIIcon name="settings" size={14} />
-                <span className="fq-model-command-label">
-                  {isPython ? "Environment" : "Configuration"}
-                </span>
-              </button>
-            </div>
-            <button
-              className="primary fq-run-primary"
-              aria-label={
-                isPython
-                  ? needsProjectSave
-                    ? "Save & run"
-                    : "Run Python"
-                  : "Compile"
-              }
-              disabled={!canRun}
-              aria-keyshortcuts="Meta+Enter Control+Enter"
-              title={
-                needsProjectSave
-                  ? "Save changed project files, then run this Python entry"
-                  : "Run the current code"
-              }
-              onClick={runCurrent}
-            >
-              <UIIcon
-                name={
-                  !canRun &&
-                  (python.submitting ||
-                    loadingRun ||
-                    ["queued", "running"].includes(python.run?.status || "") ||
-                    state.busy)
-                    ? "refresh"
-                    : isPython
-                      ? "play"
-                      : "circuit"
-                }
-                className={
-                  !canRun &&
-                  (python.submitting ||
-                    loadingRun ||
-                    ["queued", "running"].includes(python.run?.status || "") ||
-                    state.busy)
-                    ? "fq-ui-busy"
-                    : ""
-                }
-                size={14}
-              />
-              {isPython
-                ? python.submitting
-                  ? "Starting…"
-                  : loadingRun
-                    ? "Loading run…"
-                    : python.run?.status === "queued"
-                      ? "Queued…"
-                      : python.run?.status === "running"
-                        ? "Running…"
-                        : needsProjectSave
-                          ? "Save & run"
-                          : "Run Python"
-                : state.busy
-                  ? "Compiling…"
-                  : "Compile"}
-            </button>
-          </div>
-        </div>
-        {contextMenu && (
-          <div
-            className="fq-editor-context-menu"
-            role="menu"
-            style={{ left: contextMenu.x, top: contextMenu.y }}
-            onPointerDown={(event) => event.stopPropagation()}
-          >
-            <button role="menuitem" onClick={sendSelection}>
-              Send selection to Agent
-            </button>
-          </div>
-        )}
-
-        {projectWorkspace.error &&
-          projectWorkspace.error !== editorSync.error && (
-            <p className="fq-project-error" role="alert">
-              {projectWorkspace.error}
-            </p>
-          )}
-        {findRequest && (
-          <EditorFind
-            source={state.source}
-            {...findRequest}
-            onMatch={(source, match) =>
-              setFindMatch(match ? { ...match, source } : null)
-            }
-            onReveal={(start, length) => locate(start, length, false)}
-            onClose={() => {
-              setFindRequest(null);
-              setFindMatch(null);
-              editor.current?.focus({ preventScroll: true });
-            }}
-          />
-        )}
-        <div className="fq-editor">
-          <div
-            className="fq-line-numbers"
-            style={{ transform: `translateY(${-scroll.top}px)` }}
-          >
-            {lines.map((_, i) => (
-              <div
-                key={i}
-                className={[
-                  errors.some((d) => d.line === i + 1) ? "invalid" : "",
-                  agentLines.added.has(i + 1) ? "fq-line-added" : "",
-                  agentLines.removedAt.has(i + 1) ? "fq-line-removed" : "",
-                ].join(" ")}
-              >
-                {i + 1}
-              </div>
-            ))}
-          </div>
-          <pre
-            ref={highlight}
-            aria-hidden="true"
-            className="fq-highlight"
-            style={{
-              transform: `translate(${-scroll.left}px,${-scroll.top}px)`,
-            }}
-          >
-            {highlightedLines.map((tokens, i) => (
-              <span
-                data-editor-line={i + 1}
-                key={(state.editorLink?.updated || 0) + ":" + i}
-                className={[
-                  errors.some((d) => d.line === i + 1) ? "code-error" : "",
-                  agentLines.added.has(i + 1) ? "fq-agent-changed-line" : "",
-                ].join(" ")}
-              >
-                {markCodeMatch(
-                  tokens.length ? tokens : [{ text: " ", kind: "plain" }],
-                  findMatch?.source === state.source
-                    ? findMatch.start - lineStarts[i]
-                    : -1,
-                  findMatch?.source === state.source
-                    ? findMatch.end - lineStarts[i]
-                    : -1,
-                ).map((token, j) => (
-                  <span key={j} className={"fq-token-" + token.kind}>
-                    {token.matched ? (
-                      <mark className="fq-code-search-match">{token.text}</mark>
-                    ) : (
-                      token.text
-                    )}
-                  </span>
-                ))}
-                <br />
-              </span>
-            ))}
-          </pre>
-          <textarea
-            ref={editor}
-            inert={!!codePreview}
-            aria-hidden={codePreview ? true : undefined}
-            onSelect={(event) => {
-              capturePosition(event.currentTarget);
-              setSelection({
-                start: event.currentTarget.selectionStart,
-                end: event.currentTarget.selectionEnd,
-              });
-            }}
-            onContextMenu={(event) => {
-              if (
-                event.currentTarget.selectionEnd <=
-                event.currentTarget.selectionStart
-              )
-                return;
-              event.preventDefault();
-              setSelection({
-                start: event.currentTarget.selectionStart,
-                end: event.currentTarget.selectionEnd,
-              });
-              setContextMenu({
-                x: Math.min(event.clientX, window.innerWidth - 220),
-                y: Math.min(event.clientY, window.innerHeight - 48),
-              });
-            }}
-            value={state.source}
-            aria-label="Quantum model code editor"
-            aria-keyshortcuts="Meta+/ Control+/ Meta+Enter Control+Enter Meta+p Control+p Meta+f Control+f Meta+s Control+s"
-            title="Toggle line comment: ⌘/ or Ctrl+/"
-            spellCheck={false}
-            onChange={(e) => {
-              capturePosition(e.currentTarget);
-              dispatch({ type: "edit", source: e.target.value });
-            }}
-            onBlur={(e) => capturePosition(e.currentTarget)}
-            onKeyUp={(e) => capturePosition(e.currentTarget)}
-            onScroll={(e) => {
-              capturePosition(e.currentTarget);
-              setScroll({
-                top: e.currentTarget.scrollTop,
-                left: e.currentTarget.scrollLeft,
-              });
-            }}
-            onKeyDown={(e) => {
-              if (
-                e.key === "Escape" &&
-                findRequest &&
-                !e.nativeEvent.isComposing
-              ) {
-                e.preventDefault();
-                e.stopPropagation();
-                setFindRequest(null);
-                setFindMatch(null);
-                return;
-              }
-              if (
-                (e.metaKey || e.ctrlKey) &&
-                !e.altKey &&
-                !e.shiftKey &&
-                !e.nativeEvent.isComposing &&
-                e.key.toLowerCase() === "f"
-              ) {
-                e.preventDefault();
-                openFind();
-                return;
-              }
-              const shortcut = workspaceShortcut({
-                ...e,
-                isComposing: e.nativeEvent.isComposing,
-              });
-              if (shortcut === "run") {
-                e.preventDefault();
-                if (!e.repeat) runCurrent();
-                return;
-              }
-              if (shortcut === "save") {
-                e.preventDefault();
-                if (!e.repeat && !projectWorkspace.busy && !python.submitting)
-                  void projectWorkspace.save();
-                return;
-              }
-              const shortcutEvent = {
-                ...e,
-                isComposing: e.nativeEvent.isComposing,
-              };
-              const comment = isCommentShortcut(shortcutEvent);
-              if (comment || isIndentShortcut(shortcutEvent)) {
-                e.preventDefault();
-                const textarea = e.currentTarget,
-                  direction = textarea.selectionDirection,
-                  top = textarea.scrollTop,
-                  left = textarea.scrollLeft;
-                const edit = comment
-                  ? toggleLineComments(
-                      state.source,
-                      textarea.selectionStart,
-                      textarea.selectionEnd,
-                      isPython ? "python" : "qasm",
-                    )
-                  : indentSelection(
-                      state.source,
-                      textarea.selectionStart,
-                      textarea.selectionEnd,
-                      e.shiftKey,
-                    );
-                if (edit.source !== state.source) {
-                  pendingEditView.current = { ...edit, direction, top, left };
-                  dispatch({ type: "edit", source: edit.source });
-                }
-                return;
-              }
-              if (e.key === "Escape" && !e.nativeEvent.isComposing)
-                setFocus(false);
-            }}
-          />
-          {codePreview && (
-            <LivePythonPreview key={codePreview.id} preview={codePreview} />
-          )}
-        </div>
-        <div className="fq-editor-status">
-          ●{" "}
-          {isPython
-            ? python.run?.source === state.source
-              ? "Python · " + python.run.status
-              : "Python · Ready to run"
-            : errors.length
-              ? `${errors.length} errors`
-              : remoteError
-                ? "Compilation failed"
-                : compiled
-                  ? "Compiled"
-                  : "Local checks passed · Not compiled"}
-          <span>{isPython ? "Python · UTF-8" : "OpenQASM 2/3 · UTF-8"}</span>
+                <button
+                  className="fq-selection-action"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={sendSelection}
+                >
+                  Send selection to Agent ↗
+                </button>
+              </>
+            )}
+          <span className="fq-caret-position" title="Line and column">
+            Ln {cursorLine + 1}, Col{" "}
+            {selection.end - lineStarts[cursorLine] + 1}
+          </span>
+          <span className="fq-run-state">
+            ●{" "}
+            {isPython
+              ? syntax?.source === state.source && syntax.issue
+                ? tr("Python · Syntax error")
+                : python.run?.source === state.source
+                  ? "Python · " + python.run.status
+                  : tr("Python · Ready to run")
+              : errors.length
+                ? `${errors.length} errors`
+                : remoteError
+                  ? tr("Compilation failed")
+                  : compiled
+                    ? tr("Compiled")
+                    : tr("Local checks passed · Not compiled")}
+          </span>
         </div>
         {!focus && (
           <>
-            <Separator
-              label="Resize model errors panel"
-              orientation="horizontal"
-              reverse
-              value={outputHeight}
-              onChange={(height) => {
-                changeOutputMode(false);
-                setErrorsHeight(height);
-              }}
-              min={80}
-              max={500}
-              initial={180}
-            />
-            <section className="fq-errors" style={{ height: outputHeight }}>
-              {isPython ? (
-                <PythonConsole
-                  compact={compactOutput}
-                  onCompactChange={changeOutputMode}
-                  python={python}
-                  research={research}
-                  state={state}
-                  source={state.source}
-                  dispatch={dispatch}
-                  onLocate={(line) =>
-                    locate(
-                      lines.slice(0, line - 1).join("\n").length +
-                        (line > 1 ? 1 : 0),
-                      lines[line - 1]?.length || 1,
-                    )
+            {!folded && !researchOpen && (
+              <Separator
+                label="Resize model errors panel"
+                orientation="horizontal"
+                reverse
+                value={outputHeight}
+                onChange={(height) => {
+                  changeOutputMode(false);
+                  setErrorsHeight(height);
+                }}
+                min={80}
+                max={500}
+                initial={180}
+              />
+            )}
+            <section
+              className="fq-errors"
+              data-folded={folded || researchOpen}
+              style={{ height: folded || researchOpen ? "auto" : outputHeight }}
+            >
+              <div
+                className="fq-panel-tabs"
+                role="group"
+                aria-label={tr("Bottom panel")}
+              >
+                {(["Output", "Terminal", "Problems"] as const).map((name) => (
+                  <button
+                    key={name}
+                    aria-pressed={
+                      !folded &&
+                      bottom === name &&
+                      !research?.bridge.experiment.studies.open
+                    }
+                    onClick={() => {
+                      research?.bridge.experiment.studies.setOpen(false);
+                      setBottom(name);
+                    }}
+                  >
+                    <UIIcon
+                      name={
+                        name === "Output"
+                          ? "layers"
+                          : name === "Terminal"
+                            ? "code"
+                            : "info"
+                      }
+                      size={14}
+                    />
+                    {tr(name)}
+                    {name === "Problems" && issues.length > 0
+                      ? " · " + issues.length
+                      : ""}
+                  </button>
+                ))}
+                {research && (
+                  <button
+                    aria-pressed={research.bridge.experiment.studies.open}
+                    onClick={() =>
+                      research.bridge.experiment.studies.setOpen(
+                        !research.bridge.experiment.studies.open,
+                      )
+                    }
+                  >
+                    <UIIcon name="book" size={14} />
+                    {tr("Research")}
+                  </button>
+                )}
+                <button
+                  className="fq-fold-panel"
+                  aria-label={
+                    folded ? tr("Expand bottom panel") : tr("Collapse bottom panel")
                   }
-                  onRepair={onRepairPython}
-                />
-              ) : (
-                <>
-                  <div className="fq-pane-title">
-                    <span className="fq-model-output-title">Diagnostics</span>{" "}
-                    <span>
-                      {errors.length ? `${errors.length} errors` : ""}
-                    </span>
-                  </div>
-                  <div className="fq-error-list" role="status">
-                    {diagnostics.map((d, i) => (
+                  aria-expanded={!folded}
+                  title={
+                    (folded ? "Expand" : "Collapse") + " panel (⌘J / Ctrl+J)"
+                  }
+                  aria-keyshortcuts="Meta+J Control+J"
+                  onClick={() => {
+                    research?.bridge.experiment.studies.setOpen(false);
+                    collapsePanel(!folded);
+                  }}
+                >
+                  <UIIcon name="chevron" size={16} />
+                </button>
+              </div>
+              {(terminalLoaded || bottom === "Terminal") && (
+                <div hidden={bottom !== "Terminal"} className="fq-term-wrap">
+                  <Terminal />
+                </div>
+              )}
+              {bottom === "Problems" && (
+                <div className="fq-error-list" role="status">
+                  {issues.map((d, i) => (
+                    <div key={i} className="fq-problem-row">
                       <button
                         className={"fq-diagnostic " + d.severity}
-                        key={i}
                         onClick={() => locate(d.start, d.length)}
                       >
-                        <b>{d.message}</b>
-                        <small>
-                          Line {d.line}, Column {d.column} · Local {d.severity}
-                        </small>
+                        {d.message} · Line {d.line}
                       </button>
-                    ))}
-                    {remoteError && (
-                      <div className="fq-diagnostic error">
-                        <b>Compilation failed</b>
-                        <pre>{remoteError}</pre>
-                        {/line\D*(\d+)/i.test(remoteError) && (
-                          <button
-                            onClick={() => {
-                              const line = Number(
-                                remoteError.match(/line\D*(\d+)/i)![1],
-                              );
-                              locate(
-                                lines.slice(0, line - 1).join("\n").length +
-                                  (line > 1 ? 1 : 0),
-                                lines[line - 1]?.length || 1,
-                              );
-                            }}
-                          >
-                            Go to source line ↗
-                          </button>
-                        )}
-                      </div>
-                    )}
-                    {!diagnostics.length && !remoteError && (
-                      <div className="fq-diagnostic">
-                        <b>
-                          {state.busy
-                            ? "Compiling on remote CPU…"
-                            : compiled
-                              ? "No errors found"
-                              : "No local errors found"}
-                        </b>
-                        <p>
-                          {compiled
-                            ? `${compiled.compiled.qubits} qubits · depth ${compiled.compiled.depth}`
-                            : "Local checks passed. Compile to validate full backend support."}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                </>
+                      {d.severity === "error" && (
+                        <button
+                          title="Send the error and nearby lines to the selected Agent for a reviewable fix"
+                          className="fq-fix-problem"
+                          onClick={() => fixIssue(d)}
+                        >
+                          {tr("Fix with Agent")}
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                  {remoteError && <pre>{remoteError}</pre>}
+                  {!issues.length && !remoteError && (
+                    <p>
+                      {isPython
+                        ? !state.source
+                          ? tr("Empty draft")
+                          : syntax?.source !== state.source
+                            ? tr("Checking syntax…")
+                            : syntax.error || "No syntax errors found."
+                        : tr("No local errors found.")}
+                    </p>
+                  )}
+                </div>
               )}
+              {bottom === "Output" &&
+                (isPython ? (
+                  <PythonConsole
+                    compact={compactOutput}
+                    onCompactChange={changeOutputMode}
+                    python={python}
+                    research={research}
+                    state={state}
+                    source={state.source}
+                    dispatch={dispatch}
+                    onLocate={(line) =>
+                      locate(
+                        lines.slice(0, line - 1).join("\n").length +
+                          (line > 1 ? 1 : 0),
+                        lines[line - 1]?.length || 1,
+                      )
+                    }
+                    onQuickFix={
+                      !target && !codePreview && state.source.trim()
+                        ? (line, message) => {
+                            const index = Math.max(
+                              0,
+                              Math.min(lines.length - 1, line - 1),
+                            );
+                            fixIssue({
+                              line: index + 1,
+                              column: 1,
+                              start: lineStarts[index],
+                              length: lines[index].length,
+                              severity: "error",
+                              message,
+                            });
+                          }
+                        : undefined
+                    }
+                    onAutoRepair={
+                      !target && !codePreview && isPython && state.source.trim()
+                        ? (run) => {
+                            const instruction = repairGoal(run);
+                            if (run.project)
+                              return onRepairProject(
+                                instruction,
+                                run.project.entry,
+                              );
+                            setTarget({
+                              identity,
+                              source: state.source,
+                              start: 0,
+                              end: state.source.length,
+                              language: "python",
+                              instruction,
+                              autoRepair: true,
+                            });
+                          }
+                        : undefined
+                    }
+                    onRepair={onRepairPython}
+                  />
+                ) : (
+                  <>
+                    <div className="fq-pane-title">
+                      <span className="fq-model-output-title">{tr("Diagnostics")}</span>{" "}
+                      <span>
+                        {errors.length ? `${errors.length} errors` : ""}
+                      </span>
+                    </div>
+                    <div className="fq-error-list" role="status">
+                      {diagnostics.map((d, i) => (
+                        <button
+                          className={"fq-diagnostic " + d.severity}
+                          key={i}
+                          onClick={() => locate(d.start, d.length)}
+                        >
+                          <b>{d.message}</b>
+                          <small>
+                            {tr("Line")} {d.line}, Column {d.column} · Local{" "}
+                            {d.severity}
+                          </small>
+                        </button>
+                      ))}
+                      {remoteError && (
+                        <div className="fq-diagnostic error">
+                          <b>{tr("Compilation failed")}</b>
+                          <pre>{remoteError}</pre>
+                          {/line\D*(\d+)/i.test(remoteError) && (
+                            <button
+                              onClick={() => {
+                                const line = Number(
+                                  remoteError.match(/line\D*(\d+)/i)![1],
+                                );
+                                locate(
+                                  lines.slice(0, line - 1).join("\n").length +
+                                    (line > 1 ? 1 : 0),
+                                  lines[line - 1]?.length || 1,
+                                );
+                              }}
+                            >
+                              Go to source line ↗
+                            </button>
+                          )}
+                        </div>
+                      )}
+                      {!diagnostics.length && !remoteError && (
+                        <div className="fq-diagnostic">
+                          <b>
+                            {state.busy
+                              ? "Compiling on remote CPU…"
+                              : compiled
+                                ? "No errors found"
+                                : "No local errors found"}
+                          </b>
+                          <p>
+                            {compiled
+                              ? `${compiled.compiled.qubits} qubits · depth ${compiled.compiled.depth}`
+                              : "Local checks passed. Compile to validate full backend support."}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  </>
+                ))}
             </section>
           </>
         )}
@@ -996,7 +2339,7 @@ export function ModelPage({
             style={stacked ? { height: settingsWidth } : undefined}
           >
             <div className="fq-pane-title">
-              {isPython ? "PYTHON ENVIRONMENT" : "SYNTHESIS CONFIGURATION"}
+              {isPython ? tr("PYTHON ENVIRONMENT") : tr("SYNTHESIS CONFIGURATION")}
               <CloseButton
                 label="Collapse configuration"
                 title={
@@ -1006,7 +2349,7 @@ export function ModelPage({
               />
             </div>
             <section style={{ height: constraintsHeight, overflow: "auto" }}>
-              <h3>{isPython ? "Execution" : "⌄ Constraints"}</h3>
+              <h3>{isPython ? tr("Execution") : "⌄ Constraints"}</h3>
               {isPython ? (
                 <>
                   <p>
@@ -1041,22 +2384,22 @@ export function ModelPage({
             />
             {isPython ? (
               <section className="fq-preferences">
-                <h3>Runtime</h3>
+                <h3>{tr("Runtime")}</h3>
                 <label>
-                  Interpreter
+                  {tr("Interpreter")}
                   <span className="fq-readonly-value">
                     {python.environment?.python || "Configured Python"}
                   </span>
                 </label>
                 <label>
-                  Python version
+                  {tr("Python version")}
                   <span className="fq-readonly-value">
                     {python.run?.runtime?.python || "Detected when running"}
                   </span>
                 </label>
                 <p>Uses the packages installed in this Python environment.</p>
                 <details className="fq-settings-help">
-                  <summary>Save experiments</summary>
+                  <summary>{tr("Save experiments")}</summary>
                   <button
                     onClick={() =>
                       dispatch({
@@ -1109,7 +2452,7 @@ export function ModelPage({
                   </label>
                 ))}
                 <label>
-                  Default shots
+                  {tr("Default shots")}
                   <input
                     type="number"
                     min={1}
@@ -1124,7 +2467,7 @@ export function ModelPage({
                   />
                 </label>
                 <label>
-                  Random seed
+                  {tr("Random seed")}
                   <input
                     type="number"
                     min={0}

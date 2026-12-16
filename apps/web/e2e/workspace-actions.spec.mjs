@@ -32,7 +32,7 @@ test("workspace actions disclose keyboard-accessible dialogs and preserve drafts
     page.locator(".fq-header-tools .fq-compute-trigger"),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Research", exact: true }),
+    page.locator(".fq-header-tools").getByRole("button", { name: "Research", exact: true }),
   ).toBeHidden();
   await trigger.focus();
   await trigger.press("Enter");

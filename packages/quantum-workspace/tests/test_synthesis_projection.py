@@ -61,6 +61,23 @@ class SynthesisProjectionTests(unittest.TestCase):
             self.assertEqual(self.project([['x']], {'schema': 'flagquantum.synthesis-source.v1', 'nodes': nodes}), {})
 
 
+    def test_separate_logical_tape_is_validated_and_never_inferred(self):
+        manifest = {"schema": "flagquantum.synthesis-source.v1", "nodes": [{"id":"a"}],
+                    "registers": {"x":[0]}}
+        self.assertNotIn("synthesis_logical", self.project([["a"]], manifest))
+        gate = dict(name="h", wires=[0], params={}, source_ids=["a"])
+        manifest["logical_gates"] = [gate]
+        output = self.project([["a"], ["a"]], manifest)
+        self.assertEqual(output["synthesis_logical"], [gate])
+        self.assertEqual(len(output["instructions"]), 2)
+        self.assertEqual(output["synthesis_ports"], [0])
+        for bad in ({"wires":[4]}, {"params":{"theta":float("nan")}}, {"source_ids":["x"]}):
+            manifest["logical_gates"] = [{**gate, **bad}]
+            result = self.project([["a"]], manifest)
+            self.assertNotIn("synthesis_logical", result)
+            self.assertEqual(len(result["instructions"]), 1)
+
+
 @unittest.skipUnless(HAS_SDK, 'Requires the merged FlagQuantum save/load SDK')
 class SynthesisProjectionIntegrationTests(unittest.TestCase):
     def test_real_archive_and_explicit_publisher_share_attribution_without_running(self):

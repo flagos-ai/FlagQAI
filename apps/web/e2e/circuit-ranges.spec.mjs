@@ -155,6 +155,6 @@ fq.save("flat81.fqx", fq.compile(circuit))
   expect((await get(page, "/api/python/runs")).map((r) => r.id).sort()).toEqual(
     [...previousRuns, run.id].sort(),
   );
-  await page.getByRole("button", { name: "MODEL", exact: true }).click();
+  await page.getByRole("button", { name: "Model", exact: true }).click();
   await expect(editor(page)).toHaveValue(draft);
 });

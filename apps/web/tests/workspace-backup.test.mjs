@@ -125,3 +125,21 @@ test("execution settings round-trip without restoring a live submission", () => 
   storage.setItem("fq-react-workspace-v1", JSON.stringify({ jobName: 123 }));
   assert.equal(restoreWorkspace(storage, "execution").jobName, "");
 });
+
+test("only the original unlinked Bell sample migrates to OpenQASM with a recovery copy", () => {
+  const storage = memory();
+  const source = `qfunc main(output q: qbit[2]) {
+    allocate<2>(q);
+    H(q[0]);
+    CX(q[0], q[1]);
+}`;
+  storage.setItem("fq-code", source);
+  storage.setItem("fq-name", "Bell State");
+  assert.match(restoreWorkspace(storage, "model").source, /^OPENQASM 2.0;/);
+  assert.equal(
+    JSON.parse(storage.getItem("fq-before-bell-qasm-v1")).source,
+    source,
+  );
+  storage.setItem("fq-code", source + "// edit");
+  assert.equal(restoreWorkspace(storage, "model").source, source + "// edit");
+});

@@ -48,6 +48,22 @@ test("latest output hides at the bottom and opening Worked for reveals its first
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await expect(transcript.getByText("Recorded finding 32.")).toBeVisible();
 
+  const timings = await page.evaluate(() =>
+    performance
+      .getEntriesByType("measure")
+      .filter((e) => e.name.startsWith("flagqai.local."))
+      .map((e) => e.name),
+  );
+  expect(timings).toEqual(
+    expect.arrayContaining([
+      "flagqai.local.mode-check",
+      "flagqai.local.send-to-reply",
+      "flagqai.local.request-to-reply",
+    ]),
+  );
+  await expect(
+    transcript.getByText("Recorded finding 1.", { exact: true }),
+  ).toHaveCount(1);
   await transcript.evaluate((node) => (node.scrollTop = 0));
   await expect(latest).toHaveText("↓");
   await transcript.evaluate((node) => (node.scrollTop = node.scrollHeight));

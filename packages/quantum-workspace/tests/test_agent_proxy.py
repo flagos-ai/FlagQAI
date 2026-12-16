@@ -53,6 +53,16 @@ class AgentProxyTests(unittest.TestCase):
         if origin: headers['Origin']=origin
         conn.request('POST' if body is not None else 'GET',path,None if body is None else json.dumps(body),headers)
         response=conn.getresponse();data=response.read();conn.close();return response.status,json.loads(data)
+    def test_latency_only_for_saved_selection(self):
+        url = '/api/agent/provider-latency'
+        data = dict(agent='dsh',route='baai',model='flash')
+        with patch('workspace_server.model_bridge.subprocess.run') as run:
+            self.assertEqual(self.request(url, dict(data, baseURL='https://untrusted.invalid'))[0], 400)
+            self.assertEqual(self.request(url, data, origin='https://external.invalid')[0], 403)
+            run.assert_not_called()
+            run.return_value.stdout = b'{"firstTextMs":1271}'
+            self.assertEqual(self.request(url, data), (200, {'firstTextMs':1271}))
+            self.assertEqual(json.loads(run.call_args.args[0][-1]), data)
     def test_cwd_is_fixed_and_catalog_filtered(self):
         self.assertEqual(self.request('/api/agent')[1]['cwd'],self.cwd)
         self.assertEqual(len(self.request('/v1/sessions')[1]['sessions']),1)

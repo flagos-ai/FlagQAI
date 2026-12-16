@@ -1,3 +1,4 @@
+import { useLocale } from "./Locale";
 import type {
   WorkspaceAction,
   WorkspaceState,
@@ -10,6 +11,7 @@ export function ExecutionCircuit({
   state: WorkspaceState;
   dispatch: React.Dispatch<WorkspaceAction>;
 }) {
+  const { t: tr } = useLocale();
   const programs =
     state.execution &&
     !state.programs.some((program) => program.id === state.execution!.id)
@@ -17,10 +19,10 @@ export function ExecutionCircuit({
       : state.programs;
   return (
     <label className="fq-execution-circuit">
-      Circuit
+      {tr("Circuit")}
       <select
         aria-label="Execution circuit"
-        value={state.execution?.id || ""}
+        value={state.pendingCircuitId || state.execution?.id || ""}
         disabled={state.busy}
         onChange={(event) =>
           dispatch({
@@ -29,10 +31,15 @@ export function ExecutionCircuit({
           })
         }
       >
+        {state.pendingCircuitId && (
+          <option disabled value={state.pendingCircuitId}>
+            Previous circuit unavailable
+          </option>
+        )}
         <optgroup label="Current draft">
           <option value="">
             {state.name} ·{" "}
-            {state.language === "python" ? "Python draft" : "Model draft"}
+            {state.language === "python" ? tr("Python draft") : "Model draft"}
           </option>
         </optgroup>
         {!!programs.length && (
@@ -40,7 +47,9 @@ export function ExecutionCircuit({
             {programs.map((program) => (
               <option key={program.id} value={program.id}>
                 {program.name} · {program.compiled.qubits} qubits ·{" "}
-                {new Date(program.created).toLocaleString()}
+                {program.id.startsWith("job-circuit:")
+                  ? "Job " + program.id.slice(-8)
+                  : new Date(program.created).toLocaleString()}
               </option>
             ))}
           </optgroup>

@@ -128,6 +128,10 @@ def main():
     try:
         settings = WorkspaceSettings.from_root(ROOT)
         port(settings.port); port(settings.harness_port); port(settings.ssh_port)
+        if settings.external_agent_port is not None:
+            port(settings.external_agent_port)
+            if settings.external_agent_port in (settings.port, settings.harness_port):
+                raise ValueError('The external Agent port must be distinct from the workbench and Harness ports.')
         if settings.port == settings.harness_port:
             raise ValueError('FQ_PORT and FQ_HARNESS_PORT must be different.')
     except (OSError, ValueError, TypeError) as error:
@@ -155,6 +159,10 @@ def main():
                 if children[0].poll() is not None or time.monotonic() >= deadline:
                     raise RuntimeError('Native Agent did not become ready. Check its output; no fallback backend was started.')
                 time.sleep(.2)
+        if settings.external_agent_port is not None and not args.no_agent:
+            children.append(subprocess.Popen(
+                [shutil.which('node'), str(ROOT / 'packages/agent-runtimes/serve.mjs')],
+                cwd=ROOT, start_new_session=(os.name == 'posix')))
         children.append(subprocess.Popen([sys.executable, str(Path(__file__).with_name('serve.py'))], cwd=ROOT, start_new_session=(os.name == 'posix')))
         print('Open http://127.0.0.1:%s. Ctrl-C stops only services started by this launcher.' % settings.port, flush=True)
         while all(child.poll() is None for child in children): time.sleep(.2)

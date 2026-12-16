@@ -1,3 +1,7 @@
+import {replaceDrafts} from "./search-replace.ts";
+import {captureChanges,rollback} from "./checkpoints.ts";
+import { applyBatch } from "./edit-batch.ts";
+import { openLibrary, updateTabs } from "./editor-tabs.ts";
 import {
   modelWithPythonStyle,
   pythonStyleOverride,
@@ -11,6 +15,7 @@ import { mergeBackupDrafts } from "./backup-import.ts";
 import { examples } from "./templates.ts";
 import { pythonExample } from "./python-workspace.ts";
 import type {
+  EditorLink,
   WorkspaceAction,
   WorkspaceState,
 } from "../contracts/quantum-workspace";
@@ -19,6 +24,7 @@ export function workspaceReducer(
   state: WorkspaceState,
   action: WorkspaceAction,
 ): WorkspaceState {
+  if(action.type==="replace-drafts")return replaceDrafts(state,action.changes);
   let prepared = checkpointProject(state);
   if (
     action.type === "open-agent-model" &&
@@ -40,21 +46,78 @@ export function workspaceReducer(
     };
   }
   const project = projectTransition(prepared, action);
-  if (project) return checkpointProject(project);
+  if (project) return captureChanges(prepared, updateTabs(prepared, checkpointProject(project), action),action);
+  const before = prepared;
+  if (
+    prepared.activeLibraryTab &&
+    ([
+      "model",
+      "open-agent-model",
+      "return-agent-draft",
+      "link-editor",
+    ].includes(action.type) ||
+      (action.type === "language" && action.language !== prepared.language))
+  )
+    prepared = { ...prepared, activeLibraryTab: undefined };
   if (
     prepared.activeProjectTab &&
     (["model", "open-agent-model"].includes(action.type) ||
       (action.type === "language" && action.language !== prepared.language))
   )
     prepared = { ...prepared, activeProjectTab: undefined };
-  return checkpointProject(reduceWorkspace(prepared, action));
+  let next = reduceWorkspace(prepared, action);
+  if (action.type === "model" && action.tab)
+    next = openLibrary(before, next, action);
+  return captureChanges(before,updateTabs(before, checkpointProject(next), action),action);
 }
 
 function reduceWorkspace(
   state: WorkspaceState,
-  action: WorkspaceAction,
+  action: Exclude<WorkspaceAction,{type:"replace-drafts"}>,
 ): WorkspaceState {
   switch (action.type) {
+    case "disk-reviewed": {
+      const update = <
+        T extends { source: string; undo: string[]; editorLink?: EditorLink },
+      >(
+        doc: T,
+      ): T => {
+        const link = doc.editorLink;
+        if (!link) return doc;
+        const file = action.files.find((f) => f.id === link.id);
+        if (!file) return doc;
+        if (
+          (link.incoming?.revision ?? link.revision) !== file.expected &&
+          link.revision !== file.revision
+        )
+          return doc;
+        const clean = doc.source === link.base;
+        return {
+          ...doc,
+          source: clean ? file.source : doc.source,
+          undo:
+            clean && file.source !== doc.source
+              ? [...doc.undo, doc.source].slice(-40)
+              : doc.undo,
+          editorLink: {
+            ...link,
+            base: file.source,
+            revision: file.revision,
+            savedAt: action.time,
+            incoming: undefined,
+            previous: undefined,
+            change: undefined,
+          },
+        };
+      };
+      return {
+        ...update(state),
+        projectTabs: state.projectTabs?.map((tab) => update(tab)),
+        projectScratch: state.projectScratch
+          ? update(state.projectScratch)
+          : undefined,
+      };
+    }
     case "import-backup-drafts":
       return {
         ...state,
@@ -72,6 +135,8 @@ function reduceWorkspace(
       };
     case "project-select":
     case "project-open-file":
+    case "project-pin":
+    case "project-reorder":
     case "project-tab":
     case "project-close-tab":
     case "project-file-update":
@@ -444,6 +509,7 @@ function reduceWorkspace(
           !state.programs.some((p) => p.id === state.selectedProgramId)
             ? state.programs[0]?.id || null
             : state.selectedProgramId,
+        pendingCircuitId: action.page === "execution" && state.page === "execution" ? state.pendingCircuitId : undefined,
         execution:
           action.page === "execution" && state.page === "program"
             ? state.programs.find((p) => p.id === state.selectedProgramId) ||
@@ -452,6 +518,9 @@ function reduceWorkspace(
               ? state.execution
               : null,
       };
+    case "restore-checkpoint":return rollback(state,action.id);
+    case "edit-batch":
+      return applyBatch(state, action.files);
     case "edit":
       return {
         ...state,
@@ -607,16 +676,29 @@ function reduceWorkspace(
     }
     case "agent":
       return { ...state, agentOpen: action.open };
+    case "prepare-rerun": {
+      const job = state.jobs.find(item => item.id === action.id);
+      if (state.busy || !job?.result || job.status !== "completed" ||
+          job.experiment || !job.request.source.trim() || job.request.seed == null) return state;
+      return {
+        ...state, page: "execution", error: null, pendingCircuitId: undefined,
+        execution: {
+          id: "job-circuit:" + job.id, name: job.name, source: job.request.source,
+          compiled: job.result, created: action.created, origin: job.origin,
+        },
+        ...(action.restore ? {} : {jobName: job.name, shots: job.request.shots, seed: job.request.seed}),
+      };
+    }
     case "use-draft":
     case "execution-circuit": {
       if (state.busy) return state;
       if (action.type === "use-draft" || action.id === null)
-        return { ...state, execution: null, error: null };
+        return { ...state, pendingCircuitId: undefined, execution: null, error: null };
       const program =
         state.execution?.id === action.id
           ? state.execution
           : state.programs.find((item) => item.id === action.id);
-      return program ? { ...state, execution: program, error: null } : state;
+      return program ? { ...state, pendingCircuitId: undefined, execution: program, error: null } : state;
     }
     case "save-review-version": {
       const { review, source } = action;

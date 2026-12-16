@@ -48,7 +48,7 @@ class PythonRuns:
                 run['collection_status'] = 'failed'
                 collection_error(run, '', 'Service restarted before artifact collection completed. No task was resubmitted.')
                 self.store.put(run)
-        self.pool = ThreadPoolExecutor(max_workers=1)
+        self.pool = ThreadPoolExecutor(max_workers=2)
         self.lock = threading.RLock()
         self.active = {}
         self.recollecting = set()
@@ -149,7 +149,7 @@ with tempfile.TemporaryDirectory(prefix='fq-sdk-preflight-') as directory:
         return self.submit({'source': bundle['files'][bundle['entry']],
                             'name': data.get('name') or bundle['entry']}, bundle=bundle, checked=checked)
 
-    def submit(self, data, bundle=None, checked=None):
+    def submit(self, data, bundle=None, checked=None, *, isolated=False):
         diagnostic = self.validate(data.get('source'))
         # The selected runtime is authoritative for syntax (it may be newer than the host).
         environments = getattr(self.quantum, 'environments', None)
@@ -163,6 +163,8 @@ with tempfile.TemporaryDirectory(prefix='fq-sdk-preflight-') as directory:
         else:
             selected = self.settings
             environment = self.environment(selected)
+        if isolated and (selected.compute_transport != 'local' or not selected.macos_python_isolation):
+            raise ValueError('Automatic repair requires the isolated local macOS runner.')
         synthesis = None
         if data.get('synthesis_path') is not None:
             from .synthesis_files import snapshot

@@ -18,7 +18,7 @@ test("checked simulator profile records actual execution and the hardware catalo
   };
   const old = await get("/api/execution-profile");
   const oldJobs = new Set((await get("/api/jobs")).map(({ id }) => id));
-  await page.getByRole("button", { name: "EXECUTION", exact: true }).click();
+  await page.getByRole("button", { name: "Execution", exact: true }).click();
   await page
     .getByText("Simulator and hardware targets", { exact: true })
     .click();
@@ -78,6 +78,6 @@ test("checked simulator profile records actual execution and the hardware catalo
   await expect(
     page.getByLabel("Recorded execution configuration"),
   ).toContainText("Actual");
-  await page.getByRole("button", { name: "MODEL", exact: true }).click();
+  await page.getByRole("button", { name: "Model", exact: true }).click();
   await expect(editor).toHaveValue(draft);
 });

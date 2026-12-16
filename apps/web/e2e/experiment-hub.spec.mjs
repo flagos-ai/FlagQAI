@@ -1,0 +1,131 @@
+import { test, expect } from "@playwright/test";
+test("one experiments window keeps filters and an unsent goal across views", async ({
+  page,
+}) => {
+  await page.goto("/#model");
+  const hub = page.getByRole("dialog", { name: "Experiments" });
+  const button = (name) => hub.getByRole("button", { name, exact: true });
+  await page.getByRole("button", { name: "Experiments", exact: true }).click();
+  const search = hub.getByLabel("Search experiments");
+  await search.fill("preserve this filter");
+  await button("Studies").click();
+  await hub.getByLabel("Search studies").fill("first pass");
+  await button("Queue").click();
+  await button("New study").click();
+  const goal = hub.getByLabel("Research goal");
+  await goal.fill("Compare two circuits without submitting");
+  await button("Python runs").click();
+  await expect(search).toHaveValue("preserve this filter");
+  await button("Studies").click();
+  await expect(hub.getByLabel("Search studies")).toHaveValue("first pass");
+  await page.setViewportSize({ width: 720, height: 580 });
+  await button("Queue").click();
+  await expect(goal).toHaveValue("Compare two circuits without submitting");
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await button("Submit study").click({ trial: true });
+  expect((await hub.boundingBox()).width).toBeLessThan(720);
+  await page.keyboard.press("Escape");
+  await expect(hub).toBeHidden();
+  await page.getByTitle("Open research queue").click();
+  await expect(button("Tasks")).toHaveAttribute("aria-pressed", "true");
+  await button("Close experiments").click();
+});
+test("saved Python results open Jobs and Quantum without replacing the draft", async ({
+  page,
+}, info) => {
+  const post = await page.request.post("/api/python/runs", {
+    data: {
+      name: "Bell experiment",
+      source: `import flagquantum as fq
+circuit = fq.Circuit(2).h(0).cx(0, 1)
+result = fq.run(circuit, outputs=fq.counts(), options=fq.ExecutionOptions(shots=128, seed=42))
+fq.save("bell-hub.fqx", result.plan, result=result)
+print(result.counts)
+`,
+    },
+  });
+  expect(post.ok()).toBeTruthy();
+  const { id } = await post.json();
+  await expect
+    .poll(async () => {
+      const run = await (
+        await page.request.get("/api/python/runs/" + id)
+      ).json();
+      if (run.status === "failed") throw Error(JSON.stringify(run.logs));
+      return run.collection_status;
+    })
+    .toBe("completed");
+  // Use a scripted queue entry to exercise the round link without sending a model request.
+  const row = {
+    id: "study-test",
+    goal: "Inspect a Bell pair",
+    group: "bell",
+    title: "Bell study",
+    backend: "dsh",
+    kind: "study",
+    status: "completed",
+    label: "Study complete",
+    updated: 1,
+  };
+  await page.route("**/api/studies", (route) => route.fulfill({ json: [row] }));
+  await page.route("**/api/studies/library", (route) =>
+    route.fulfill({ json: [row] }),
+  );
+  await page.route("**/api/studies/study-test", (route) =>
+    route.fulfill({
+      json: {
+        ...row,
+        elapsed: 1000,
+        study: {
+          goal: row.goal,
+          group: row.group,
+          limits: { tokens: 12000, minutes: 10, rounds: 1 },
+          used: 100,
+          reason: "Finished",
+          trials: [{ id, code: "", plan: "", points: [] }],
+        },
+      },
+    }),
+  );
+  await page.goto("/#model");
+  const draft = page.getByLabel("Quantum model code editor", { exact: true });
+  await draft.fill("# Keep my work");
+  const hub = page.getByRole("dialog", { name: "Experiments" });
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  for (const [action, hash] of [
+    ["View result", "jobs"],
+    ["Open circuit", "program"],
+  ]) {
+    await button("Experiments").click();
+    if (hash === "jobs") {
+      await hub
+        .getByLabel("Search experiments")
+        .fill("previous unrelated filter");
+      await hub.getByRole("button", { name: "Queue", exact: true }).click();
+      await hub.getByRole("button", { name: /Bell study/ }).click();
+      await hub.getByText("Python runs by round", { exact: true }).click();
+      await hub.getByRole("button", { name: /Round 1 ·/ }).click();
+      await expect(hub.getByLabel("Search experiments")).toHaveValue("");
+    } else await hub.getByLabel("Search experiments").fill("Bell experiment");
+    await expect(hub.getByRole("link", { name: /bell-hub/ })).toBeVisible();
+    await hub.screenshot({
+      path: info.outputPath("python.png"),
+      animations: "disabled",
+    });
+    await hub.getByRole("button", { name: action, exact: true }).click();
+    await expect(hub).toBeHidden();
+    await expect(page).toHaveURL(new RegExp("#" + hash + "$"));
+    if (hash === "jobs")
+      await expect(
+        page.getByRole("region", { name: "Job results" }),
+      ).toContainText("bell-hub");
+    else
+      await expect(
+        page.getByRole("group", {
+          name: "Interactive hierarchical quantum circuit",
+        }),
+      ).toBeVisible();
+    await button("Model").click();
+    await expect(draft).toHaveValue("# Keep my work");
+  }
+});

@@ -1,14 +1,12 @@
-import { savedOptimizationPair } from "../state/synthesis-evidence";
-import {
-  synthOptimizationSource,
-  synthOptimizationTaskName,
-} from "../tasks/synth-optimization.mjs";
+import { useRef } from "react";
+import { CircuitPreview } from "../components/ExperimentComparison";
+import { CodeExample } from "../components/CodeExample";
+import type { PythonWorkspace } from "../hooks/usePythonWorkspace";
+import type { Studio } from "../hooks/useSynthesisStudio";
+import { useLocale } from "../components/Locale";
+import { CircuitResources } from "../components/CircuitResources";
 import { SynthesisEvidenceCard } from "../components/SynthesisEvidence";
-import {
-  synthValidationSource,
-  synthValidationTaskName,
-} from "../tasks/synth-constraints.mjs";
-import { ScientificSynthesis } from "../components/ScientificSynthesis";
+import { SynthesisStudio } from "../components/SynthesisStudio";
 import type {
   WorkspaceAction,
   WorkspaceState,
@@ -16,23 +14,92 @@ import type {
 import { UIIcon } from "../components/UIIcon";
 
 export function SynthesisPage({
+  library,
   state,
   dispatch,
   compile,
   compilingSource,
+  inspectGate,
+  studio,
+  pythonWorkspace: py,
+  projectBusy,
 }: {
+  library: React.ReactNode;
   state: WorkspaceState;
   dispatch: React.Dispatch<WorkspaceAction>;
   compile: () => void;
   compilingSource: string | null;
+  studio: Studio;
+  pythonWorkspace: PythonWorkspace;
+  projectBusy: boolean;
+  inspectGate: (id: string, index: number) => void;
 }) {
-  const python = state.language === "python";
-  const current = state.programs.find((program) =>
+  const { t: tr, chinese: cn } = useLocale();
+  const menu = useRef<HTMLDivElement>(null);
+  const chooser = (
+    <>
+      <button
+        className="fq-program-picker"
+        aria-haspopup="dialog"
+        popoverTarget="fq-synth-programs"
+        onClick={(event) => {
+          const rect = event.currentTarget.getBoundingClientRect();
+          if (menu.current) {
+            menu.current.style.left =
+              Math.min(rect.left, Math.max(8, window.innerWidth - 388)) + "px";
+            menu.current.style.top = rect.bottom + 6 + "px";
+          }
+        }}
+      >
+        <UIIcon name="folder" size={15} />
+        {cn ? "程序库" : "Programs"}
+        <UIIcon name="chevron" size={12} />
+      </button>
+      <div
+        popover="auto"
+        id="fq-synth-programs"
+        role="dialog"
+        aria-label={cn ? "程序库" : "Program library"}
+        ref={menu}
+        onClick={(e) => {
+          if (e.target instanceof Element && e.target.closest("button"))
+            menu.current?.hidePopover();
+        }}
+      >
+        {library}
+      </div>
+    </>
+  );
+  const { input } = studio;
+  const { python, source, highLevel } = input;
+  const project = input.recipe ? undefined : state.editorLink?.project;
+  const run =
+    python &&
+    py.run?.source === source &&
+    py.run.project?.id === project?.id &&
+    (!project || py.run.project?.entry === project.path)
+      ? py.run
+      : undefined;
+  const active = ["queued", "running"].includes(py.run?.status || "");
+  const pending = python && (py.submitting || (active && !!run));
+  const failed =
+    run && ["failed", "timed_out", "cancelled"].includes(run.status);
+  const matches = state.programs.filter((program) =>
     python
       ? program.origin?.language === "python" &&
-        program.origin.source === state.source
-      : program.source === state.source,
+        program.origin.source === source &&
+        program.origin.project?.id === project?.id &&
+        (!project || program.origin.project?.entry === project.path)
+      : program.source === source,
   );
+  const fresh = run && matches.find((p) => p.origin?.run_id === run.id);
+  const current = fresh || studio.restoredProgram || matches[0];
+  const blocked =
+    state.busy ||
+    projectBusy ||
+    py.submitting ||
+    active ||
+    (!!py.selectedRunId && py.run?.id !== py.selectedRunId && !py.error);
   const previous =
     !python && !current
       ? state.programs.find(
@@ -40,7 +107,20 @@ export function SynthesisPage({
         )
       : undefined;
   const result = current || previous;
-  const optimized = savedOptimizationPair(state.programs);
+  if (input.recipe)
+    return (
+      <SynthesisStudio
+        chooser={chooser}
+        studio={studio}
+        state={state}
+        dispatch={dispatch}
+        py={py}
+        run={run}
+        result={current}
+        blocked={blocked}
+        inspectGate={inspectGate}
+      />
+    );
   const error = state.error?.source === state.source ? state.error : null;
   const compiling = compilingSource !== null;
   const status = compiling
@@ -48,9 +128,19 @@ export function SynthesisPage({
       ? "Compiling…"
       : "Compiling another source…"
     : python
-      ? current
-        ? "Saved circuit available"
-        : "Python runs in Model"
+      ? pending
+        ? run?.status === "queued"
+          ? "Queued…"
+          : "Running Python…"
+        : failed
+          ? "Run " + run.status.replace("_", " ")
+          : active
+            ? "Another Python task is running"
+            : run?.status === "completed" && !fresh
+              ? "Script completed"
+              : current
+                ? "Saved circuit available"
+                : "Ready to run Python"
       : error
         ? "Compilation failed"
         : current
@@ -60,83 +150,141 @@ export function SynthesisPage({
           : state.busy
             ? "Another operation is in progress"
             : "Ready to compile";
+  const openCircuit = () => {
+    if (!result) return;
+    dispatch({ type: "program", id: result.id });
+    dispatch({ type: "navigate", page: "program" });
+  };
   const openModel = () => dispatch({ type: "navigate", page: "model" });
   return (
     <section
-      className="fq-synthesis fq-synthesis-compact"
+      className="fq-synthesis fq-synthesis-compact fq-linked-synthesis"
       aria-label="Synthesis workspace"
     >
       <div className="fq-toolbar fq-synthesis-toolbar">
+        {chooser}
         <span className="fq-synthesis-identity">
-          <strong>{state.name}</strong>
-          <small>{python ? "Python" : "OpenQASM"}</small>
+          <strong title={input.name}>{input.name}</strong>
+          <small>
+            {highLevel ? "FlagQuantum Synth" : python ? "Python" : "OpenQASM"}
+          </small>
         </span>
         <div className="push" />
-        {!python && <button onClick={openModel}>Edit model</button>}
-        <button
-          className="primary"
-          disabled={state.busy}
-          onClick={python ? openModel : compile}
-        >
-          <UIIcon
-            name={compiling ? "refresh" : python ? "code" : "play"}
-            className={compiling ? "fq-ui-busy" : ""}
-            size={14}
-          />
-          {python
-            ? "Open Python in Model"
-            : compiling
-              ? "Compiling…"
-              : "Compile model →"}
+        <button onClick={openModel}>
+          {python ? "Open Python in Model" : "Edit model"}
         </button>
+        {pending && run && active ? (
+          <button disabled={py.stopping} onClick={() => void py.cancel()}>
+            <UIIcon name="stop" size={14} />
+            {py.stopping ? "Stopping…" : "Stop"}
+          </button>
+        ) : (
+          <button
+            className="primary"
+            disabled={python ? blocked || !source.trim() : state.busy}
+            onClick={() => {
+              if (!python) compile();
+              else void py.start(false);
+            }}
+          >
+            <UIIcon
+              name={compiling || pending ? "refresh" : "play"}
+              className={compiling || pending ? "fq-ui-busy" : ""}
+              size={14}
+            />
+            {python
+              ? cn
+                ? "运行完整脚本"
+                : "Run full script"
+              : compiling
+                ? tr("Compiling…")
+                : "Compile model →"}
+          </button>
+        )}
       </div>
       <div className="fq-synthesis-content">
-        <div
-          className={
-            "fq-synthesis-status " +
-            (compiling
-              ? "working"
-              : error && !python
-                ? "failed"
-                : current
-                  ? "completed"
-                  : "ready")
-          }
-          role="status"
-          aria-label="Compilation status"
-        >
-          <UIIcon
-            name={
-              compiling
-                ? "refresh"
-                : error && !python
-                  ? "info"
+        <div className="fq-synth-state">
+          <div
+            role="status"
+            aria-label="Compilation status"
+            className={
+              "fq-synthesis-status " +
+              (compiling || pending
+                ? "working"
+                : failed || (!python && error)
+                  ? "failed"
                   : current
-                    ? "check"
-                    : "code"
+                    ? "completed"
+                    : "ready")
             }
-            size={16}
-            className={compiling ? "fq-ui-busy" : ""}
-          />
-          <strong>{status}</strong>
+          >
+            <UIIcon
+              name={
+                compiling || pending
+                  ? "refresh"
+                  : failed || (!python && error)
+                    ? "info"
+                    : current
+                      ? "check"
+                      : "circuit"
+              }
+              size={15}
+            />
+            <strong>{status}</strong>
+          </div>
+          {fresh && !pending && (
+            <span>
+              {run?.experiments?.map((e) => e.filename).join(" · ")}
+              {run?.elapsed_seconds !== undefined &&
+                " · " + run.elapsed_seconds.toFixed(2) + " s"}
+            </span>
+          )}
+          {python && (!fresh || pending) && (
+            <span>
+              {cn
+                ? "执行当前文件的全部代码，包括其中的仿真。"
+                : "Executes the entire file, including any simulation calls."}
+            </span>
+          )}
         </div>
-        {!compiling && (
-          <p className="fq-synthesis-hint">
-            {python
-              ? "Run this file in Model to save a circuit for Quantum."
-              : error
-                ? "Review the compiler error, edit the model and retry."
-                : current
-                  ? "This circuit matches the current model source."
-                  : previous
-                    ? "The model has changed. Compile again to update its circuit."
-                    : "Compile the current model to inspect its circuit and resources."}
-          </p>
-        )}
         {error && !python && !compiling && (
           <p className="fq-diagnostic error" role="alert">
             {error.message}
           </p>
+        )}
+        {python && py.error && (
+          <p role="alert" className="fq-diagnostic error">
+            {py.error}
+          </p>
+        )}
+        {run && (run.error || run.collection_errors?.length) ? (
+          <p className="fq-diagnostic error" role="alert">
+            {run.error ||
+              run.collection_errors?.map((e) => e.message).join(" ")}
+          </p>
+        ) : null}
+        {run?.status === "completed" &&
+          !fresh &&
+          !run.experiments?.length &&
+          !run.artifact && (
+            <p className="fq-synthesis-hint">
+              No circuit was saved. Use fq.save("circuit.fqx",
+              program.execution) for a synthesized program.
+            </p>
+          )}
+        {run && current && !fresh && (
+          <p className="fq-synthesis-hint">
+            Showing a previously saved circuit for this source.
+          </p>
+        )}
+        {run && !!run.logs?.length && (
+          <details
+            className="fq-synth-output"
+            open={!!failed || (!current && !pending)}
+          >
+            <summary>Python output</summary>
+            <pre>{run.logs.map((l) => l.text).join("")}</pre>
+          </details>
         )}
         {result && (
           <section
@@ -154,12 +302,7 @@ export function SynthesisPage({
                   {result.name} · {new Date(result.created).toLocaleString()}
                 </small>
               </div>
-              <button
-                onClick={() => {
-                  dispatch({ type: "program", id: result.id });
-                  dispatch({ type: "navigate", page: "program" });
-                }}
-              >
+              <button onClick={openCircuit}>
                 {previous ? "View previous circuit" : "Open circuit"}{" "}
                 <UIIcon name="arrow" size={14} />
               </button>
@@ -180,79 +323,48 @@ export function SynthesisPage({
                 These are saved resources. The latest compilation failed.
               </p>
             )}
-            <dl className="fq-synthesis-metrics">
-              {[
-                ["Qubits", result.compiled.qubits],
-                ["Depth", result.compiled.depth],
-                ["Gates", result.compiled.instructions.length],
-              ].map(([label, value]) => (
-                <div key={label}>
-                  <dt>{label}</dt>
-                  <dd>{value}</dd>
-                </div>
-              ))}
-            </dl>
+            <CircuitResources
+              key={result.id}
+              result={result}
+              inspectGate={inspectGate}
+              programs={state.programs}
+            >
+              {python &&
+                result.compiled.qubits <= 32 &&
+                result.compiled.instructions.length > 0 && (
+                  <CircuitPreview
+                    program={result}
+                    compact
+                    inspect
+                    changed={new Set()}
+                    onOpen={openCircuit}
+                  />
+                )}
+            </CircuitResources>
             <small>FlagQuantum {result.compiled.version}</small>
           </section>
         )}
         {current && <SynthesisEvidenceCard program={current} />}
-        <details className="fq-synth-evidence">
-          <summary>Verify synthesis across constraints</summary>
-          <p>
-            Generate and compare two circuits for the same arithmetic model with
-            different topology and objective settings.
-          </p>
-          <button
-            onClick={() =>
-              dispatch({
-                type: "model",
-                model: {
-                  name: synthValidationTaskName,
-                  source: synthValidationSource,
-                  language: "python",
-                },
-                preserveDraft: true,
-              })
-            }
-          >
-            Open constraint verification model
-          </button>
-        </details>
-        <details className="fq-synth-evidence">
-          <summary>Verify a compiler optimization</summary>
-          <p>
-            Run the saved baseline and candidate checks, then compare their
-            recorded resources.
-          </p>
-          <button
-            onClick={() =>
-              dispatch({
-                type: "model",
-                model: {
-                  name: synthOptimizationTaskName,
-                  source: synthOptimizationSource,
-                  language: "python",
-                },
-                preserveDraft: true,
-              })
-            }
-          >
-            Open optimization model
-          </button>
-          {optimized && (
-            <button
-              onClick={() =>
-                dispatch({
-                  type: "compare-experiments",
-                  ...optimized,
-                })
-              }
-            >
-              Compare saved optimization pair
-            </button>
-          )}
-        </details>
-        <ScientificSynthesis programs={state.programs} dispatch={dispatch} />
+        {result ? (
+          <details className="fq-synth-output">
+            <summary>{cn ? "查看输入源码" : "View input source"}</summary>
+            <CodeExample
+              title={input.name}
+              code={source}
+              language={python ? "python" : "qasm"}
+              lineNumbers
+            />
+          </details>
+        ) : (
+          <div className="fq-synth-source">
+            <CodeExample
+              title={cn ? "当前源码" : "Current source"}
+              code={source}
+              language={python ? "python" : "qasm"}
+              lineNumbers
+            />
+          </div>
+        )}
       </div>
     </section>
   );

@@ -21,6 +21,7 @@ test("Python classification is per model and does not modify or run code", async
   await expect(style.locator("option:checked")).toHaveText(
     "Auto · High-level synthesis",
   );
+  await page.getByRole("button", { name: "Editor tools" }).click();
   await style.selectOption("gates");
   await expect(
     language.getByRole("button", { name: "Python", exact: true }),
@@ -30,10 +31,12 @@ test("Python classification is per model and does not modify or run code", async
   await expect(style).toHaveValue("gates");
   await expect(editor).toHaveValue(source);
   await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Models", exact: true }).click();
   const library = page.getByRole("region", { name: "My models", exact: true });
   await expect(
     library.getByRole("button", { name: /Python · Gate-level circuit/ }),
   ).toBeVisible();
+  await page.getByRole("button", { name: "Editor tools" }).click();
   await style.selectOption("auto");
   await expect(style.locator("option:checked")).toHaveText(
     "Auto · High-level synthesis",

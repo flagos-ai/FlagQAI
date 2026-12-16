@@ -1,3 +1,4 @@
+import { useLocale } from "../components/Locale";
 import { ExecutionCircuit } from "../components/ExecutionCircuit";
 import { executionSourceBlockedReason } from "../state/execution-source";
 import { useEffect, useMemo, useState } from "react";
@@ -12,12 +13,15 @@ export function ExecutionPage({
   dispatch,
   run,
   runBlockedReason,
+  backendLabel,
 }: {
   state: WorkspaceState;
   dispatch: React.Dispatch<WorkspaceAction>;
   run: () => void;
   runBlockedReason?: string;
+  backendLabel: string;
 }) {
+  const { t: tr } = useLocale();
   const sourceBlockedReason = executionSourceBlockedReason(state);
   const blockedReason = sourceBlockedReason || runBlockedReason;
   const savedCircuit = state.execution;
@@ -25,13 +29,19 @@ export function ExecutionPage({
     () => savedCircuit && programSynthesis(savedCircuit),
     [savedCircuit],
   );
+  const [emptySeed, setEmptySeed] = useState(false);
+  const [emptyShots, setEmptyShots] = useState(false);
   const validSeed =
-    Number.isInteger(state.seed) && state.seed >= 0 && state.seed <= 2147483647;
-  const valid =
+    !emptySeed &&
+    Number.isInteger(state.seed) &&
+    state.seed >= 0 &&
+    state.seed <= 2147483647;
+  const validShots =
+    !emptyShots &&
     Number.isInteger(state.shots) &&
     state.shots >= 1 &&
-    state.shots <= 100000 &&
-    validSeed;
+    state.shots <= 100000;
+  const valid = validShots && validSeed;
   const [advanced, setAdvanced] = useState(() => {
     try {
       return (
@@ -47,7 +57,7 @@ export function ExecutionPage({
   return (
     <section
       className="fq-execution fq-execution-compact"
-      aria-label="Execution configuration"
+      aria-label={tr("Execution configuration")}
     >
       <div className="fq-toolbar fq-execution-toolbar">
         <ExecutionCircuit state={state} dispatch={dispatch} />
@@ -55,6 +65,7 @@ export function ExecutionPage({
         <button
           className="primary"
           disabled={state.busy || !valid || !!blockedReason}
+          title={blockedReason || (!valid ? tr("Check shots and seed") : undefined)}
           onClick={run}
         >
           <UIIcon
@@ -62,19 +73,39 @@ export function ExecutionPage({
             className={state.busy ? "fq-ui-busy" : ""}
             size={14}
           />
-          {state.busy ? "Submitting…" : "Run"}
+          {state.busy ? tr("Submitting…") : tr("Run")}
         </button>
       </div>
       <div className="fq-content-pad fq-execution-content">
+        <div className="fq-run-overview">
+          <div>
+            <strong>
+              {state.pendingCircuitId
+                ? tr("Previous circuit")
+                : savedCircuit?.name || state.name}
+            </strong>
+            <small>
+              {state.pendingCircuitId
+                ? tr("Waiting for circuit data")
+                : savedCircuit
+                  ? `${savedCircuit.compiled.qubits} qubits · Depth ${savedCircuit.compiled.depth} · ${savedCircuit.compiled.instructions.length} ${savedCircuit.compiled.instructions.length === 1 ? "gate" : "gates"}`
+                  : state.language === "python"
+                    ? tr("Python draft")
+                    : tr("OpenQASM draft")}
+            </small>
+          </div>
+          <span>{backendLabel}</span>
+        </div>
         {blockedReason && (
-          <p role="status">
-            {blockedReason}{" "}
+          <p role="status" className="fq-run-guidance">
+            <UIIcon name="info" size={16} />
+            <span>{blockedReason}</span>
             {sourceBlockedReason && (
               <button
                 className="link"
                 onClick={() => dispatch({ type: "navigate", page: "model" })}
               >
-                Open Model
+                {tr("Open Model")}
               </button>
             )}
           </p>
@@ -82,7 +113,7 @@ export function ExecutionPage({
         {savedCircuit && (
           <section
             className="fq-execution-source"
-            aria-label="Execution source"
+            aria-label={tr("Execution source")}
           >
             <p>
               Run creates a new job from this circuit’s OpenQASM with the
@@ -96,31 +127,47 @@ export function ExecutionPage({
             )}
           </section>
         )}
+        <div className="fq-shot-presets" role="group" aria-label="Shot presets">
+          <strong>{tr("Shots")}</strong>
+          {[128, 1024, 2048, 8192].map((n) => (
+            <button
+              key={n}
+              aria-pressed={!emptyShots && state.shots === n}
+              onClick={() => {
+                setEmptyShots(false);
+                dispatch({ type: "preferences", shots: n });
+              }}
+            >
+              {n.toLocaleString("en-US")}
+            </button>
+          ))}
+        </div>
         <section
           className="fq-panel fq-execution-settings"
-          aria-label="Run settings"
+          aria-label={tr("Run settings")}
         >
           <div className="fq-form-grid fq-execution-common">
             <label>
-              Num Shots
+              {tr("Num Shots")}
               <input
                 type="number"
                 min={1}
                 max={100000}
-                value={state.shots}
-                onChange={(e) =>
-                  dispatch({
-                    type: "preferences",
-                    shots: Number(e.target.value),
-                  })
-                }
+                aria-invalid={!validShots}
+                value={emptyShots ? "" : state.shots}
+                onChange={(e) => {
+                  const value = e.currentTarget.valueAsNumber;
+                  setEmptyShots(!Number.isFinite(value));
+                  if (Number.isFinite(value))
+                    dispatch({ type: "preferences", shots: value });
+                }}
               />
             </label>
             <label>
-              Job Name
+              {tr("Job Name")}
               <input
                 value={state.jobName}
-                placeholder="Optional job name"
+                placeholder={savedCircuit?.name || state.name}
                 onChange={(e) =>
                   dispatch({ type: "preferences", jobName: e.target.value })
                 }
@@ -131,7 +178,7 @@ export function ExecutionPage({
             <summary
               onClick={(event) => {
                 event.preventDefault();
-                const open = !advanced;
+                const open = !advanced || !validSeed;
                 setAdvanced(open);
                 try {
                   localStorage.setItem(
@@ -143,22 +190,23 @@ export function ExecutionPage({
                 }
               }}
             >
-              Advanced options <span>Seed {state.seed}</span>
+              {tr("Advanced options")} <span>{tr("Seed")} {emptySeed ? "—" : state.seed}</span>
             </summary>
             <div className="fq-execution-advanced-fields">
               <label>
-                Random Seed
+                {tr("Random Seed")}
                 <input
                   type="number"
                   min={0}
                   max={2147483647}
-                  value={state.seed}
-                  onChange={(e) =>
-                    dispatch({
-                      type: "preferences",
-                      seed: Number(e.target.value),
-                    })
-                  }
+                  aria-invalid={!validSeed}
+                  value={emptySeed ? "" : state.seed}
+                  onChange={(e) => {
+                    const value = e.currentTarget.valueAsNumber;
+                    setEmptySeed(!Number.isFinite(value));
+                    if (Number.isFinite(value))
+                      dispatch({ type: "preferences", seed: value });
+                  }}
                 />
               </label>
               <p>Use the same seed and settings to reproduce a sampled run.</p>
@@ -166,7 +214,8 @@ export function ExecutionPage({
           </details>
           {!valid && (
             <p role="alert">
-              Enter whole-number shots (1–100,000) and seed (0–2,147,483,647).
+              {!validShots && "Enter whole-number shots (1–100,000). "}
+              {!validSeed && "Enter a whole-number seed (0–2,147,483,647)."}
             </p>
           )}
         </section>

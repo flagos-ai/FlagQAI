@@ -17,7 +17,6 @@ export function ToolbarMenu({
   const menu = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     const close = (event: PointerEvent) => {
-      if (document.querySelector("dialog[open]")) return;
       if (!menu.current?.contains(event.target as Node))
         menu.current?.removeAttribute("open");
     };
@@ -25,13 +24,13 @@ export function ToolbarMenu({
       if (
         event.key === "Escape" &&
         menu.current?.open &&
-        !document.querySelector("dialog[open]")
+        (!document.querySelector("dialog[open]") ||
+          menu.current.closest("dialog[open]"))
       ) {
         event.preventDefault();
         event.stopPropagation();
-        const wasOpen = menu.current?.open;
-        menu.current?.removeAttribute("open");
-        if (wasOpen) menu.current?.querySelector("summary")?.focus();
+        menu.current.removeAttribute("open");
+        menu.current.querySelector("summary")?.focus();
       }
     };
     window.addEventListener("pointerdown", close);

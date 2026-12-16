@@ -40,6 +40,12 @@ class PythonRunCase(unittest.TestCase):
 
 
 class PythonTests(PythonRunCase):
+    def test_repair_requires_isolation_before_submission(self):
+        with patch.object(self.runs.pool, 'submit') as submit:
+            with self.assertRaisesRegex(ValueError, 'isolated local'):
+                self.runs.submit({'source': 'print(42)'}, isolated=True)
+            submit.assert_not_called()
+
     def test_real_stdout_is_live_and_source_snapshot_stays_immutable(self):
         source='import time\nprint("first output", flush=True)\ntime.sleep(.4)\nprint("中文 output")'
         run=self.runs.submit({'source':source,'name':'Live output'})

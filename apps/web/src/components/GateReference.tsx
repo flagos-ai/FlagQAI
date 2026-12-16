@@ -1,3 +1,4 @@
+import { useLocale } from "./Locale";
 import { Modal } from "./Modal";
 import { CloseButton } from "./CloseButton";
 import { UIIcon } from "./UIIcon";
@@ -15,6 +16,7 @@ export function GateReference({
   initialGate: string;
   onClose: () => void;
 }) {
+  const { t: tr } = useLocale();
   const search = useRef<HTMLInputElement>(null);
   const gateList = useRef<HTMLElement>(null);
   const clearSearch = () => {
@@ -42,7 +44,7 @@ export function GateReference({
     >
       <header>
         <div>
-          <h2 id="fq-gate-reference-title">Gate reference</h2>
+          <h2 id="fq-gate-reference-title">{tr("Gate reference")}</h2>
           <small>
             Supported workspace gates · symbols, parameters and examples
           </small>
@@ -166,7 +168,7 @@ export function GateReference({
             >
               <i style={{ background: g.color }} />
               <b>{g.name.toUpperCase()}</b>
-              <span>{g.name === "measure" ? "Measurement" : g.title}</span>
+              <span>{g.name === "measure" ? tr("Measurement") : g.title}</span>
             </button>
           ))}
         </nav>
@@ -233,7 +235,7 @@ export function GateReference({
                 <p>{gate.description}</p>
                 <dl>
                   <div>
-                    <dt>Qubits</dt>
+                    <dt>{tr("Qubits")}</dt>
                     <dd>{gate.qubits}</dd>
                   </div>
                   <div>

@@ -1,3 +1,4 @@
+import { useLocale } from "./Locale";
 import type { ResearchTurn } from "../state/research-record";
 import { QaoaIteration } from "./QaoaIteration";
 import { QaoaOutcome } from "./QaoaOutcome";
@@ -30,6 +31,7 @@ export function AgentExperimentTask({
   onPrepare: (prompt: string) => void;
   researchTurns: ResearchTurn[];
 }) {
+  const { t: tr } = useLocale();
   const ids = [
     ...new Set(
       actions.flatMap((action) =>
@@ -191,7 +193,7 @@ export function AgentExperimentTask({
               : ""
           }
         >
-          Code
+          {tr("Code")}
         </li>
         <li
           className={
@@ -205,7 +207,7 @@ export function AgentExperimentTask({
                 : ""
           }
         >
-          Run
+          {tr("Run")}
         </li>
         <li
           className={
@@ -219,7 +221,7 @@ export function AgentExperimentTask({
                 : ""
           }
         >
-          Results
+          {tr("Results")}
         </li>
       </ol>
       {(runError || actionError) && (

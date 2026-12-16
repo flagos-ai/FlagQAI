@@ -1,3 +1,4 @@
+import { useLocale } from "./Locale";
 import type { ResearchRun, ResearchTaskLink } from "../api/research-runs";
 import { ResearchConstraintReview } from "./ResearchConstraintReview";
 
@@ -8,6 +9,7 @@ function TaskVersion({
   link: ResearchTaskLink;
   onOpen: (id: string) => void;
 }) {
+  const { t: tr } = useLocale();
   const { task } = link;
   return (
     <section
@@ -34,7 +36,7 @@ function TaskVersion({
             View linked verification
           </button>
           {" · "}
-          Code{" "}
+          {tr("Code")}{" "}
           <code title={item.source_sha256}>
             {item.source_sha256.slice(0, 12)}
           </code>
@@ -51,7 +53,7 @@ function TaskVersion({
         <summary>Task details and history</summary>
         <p>{task.constraints}</p>
         <p>
-          Project <code>{link.project_id}</code> · Task <code>{task.id}</code>
+          {tr("Project")} <code>{link.project_id}</code> · Task <code>{task.id}</code>
           {task.previous_task_id && (
             <>
               {" "}

@@ -1,3 +1,6 @@
+import { useLocale } from "./Locale";
+import { ResultsStudio } from "./ResultsStudio";
+import { amplitudes, probabilityPlot } from "../state/studio";
 import { ResearchNextStep } from "./ResearchNextStep";
 import { useEffect, useRef, useState } from "react";
 import type { PythonWorkspace } from "../hooks/usePythonWorkspace";
@@ -27,6 +30,8 @@ export function PythonConsole({
   dispatch,
   onLocate,
   onRepair,
+  onQuickFix,
+  onAutoRepair,
   research,
   compact = false,
   onCompactChange,
@@ -36,11 +41,14 @@ export function PythonConsole({
   state: WorkspaceState;
   dispatch: React.Dispatch<WorkspaceAction>;
   onLocate: (line: number) => void;
+  onAutoRepair?: (run: PythonRun) => void;
+  onQuickFix?: (line: number, summary: string) => void;
   onRepair: (run: PythonRun) => Promise<void>;
   research?: { turns: ResearchTurn[]; bridge: PlatformBridge };
   compact?: boolean;
   onCompactChange?: (compact: boolean) => void;
 }) {
+  const { t: tr } = useLocale();
   const { error } = python;
   const [researchOpen, setResearchOpen] = useState(false);
   const run =
@@ -153,7 +161,7 @@ export function PythonConsole({
             />
           </header>
           <p>
-            Run {failedSource.id} · {failedSource.source_hash} · Your current
+            {tr("Run")} {failedSource.id} · {failedSource.source_hash} · Your current
             editor is unchanged.
           </p>
           <CodeExample
@@ -165,7 +173,7 @@ export function PythonConsole({
         </Modal>
       )}
       <div className="fq-pane-title">
-        <span className="fq-console-title">Output</span>
+        <span className="fq-console-title">{tr("Output")}</span>
         <span
           className={
             feedback.busy
@@ -174,17 +182,17 @@ export function PythonConsole({
           }
           role="status"
           aria-label="Python run status"
-          title={feedback.label + " · " + feedback.message}
+          title={tr(feedback.label) + " · " + tr(feedback.message)}
         >
           {feedback.busy && <i aria-hidden="true" />}
-          <span>{feedback.label}</span>
+          <span>{tr(feedback.label)}</span>
         </span>
         <div className="fq-console-actions">
           <button
             className="fq-console-icon"
-            aria-label={python.importing ? "Importing…" : "Import .fqx"}
+            aria-label={python.importing ? tr("Importing…") : "Import .fqx"}
             title={
-              python.importing ? "Importing…" : "Import saved .fqx experiment"
+              python.importing ? tr("Importing…") : "Import saved .fqx experiment"
             }
             disabled={python.importing || python.recovering}
             onClick={() => upload.current?.click()}
@@ -254,7 +262,7 @@ export function PythonConsole({
           }
         >
           <option value="" disabled>
-            Recent runs
+            {tr("Recent runs")}
           </option>
           {python.selectedRunId &&
             !python.runs.some((item) => item.id === python.selectedRunId) && (
@@ -282,6 +290,22 @@ export function PythonConsole({
               ? "The editor has changed. Repair uses the failed snapshot and preserves your draft."
               : "Prepare a repair request with this execution's source and logs."}
           </p>
+          {onAutoRepair &&
+            freshness === "current" &&
+            !run.synthesis &&
+            (run.project || source.length <= 16000) && (
+              <button className="primary" onClick={() => onAutoRepair(run)}>
+                Auto repair
+              </button>
+            )}{" "}
+          {onQuickFix && freshness === "current" && (
+            <button
+              title="Preview a focused edit using this error and nearby code"
+              onClick={() => onQuickFix(failure.line ?? 1, failure.summary)}
+            >
+              Fix in editor
+            </button>
+          )}{" "}
           <button onClick={() => setFailedSource(run)}>
             View failed source
           </button>{" "}
@@ -462,7 +486,7 @@ export function PythonConsole({
               )}
               {run && (
                 <small>
-                  Run {run.id.slice(0, 8)} · execution{" "}
+                  {tr("Run")} {run.id.slice(0, 8)} · execution{" "}
                   {run.execution_status || run.status} · collection{" "}
                   {run.collection_status || "pending"}
                 </small>
@@ -495,7 +519,7 @@ export function PythonConsole({
             disabled={python.stopping}
             onClick={() => void python.cancel()}
           >
-            {python.stopping ? "Stopping…" : "Stop"}
+            {python.stopping ? "Stopping…" : tr("Stop")}
           </button>
         )}
         {run?.artifact && (
@@ -583,7 +607,7 @@ export function PythonConsole({
             </span>
           ))
         ) : (
-          <span className="muted">{feedback.message}</span>
+          <span className="muted">{tr(feedback.message)}</span>
         )}
         {run?.truncated && <span>\nOutput truncated at 64 KiB.</span>}
         {run?.error && <span className="stderr">{"\n" + run.error}</span>}
@@ -604,6 +628,22 @@ export function PythonConsole({
           <summary>
             Statevector · {run.artifact.statevector.length} amplitudes
           </summary>
+          <ResultsStudio
+            key={run.id}
+            plot={probabilityPlot(
+              run.name,
+              {},
+              amplitudes(
+                {
+                  truncated: false,
+                  complex: true,
+                  shape: [run.artifact.statevector.length],
+                  values: run.artifact.statevector,
+                },
+                run.artifact.program.compiled.qubits,
+              ),
+            )}
+          />
           <pre>
             {run.artifact.statevector
               .map(

@@ -4,14 +4,16 @@ export function indentSelection(
   start: number,
   end: number,
   dedent = false,
+  width = 4,
 ): { source: string; start: number; end: number } {
+  const unit = " ".repeat(width);
   start = Math.max(0, Math.min(source.length, start));
   end = Math.max(start, Math.min(source.length, end));
   if (!dedent && start === end)
     return {
-      source: source.slice(0, start) + "    " + source.slice(end),
-      start: start + 4,
-      end: end + 4,
+      source: source.slice(0, start) + unit + source.slice(end),
+      start: start + width,
+      end: end + width,
     };
   const lineStart = (position: number) =>
     position === 0 ? 0 : source.lastIndexOf("\n", position - 1) + 1;
@@ -22,10 +24,12 @@ export function indentSelection(
   const edits: { position: number; remove: number; insert: string }[] = [];
   for (let position = first; position <= last; ) {
     const remove = dedent
-      ? (/^(?:\t| {1,4})/.exec(source.slice(position))?.[0].length ?? 0)
+      ? (new RegExp("^(?:\t| {1," + width + "})").exec(
+          source.slice(position),
+        )?.[0].length ?? 0)
       : 0;
     if (!dedent || remove)
-      edits.push({ position, remove, insert: dedent ? "" : "    " });
+      edits.push({ position, remove, insert: dedent ? "" : unit });
     const boundary = source.indexOf("\n", position);
     if (boundary < 0) break;
     position = boundary + 1;

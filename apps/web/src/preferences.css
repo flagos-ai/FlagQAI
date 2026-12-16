@@ -1,0 +1,159 @@
+.fq-workspace.fq-ui-controls .fq-modal.fq-pref-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(490px, 92vw);
+  height: fit-content;
+  min-height: 0;
+  max-height: 86dvh;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 20px 74px #10163233;
+}
+.fq-workspace .fq-pref-dialog > header,
+.fq-pref-row,
+.fq-welcome > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.fq-workspace .fq-pref-dialog > header {
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--rule);
+}
+.fq-workspace .fq-pref-dialog h2 {
+  font-size: 17px;
+  margin: 0;
+  font-weight: 600;
+}
+.fq-pref-body {
+  padding: 16px 20px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.fq-workspace .fq-pref-body h3 {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--quiet);
+  margin: 0 0 6px;
+}
+.fq-workspace .fq-pref-row + h3 {
+  border-top: 1px solid var(--rule);
+  margin-top: 12px;
+  padding-top: 16px;
+}
+.fq-pref-row {
+  min-height: 45px;
+  font-size: 13px;
+}
+.fq-pref-choice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: min(198px, 58%);
+  background: var(--wash);
+  border-radius: 9px;
+  padding: 3px;
+}
+.fq-workspace.fq-ui-controls :is(.fq-pref-body, .fq-welcome) button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: center;
+  height: auto;
+  background: transparent;
+  color: var(--ink);
+  border: 0;
+  box-shadow: none;
+  border-radius: 7px;
+  padding: 7px 5px;
+  font-size: 13px;
+  white-space: normal;
+  line-height: 1.35;
+}
+.fq-workspace.fq-ui-controls .fq-pref-choice button {
+  font-size: 12px;
+  color: var(--quiet);
+}
+.fq-workspace.fq-ui-controls .fq-pref-choice button[aria-pressed="true"] {
+  background: var(--paper);
+  color: var(--mark);
+  box-shadow: 0 1px 4px #0a153522;
+}
+.fq-workspace.fq-ui-controls .fq-pref-body .fq-pref-link {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 10px 6px;
+}
+.fq-pref-link svg:last-child {
+  margin-left: auto;
+  color: var(--quiet);
+}
+.fq-workspace.fq-ui-controls .fq-start-steps button {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 26px 1fr 16px;
+  gap: 10px;
+  text-align: left;
+  padding: 12px 6px;
+}
+.fq-start-steps b {
+  background: var(--tint);
+  color: var(--mark);
+  border-radius: 50%;
+  line-height: 26px;
+  text-align: center;
+  align-self: start;
+}
+.fq-start-steps small,
+.fq-start-steps p {
+  display: block;
+  color: var(--quiet);
+  font-size: 12px;
+  line-height: 1.55;
+  margin: 4px 0 0;
+}
+.fq-start-steps p {
+  border-top: 1px solid var(--rule);
+  padding: 12px 6px 0;
+}
+.fq-workspace .fq-welcome {
+  margin: 16px auto 0;
+  padding: 10px;
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  text-align: left;
+  font-size: 13px;
+}
+.fq-workspace .fq-project-start .fq-welcome p {
+  margin: 4px 0 10px;
+  font-size: 12px;
+  color: var(--quiet);
+  line-height: 1.5;
+}
+.fq-workspace .fq-welcome > div {
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.fq-workspace.fq-ui-controls .fq-welcome button {
+  font-size: 12px;
+  padding: 5px;
+  min-width: 0;
+  width: auto;
+}
+.fq-workspace.fq-ui-controls .fq-welcome > div:last-child button:first-child {
+  color: var(--mark);
+  background: var(--tint);
+  font-weight: 600;
+}
+.fq-workspace.fq-ui-controls :is(.fq-pref-body, .fq-welcome) button:hover {
+  background: var(--tint);
+  color: var(--mark);
+}

@@ -19,7 +19,7 @@ test("scientific grid opens a draft-safe copy and binds resources to real saved 
   const originalRuns = await history();
   const jobsBefore = await get("/api/jobs");
   const synthesis = page.getByRole("button", {
-    name: "SYNTHESIS",
+    name: "Synthesis",
     exact: true,
   });
   const section = page.getByRole("region", {
@@ -30,6 +30,7 @@ test("scientific grid opens a draft-safe copy and binds resources to real saved 
   const records = [];
   for (const bits of grids) {
     await synthesis.click();
+    await page.getByRole("button", { name: "Programs", exact: true }).click();
     const disclosure = section.locator("details").first();
     await expect(disclosure).not.toHaveAttribute("open");
     await disclosure.locator(":scope > summary").press("Enter");
@@ -78,6 +79,7 @@ test("scientific grid opens a draft-safe copy and binds resources to real saved 
       const { program } = await get("/api/experiments/" + artifact.id);
       records.push(program);
       await synthesis.click();
+      await page.getByRole("button", { name: "Programs", exact: true }).click();
       await section
         .locator("details")
         .first()
@@ -100,6 +102,9 @@ test("scientific grid opens a draft-safe copy and binds resources to real saved 
         await row.getByRole("button", { name: "View circuit" }).click();
         await expect(page).toHaveURL(/#program$/);
         await synthesis.click();
+        await page
+          .getByRole("button", { name: "Programs", exact: true })
+          .click();
         await section
           .locator("details")
           .first()

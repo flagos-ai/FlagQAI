@@ -1,3 +1,4 @@
+import { useLocale } from "./Locale";
 import {
   researchPackages,
   type ResearchPackage,
@@ -40,6 +41,7 @@ export function ResearchRecord({
   imported?: ResearchPackage;
   onLoadSource?: (name: string, source: string) => void;
 }) {
+  const { t: tr } = useLocale();
   const [record, setRecord] = useState<RecordData>(),
     [error, setError] = useState(""),
     [retry, setRetry] = useState(0),
@@ -292,7 +294,7 @@ export function ResearchRecord({
             <h3>Adopted version</h3>
             {adopted ? (
               <p>
-                Run {adopted.run.slice(0, 8)} · code{" "}
+                {tr("Run")} {adopted.run.slice(0, 8)} · code{" "}
                 {adopted.source.slice(0, 8)}
                 {adopted.reason ? " · " + adopted.reason : ""}
               </p>

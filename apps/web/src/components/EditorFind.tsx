@@ -1,3 +1,4 @@
+import { useLocale } from "./Locale";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CloseButton } from "./CloseButton";
 import { findCodeMatches, type CodeMatch } from "../state/editor-find";
@@ -19,6 +20,7 @@ export function EditorFind({
   onReveal: (start: number, length: number) => void;
   onClose: () => void;
 }) {
+  const { t: tr } = useLocale();
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState(seed);
   const [matchCase, setMatchCase] = useState(false);
@@ -49,7 +51,7 @@ export function EditorFind({
     onReveal(next.start, next.end - next.start);
   };
   return (
-    <div className="fq-editor-find" role="group" aria-label="Find in code">
+    <div className="fq-editor-find" role="group" aria-label={tr("Find in code")}>
       <input
         ref={input}
         aria-label="Find in current code"

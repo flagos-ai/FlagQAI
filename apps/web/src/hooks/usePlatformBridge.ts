@@ -1,3 +1,4 @@
+import { useCircuitExperiment } from "./useCircuitExperiment";
 import {
   notebookGuidance,
   type NotebookContext,
@@ -12,7 +13,7 @@ import {
   shouldFollowTarget,
 } from "../state/platform-navigation";
 import { quantumAPI } from "../api/quantum-workspace";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   WorkspaceState,
   WorkspaceAction,
@@ -37,6 +38,7 @@ export function usePlatformBridge(
       return crypto.randomUUID();
     }
   });
+  const experiment = useCircuitExperiment(agent, client, state, dispatch);
   const seen = useRef(new Set<number>());
   const baseline = useRef<number | undefined>(undefined);
   const [actions, setActions] = useState<PlatformAction[]>([]);
@@ -55,15 +57,27 @@ export function usePlatformBridge(
     }
   }, [follow]);
   const [ready, setReady] = useState(false);
-  const documentKey = JSON.stringify([
-    state.page,
-    notebook?.id,
-    notebook?.source,
-    state.name,
-    state.source,
-    state.language,
-    state.editorLink?.id,
-  ]);
+  const documentKey = useMemo(
+    () =>
+      JSON.stringify([
+        state.page,
+        notebook?.id,
+        notebook?.source,
+        state.name,
+        state.source,
+        state.language,
+        state.editorLink?.id,
+      ]),
+    [
+      state.page,
+      notebook?.id,
+      notebook?.source,
+      state.name,
+      state.source,
+      state.language,
+      state.editorLink?.id,
+    ],
+  );
   const [publishedDocument, setPublishedDocument] = useState("");
   const contextReady = ready && publishedDocument === documentKey;
   const [error, setError] = useState("");
@@ -122,14 +136,17 @@ export function usePlatformBridge(
     dispatch({ type: "agent", open: true });
   };
   // Explicit inspection selects an existing run without opening or replacing source.
-  const inspectRun = async (id: string) => {
-    const run = await pythonAPI.read(id);
-    if (run.id !== id) throw Error("Run identity did not match.");
-    dispatch({ type: "python-run", id });
-    dispatch({ type: "language", language: "python" });
-    dispatch({ type: "navigate", page: "model" });
-    dispatch({ type: "agent", open: true });
-  };
+  const inspectRun = useCallback(
+    async (id: string) => {
+      const run = await pythonAPI.read(id);
+      if (run.id !== id) throw Error("Run identity did not match.");
+      dispatch({ type: "python-run", id });
+      dispatch({ type: "language", language: "python" });
+      dispatch({ type: "navigate", page: "model" });
+      dispatch({ type: "agent", open: true });
+    },
+    [dispatch],
+  );
   const openResearch = async (id: string) => {
     if (!/^invsqrt-[a-f0-9]{32}$/.test(id))
       throw Error("Invalid research run identity.");
@@ -391,6 +408,8 @@ export function usePlatformBridge(
     if (previewId) dispatch({ type: "navigate", page: "model" });
   }, [previewId, dispatch]);
   return {
+    experiment,
+    experimentShots: state.shots,
     client,
     session,
     ready: contextReady,
@@ -419,6 +438,8 @@ export function usePlatformBridge(
               "--session",
               session,
             ],
+            taskGuidance:
+              "Track multi-step tasks with todo or update_plan when available. Verify before reporting completion.",
             followAgent: follow,
             page: state.page,
             language: notebook ? "notebook" : state.language || "qasm",
@@ -453,9 +474,19 @@ export function usePlatformBridge(
               "workbench_compare_experiments",
             ],
             toolGuidance:
-              "For requests that require tools, prefer these native tools over reading platform implementation or constructing shell commands. Answer conversational questions from the conversation without unnecessary tool calls. For requested execution, run with the managed SDK, inspect actual saved artifacts, and finish by presenting the circuit and result or the requested comparison. The command adapter below remains a fallback for older runtimes and project/QASM operations.",
-            usage:
-              'Projects: when project metadata is present, edit actual files under the displayed project root using native file tools; project.inspect --project-id ID returns input hashes and paths, and project.run --project-id ID --entry PATH --expected-hash HASH executes a frozen multi-file snapshot. Never overwrite an unsaved browser draft; disk changes are reviewed independently. Python: use model.create --language python for .py files; python.run --model-id ID --revision REV submits Python; python.read --run-id ID retrieves live logs, collection_errors and experiments references; experiment.read --experiment-id ID reads a saved circuit and its recorded result; python.cancel --run-id ID stops it. Use fq.save("result.fqx", result.plan, result=result) to save actual SDK experiments. Files are automatically collected only from this fresh task directory; multiple files are supported. Check collection_status and collection_errors separately from Python exit status. Never send Python to compile or QASM run. Use the native shell tool with this command prefix and --request-id UUID before mutating operations. For visible workflow milestones, use focus --page model, focus --page program --program-id ID, or focus --page jobs --job-id ID after verifying the target. Focus follows only when the user enables Follow Agent. status reads current state; draft.read reads the browser snapshot; model.share --expected-hash HASH creates a linked file safely; model.create --source-file WORKSPACE_FILE --name NAME creates a new model; model.read --model-id ID returns revision and path; compile --model-id ID --revision REV returns program.id; run --program-id ID --shots N --seed N returns job.id; job.read --job-id ID returns real status/results. Reuse request IDs for retries. Do not overwrite a browser draft. Do not claim success before receiving an actual result. Compute backend is shown explicitly; never substitute a manual simulation.',
+              "Answer conversation directly. For execution prefer native tools and the managed SDK. Inspect saved artifacts before presenting circuits, results or comparisons. Never substitute a simulation or overwrite unsaved drafts.",
+            usage: [
+              "Fallback commands: add --request-id UUID for mutations; reuse it on retries. status, draft.read, model.share --expected-hash HASH, model.create --source-file WORKSPACE_FILE --name NAME, model.read. Follow Agent alone enables automatic focus.",
+              !notebook && projectContext
+                ? "Edit files under the project root. project.inspect --project-id ID returns hashes. project.run --project-id ID --entry PATH --expected-hash HASH runs a snapshot."
+                : "",
+              !notebook && state.language !== "python"
+                ? "QASM: compile --model-id ID --revision REV; run --program-id ID --shots N --seed N; job.read --job-id ID."
+                : "",
+              "Python: never compile as QASM. model.create --language python; python.run --model-id ID --revision REV; python.read, python.cancel. Save fq.save('result.fqx', result.plan, result=result) in task directory. Check collection_status and collection_errors separately from exit status. Verify with experiment.read.",
+            ]
+              .filter(Boolean)
+              .join(" "),
           }
         : undefined,
   };

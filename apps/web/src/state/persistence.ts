@@ -1,3 +1,4 @@
+import { validPoints } from "./checkpoints.ts";
 import { normalizeModelFolder } from "./model-folders.ts";
 import { validPythonStyle } from "./python-style.ts";
 import {
@@ -11,7 +12,7 @@ import type {
   ProgramSnapshot,
   WorkspaceState,
 } from "../contracts/quantum-workspace";
-import { examples } from "./templates.ts";
+import { basicExamples, examples } from "./templates.ts";
 
 type WorkspaceStorage = Pick<Storage, "getItem" | "setItem">;
 export type BackupStatus =
@@ -77,6 +78,34 @@ export function restoreWorkspace(
     "fq-react-workspace-v1",
     {},
   );
+  const legacySource = readText(storage, "fq-code");
+  const legacyBell = `qfunc main(output q: qbit[2]) {
+    allocate<2>(q);
+    H(q[0]);
+    CX(q[0], q[1]);
+}`;
+  const current = saved.source ?? legacySource;
+  if (
+    (saved.name || readText(storage, "fq-name") || examples[0].name) ===
+      "Bell State" &&
+    !saved.editorLink &&
+    saved.language !== "python" &&
+    current?.trim().replaceAll("\r\n", "\n") === legacyBell
+  ) {
+    try {
+      const key = "fq-before-bell-qasm-v1";
+      const backup = JSON.stringify({ ...saved, source: current });
+      if (!storage.getItem(key)) storage.setItem(key, backup);
+      if (storage.getItem(key) === backup) {
+        saved.source = basicExamples["Bell State"];
+        const draft = saved.languageDrafts?.qasm;
+        if (draft?.source === current && draft.name === "Bell State")
+          draft.source = saved.source;
+      }
+    } catch {
+      // Preserve the original if the recovery copy cannot be stored.
+    }
+  }
   // Explicitly supported legacy examples are upgraded with a durable recovery copy.
   const original = JSON.stringify(saved);
   let migrated = false;
@@ -114,7 +143,7 @@ export function restoreWorkspace(
       // Keep the original draft if a recovery copy cannot be saved.
     }
   }
-  const legacySource = readText(storage, "fq-code");
+
   const fresh = saved.source == null && legacySource == null;
   const source = saved.source ?? legacySource ?? pythonExample;
   const name =
@@ -140,6 +169,7 @@ export function restoreWorkspace(
     ? hash
     : "model";
   return {
+    checkpoints: validPoints(saved.checkpoints),
     agentDraft: restoreAgentDraft(saved.agentDraft),
     project: saved.project,
     projectTabs: Array.isArray(saved.projectTabs)
@@ -152,6 +182,20 @@ export function restoreWorkspace(
           )
           .slice(0, 32)
       : [],
+    libraryTabs: Array.isArray(saved.libraryTabs)
+      ? saved.libraryTabs
+          .filter(
+            (t) =>
+              typeof t?.id === "string" &&
+              typeof t.source === "string" &&
+              typeof t.path === "string" &&
+              typeof t.base === "string",
+          )
+          .map((t) => ({ ...t, undo: [] }))
+      : [],
+    activeLibraryTab: saved.activeLibraryTab,
+    previewTab: saved.previewTab,
+    tabOrder: Array.isArray(saved.tabOrder) ? saved.tabOrder : [],
     activeProjectTab: saved.activeProjectTab,
     projectScratch: saved.projectScratch,
     schema: "flagqai.quantum-workspace.v1",
@@ -195,6 +239,8 @@ export function restoreWorkspace(
         ? saved.selectedResearchRunId
         : undefined,
     execution: null,
+    pendingCircuitId: page === "execution" && typeof saved.pendingCircuitId === "string"
+      ? saved.pendingCircuitId : undefined,
     shots: saved.shots || 2048,
     seed: saved.seed ?? 42,
     jobName: typeof saved.jobName === "string" ? saved.jobName : "",
@@ -233,8 +279,13 @@ export function workspaceBackup(state: WorkspaceState) {
     agentDraft,
   } = state;
   return JSON.stringify({
+    checkpoints: state.checkpoints,
     schema,
     project,
+    libraryTabs: state.libraryTabs?.map((t) => ({ ...t, undo: [] })),
+    activeLibraryTab: state.activeLibraryTab,
+    previewTab: state.previewTab,
+    tabOrder: state.tabOrder,
     projectTabs: projectTabs?.map((tab) => ({ ...tab, undo: [] })),
     activeProjectTab,
     projectScratch: projectScratch
@@ -250,6 +301,8 @@ export function workspaceBackup(state: WorkspaceState) {
     source,
     name,
     programs: programs.filter((program) => !program.experiment),
+    pendingCircuitId: state.page === "execution"
+      ? state.execution?.id ?? state.pendingCircuitId : undefined,
     models,
     modelFolders,
     pythonStyles,

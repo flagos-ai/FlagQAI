@@ -82,3 +82,14 @@ test("Python strings handle escaped delimiters and unfinished multiline editing"
     assert.equal(codeTokens(comment, "python")[0].kind, "comment");
   }
 });
+
+test("Python assertion and logic keywords stand apart from identifiers", () => {
+  const tokens = codeTokens(
+    'assert not blocked and valid # or "else"',
+    "python",
+  );
+  assert.deepEqual(
+    tokens.filter((t) => t.kind === "keyword").map((t) => t.text),
+    ["assert", "not", "and"],
+  );
+});

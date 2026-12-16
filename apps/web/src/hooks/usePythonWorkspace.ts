@@ -1,3 +1,4 @@
+import { editFiles, matchesFiles, type DraftChange } from "../state/edit-batch";
 import { synthesisFiles } from "../state/synthesis-files";
 import { editorFiles } from "../api/editor-files";
 import { reviewActionValid, type ReviewAction } from "../state/agent-review";
@@ -215,11 +216,18 @@ export function usePythonWorkspace(
       setImporting(false);
     }
   };
-  const start = async (saveProject = false, reviewed?: ReviewAction) => {
+  const start = async (
+    saveProject = false,
+    reviewed?: ReviewAction,
+    draft?: DraftChange,
+    recipe?: { name: string; source: string },
+  ) => {
     if (lock.current) {
-      if (reviewed) throw Error("A Python submission is already in progress.");
+      if (reviewed || draft)
+        throw Error("A Python submission is already in progress.");
       return;
     }
+    let draftApplied = false;
     lock.current = true;
     setSubmitting(true);
     setError("");
@@ -231,9 +239,25 @@ export function usePythonWorkspace(
           original.language !== "python")
       )
         throw Error("The review is stale. Refresh before running.");
-      const snapshot = reviewed
-        ? workspaceReducer(original, reviewed)
-        : original;
+      if (
+        draft &&
+        (original.language !== "python" ||
+          !matchesFiles(editFiles(original), [draft]) ||
+          ["queued", "running"].includes(run?.status || ""))
+      )
+        throw Error("The draft or run changed. Review before running.");
+      const action = {
+        type: "edit-batch" as const,
+        files: draft ? [draft] : [],
+      };
+      // Generated synthesis inputs are single-file jobs, never project entries.
+      const snapshot = recipe
+        ? { ...original, ...recipe, editorLink: undefined }
+        : draft
+          ? workspaceReducer(original, action)
+          : reviewed
+            ? workspaceReducer(original, reviewed)
+            : original;
       if (reviewed) {
         if (["queued", "running"].includes(run?.status || ""))
           throw Error(
@@ -308,6 +332,32 @@ export function usePythonWorkspace(
             dirtyDependencies.map((tab) => tab.path).join(", ") +
             ". The entry draft can run without saving.",
         );
+      if (draft) {
+        if (snapshot.error) throw Error(snapshot.error.message);
+        const check = await pythonAPI.check(snapshot.source);
+        if (check.diagnostic)
+          throw Error(
+            "Syntax error at line " +
+              check.diagnostic.line +
+              " · " +
+              check.diagnostic.message,
+          );
+        if (
+          !matchesFiles(editFiles(latest.current), [draft]) ||
+          (project &&
+            latest.current.projectTabs?.some(
+              (tab) =>
+                tab.project.id === project.id &&
+                tab.id !== snapshot.activeProjectTab &&
+                (projectDirty(tab) ||
+                  !!tab.editorLink.incoming ||
+                  tab.editorLink.change?.outcome === "pending"),
+            ))
+        )
+          throw Error("The editor changed during validation. Nothing was run.");
+        dispatch(action);
+        draftApplied = true;
+      }
       const result = project
         ? bridge.ready && bridge.session
           ? (
@@ -349,7 +399,7 @@ export function usePythonWorkspace(
               snapshot.name,
               synthesisFiles.find((file) => file.path === snapshot.name)?.path,
             );
-      if (reviewed && result.source !== snapshot.source)
+      if ((reviewed || draft || recipe) && result.source !== snapshot.source)
         throw Error(
           "The run reported a different source snapshot. Inspect run history before retrying.",
         );
@@ -366,7 +416,7 @@ export function usePythonWorkspace(
           ? problem.message
           : "Python submission failed.",
       );
-      if (reviewed) throw problem;
+      if (reviewed || (draft && !draftApplied)) throw problem;
     } finally {
       lock.current = false;
       setSubmitting(false);
@@ -471,6 +521,12 @@ export function usePythonWorkspace(
     recollect,
     importFile,
     start,
+    synthesize: (recipe: { name: string; source: string }) =>
+      start(false, undefined, undefined, {
+        name: recipe.name,
+        source: recipe.source,
+      }),
+    startDraft: (file: DraftChange) => start(false, undefined, file),
     startReviewed: (action: ReviewAction) => start(false, action),
     cancel,
     openCircuit,

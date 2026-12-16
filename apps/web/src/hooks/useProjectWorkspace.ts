@@ -95,26 +95,43 @@ export function useProjectWorkspace(
       dispatch({ type: "project-select", project });
       await refreshRegistry();
     });
-  const openFile = (path: string) =>
-    perform(async () => {
-      const project = latest.current.project;
-      if (!project) return;
-      if (path.toLowerCase().endsWith(".fqx")) {
-        const record = await projectsAPI.artifact(project.id, path);
-        dispatch({ type: "import-experiment", record, open: true });
-        return;
-      }
-      try {
-        const file = await projectsAPI.read(project.id, path);
-        dispatch({ type: "project-open-file", project, file });
-      } catch (problem) {
-        const cached = latest.current.projectTabs?.find(
-          (tab) => tab.project.id === project.id && tab.path === path,
-        );
-        if (cached) dispatch({ type: "project-tab", id: cached.id });
-        throw problem;
-      }
-    });
+  const opening = useRef<{ path: string; preview: boolean } | null>(null);
+  const openFile = async (path: string, preview = false) => {
+    if (opening.current?.path === path && !preview)
+      opening.current.preview = false;
+    if (operation.current) return;
+    const request = { path, preview };
+    opening.current = request;
+    try {
+      return await perform(async () => {
+        const project = latest.current.project;
+        if (!project) return;
+        if (path.toLowerCase().endsWith(".fqx")) {
+          const record = await projectsAPI.artifact(project.id, path);
+          dispatch({ type: "import-experiment", record, open: true });
+          return;
+        }
+        try {
+          const file = await projectsAPI.read(project.id, path);
+          dispatch({
+            type: "project-open-file",
+            project,
+            file,
+            preview: request.preview,
+          });
+          if (!request.preview) dispatch({ type: "project-pin", id: file.id });
+        } catch (problem) {
+          const cached = latest.current.projectTabs?.find(
+            (tab) => tab.project.id === project.id && tab.path === path,
+          );
+          if (cached) dispatch({ type: "project-tab", id: cached.id });
+          throw problem;
+        }
+      });
+    } finally {
+      opening.current = null;
+    }
+  };
   const save = () =>
     perform(async () => {
       const current = latest.current;

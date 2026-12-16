@@ -1,8 +1,13 @@
+import { experimentReply, type ExperimentReply } from "./circuit-experiment.ts";
 import { codeStream, type AgentCodeStream } from "./agent-code-preview.ts";
-import { stripPlatformControls } from "./agent-attachments.ts";
+import {
+  stripPlatformControls,
+  PROJECT_GUIDANCE,
+} from "./agent-attachments.ts";
 import { todoItems, type TurnProgress } from "./agent-progress.ts";
 import type {
   AgentEventRecord,
+  SessionControls,
   SessionViewRow,
   SessionViewEvent,
 } from "../../../../packages/sdk/index.d.ts";
@@ -11,6 +16,8 @@ import type {
   QuestionRequestView,
 } from "../../../../packages/protocol/agent/events.mjs";
 export type AgentView = {
+  controls?: SessionControls;
+  reply?: ExperimentReply;
   codeStream?: AgentCodeStream;
   cursor: number;
   progress?: Record<number, TurnProgress>;
@@ -51,6 +58,7 @@ export function applyAgentRecord(
   if (record.id <= previous.cursor) return previous;
   const next = { ...previous, cursor: record.id },
     event = record.event;
+  next.reply = experimentReply(previous.reply, event);
   next.codeStream = codeStream(previous.codeStream, record);
   // Native timestamps survive replay/reconnect; never time a turn from browser arrival.
   if (
@@ -59,7 +67,11 @@ export function applyAgentRecord(
     typeof event.seq === "number"
   ) {
     next.lastUserSeq = event.seq;
-    if (next.activeTiming && next.activeTiming.userSeq === undefined)
+    if (
+      next.activeTiming &&
+      (next.activeTiming.userSeq === undefined ||
+        event.turn === next.activeTiming.turn)
+    )
       next.activeTiming = { ...next.activeTiming, userSeq: event.seq };
   } else if (event.type === "turn.start" && typeof event.time === "number") {
     next.activeTiming = {
@@ -94,7 +106,7 @@ export function applyAgentRecord(
   const updateProgress = (key: number, value: TurnProgress) => {
     next.progress = { ...next.progress, [key]: value };
   };
-  if (seq !== undefined && event.type === "todo.write") {
+  if (seq !== undefined && !event.parentCallId && event.type === "todo.write") {
     const todos = todoItems(event.items);
     updateProgress(seq, { ...next.progress?.[seq], todos });
     next.todoSnapshot = JSON.stringify(todos);
@@ -160,6 +172,8 @@ export function applyAgentRecord(
       });
     }
   }
+  if (event.type === "session.controls")
+    next.controls = event.controls as SessionControls;
   if (event.type === "session.view") {
     const rows = event.reset ? {} : { ...previous.rows };
     for (const id of (event.removed || []) as number[])
@@ -232,9 +246,18 @@ export function splitWorkspaceContext(text: string) {
       text.slice(start + marker.length, -"\n</workspace_context>".length),
     );
     if (
-      !["model", "program", "notebook"].includes(context.kind) ||
+      !["model", "program", "notebook", "folder", "result"].includes(
+        context.kind,
+      ) ||
       typeof context.name !== "string" ||
-      !["OpenQASM", "Python", "Notebook"].includes(context.format) ||
+      ![
+        "OpenQASM",
+        "Python",
+        "Notebook",
+        "Python run output",
+        "Project source snapshots",
+        "Measurement results (JSON)",
+      ].includes(context.format) ||
       typeof context.source !== "string" ||
       typeof context.truncated !== "boolean"
     )
@@ -251,7 +274,13 @@ export function splitWorkspaceContext(text: string) {
     )
       return { text };
     return {
-      text: text.slice(0, start),
+      text:
+        text.slice(0, start).endsWith(PROJECT_GUIDANCE) &&
+        [context, ...(context.attachments ?? [])].some(
+          (item) => item.references?.length,
+        )
+          ? text.slice(0, start - PROJECT_GUIDANCE.length)
+          : text.slice(0, start),
       context: context as {
         kind: string;
         name: string;

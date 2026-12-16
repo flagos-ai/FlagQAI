@@ -1,3 +1,4 @@
+import { useLocale } from "./Locale";
 import { useEffect, useState } from "react";
 import type { ExperimentInfo } from "../contracts/quantum-workspace";
 import { readExperiment } from "../api/experiments";
@@ -11,6 +12,7 @@ export function SavedStateResult({
   info: ExperimentInfo;
   qubits: number;
 }) {
+  const { t: tr } = useLocale();
   const initial =
     info.state_distribution === undefined
       ? previewStateDistribution(info.state, qubits)
@@ -86,7 +88,7 @@ export function SavedStateResult({
           <thead>
             <tr>
               <th>Basis state</th>
-              <th>Probability</th>
+              <th>{tr("Probability")}</th>
               <th aria-label="Probability bar" />
             </tr>
           </thead>
@@ -126,13 +128,13 @@ export function SavedStateResult({
                 disabled={!currentPage}
                 onClick={() => setPage(currentPage - 1)}
               >
-                Previous
+                {tr("Previous")}
               </button>
               <button
                 disabled={(currentPage + 1) * 32 >= distribution.entries.length}
                 onClick={() => setPage(currentPage + 1)}
               >
-                Next
+                {tr("Next")}
               </button>
             </div>
           )}

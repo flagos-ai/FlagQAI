@@ -28,11 +28,11 @@ test("navigation stays reachable in short viewports and preserves drafts", async
   ]) {
     await page.setViewportSize({ width, height });
     for (const [label, hash] of [
-      ["SYNTHESIS", "synthesis"],
-      ["QUANTUM", "program"],
-      ["EXECUTION", "execution"],
-      ["JOBS", "jobs"],
-      ["MODEL", "model"],
+      ["Synthesis", "synthesis"],
+      ["Quantum", "program"],
+      ["Execution", "execution"],
+      ["Jobs", "jobs"],
+      ["Model", "model"],
     ]) {
       const button = rail.getByRole("button", { name: label, exact: true });
       await button.focus();
@@ -41,7 +41,7 @@ test("navigation stays reachable in short viewports and preserves drafts", async
       await expect(button).toHaveAttribute("aria-current", "page");
       await expect(rail.locator('[aria-current="page"]')).toHaveCount(1);
     }
-    const guide = rail.getByRole("button", { name: "LEARN MORE", exact: true });
+    const guide = rail.getByRole("button", { name: "Learn more", exact: true });
     await guide.focus();
     await expect(guide).toBeInViewport();
     await guide.press("Enter");
@@ -51,7 +51,7 @@ test("navigation stays reachable in short viewports and preserves drafts", async
     });
     await expect(dialog).toBeVisible();
     await dialog.press("Escape");
-    await rail.getByRole("button", { name: "MODEL", exact: true }).click();
+    await rail.getByRole("button", { name: "Model", exact: true }).click();
     await page.screenshot({
       path: testInfo.outputPath(`navigation-${width}-${height}.png`),
       fullPage: true,

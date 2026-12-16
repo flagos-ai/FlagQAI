@@ -1,3 +1,6 @@
+import { useLocale } from "./Locale";
+import { GateFinder } from "./CircuitResources";
+import { revealGate } from "../state/circuit-resources";
 import { UIIcon } from "./UIIcon";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fitCircuitZoom, circuitZoomScroll } from "../state/circuit-viewport";
@@ -22,6 +25,7 @@ import { MeasurementSymbol } from "./CircuitSymbols";
 export function CircuitCanvas({
   compiled,
   initialDetail = 1,
+  initialGate,
   zoom,
   onZoom,
   onSelect,
@@ -30,13 +34,17 @@ export function CircuitCanvas({
 }: {
   compiled: CompiledProgram;
   initialDetail?: number;
+  initialGate?: number;
   zoom: number;
   onZoom: (n: number) => void;
   onSelect: (s: CircuitSelection | null) => void;
   selection?: CircuitSelection | null;
   svgRef: React.RefObject<SVGSVGElement | null>;
 }) {
-  const [mode, setMode] = useState<"logical" | "compiled">("logical"),
+  const { t: tr } = useLocale();
+  const [mode, setMode] = useState<"logical" | "compiled">(
+      initialGate === undefined ? "logical" : "compiled",
+    ),
     [registers, setRegisters] = useState(false),
     [tree, setTree] = useState(false),
     [open, setOpen] = useState(
@@ -191,6 +199,25 @@ export function CircuitCanvas({
     setOpen(hierarchyOpenAtLevel(root, limit));
     onSelect(null);
   };
+  const [finding, setFinding] = useState(initialGate !== undefined);
+  const targetGate = useRef<number | null>(null);
+  const jump = (index: number) => {
+    targetGate.current = index;
+    setOpen(revealGate(root, visibleOpen, index));
+    setDetailLevel(null);
+    onSelect({ gate: gates[index], index });
+  };
+  useLayoutEffect(() => {
+    if (targetGate.current === null) return;
+    const node = canvas.current?.querySelector(
+      '[data-gate-index="' + targetGate.current + '"]',
+    );
+    targetGate.current = null;
+    node?.scrollIntoView({ block: "center", inline: "center" });
+  });
+  useLayoutEffect(() => {
+    if (initialGate !== undefined && gates[initialGate]) jump(initialGate);
+  }, []);
   const treeRow = (n: CircuitNode, level: number): React.ReactNode => (
     <div key={n.id}>
       <div className="fq-tree-row" style={{ paddingLeft: level * 12 }}>
@@ -241,7 +268,7 @@ export function CircuitCanvas({
             onSelect(null);
           }}
         >
-          Compiled
+          {tr("Compiled")}
         </button>
         {root.kind === "semantic" && (
           <span
@@ -287,7 +314,7 @@ export function CircuitCanvas({
           value={registers ? "registers" : "qubits"}
           onChange={(event) => setRegisters(event.target.value === "registers")}
         >
-          <option value="qubits">Qubits</option>
+          <option value="qubits">{tr("Qubits")}</option>
           <option value="registers">Registers</option>
         </select>
         <div className="fq-circuit-zoom">
@@ -336,6 +363,14 @@ export function CircuitCanvas({
           {compiled.instructions.length} compiled gates · FlagQuantum{" "}
           {compiled.version}
         </span>
+        <button
+          className="fq-find-toggle"
+          aria-expanded={finding}
+          onClick={() => setFinding(!finding)}
+        >
+          <UIIcon name="search" size={13} />
+          Find gate
+        </button>
         <details className="fq-gate-legend">
           <summary>Gate colors</summary>
           <div>
@@ -348,6 +383,16 @@ export function CircuitCanvas({
           </div>
         </details>
       </div>
+      {finding && (
+        <GateFinder
+          gates={gates}
+          qubits={compiled.qubits}
+          selected={
+            selection && "gate" in selection ? selection.index : undefined
+          }
+          jump={jump}
+        />
+      )}
       <div className="fq-circuit-workarea">
         {tree && (
           <aside className="fq-circuit-tree">
@@ -369,6 +414,7 @@ export function CircuitCanvas({
               (_, i) => (
                 <g key={i}>
                   <text
+                    className="fq-wire-label"
                     x={15}
                     y={baseY + 5 + i * rowGap}
                     fill="#b4bfce"

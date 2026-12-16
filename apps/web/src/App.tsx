@@ -1,3 +1,13 @@
+import {TurnChanges} from "./components/TurnChanges";
+import { ProjectTaskPanel } from "./components/ProjectTaskPanel";
+import { useProjectIndex } from "./hooks/useProjectIndex";
+import { pythonFailure } from "./state/python-failure";
+import { modelFilename } from "./state/model-filename";
+import { Commands } from "./components/Commands";
+import { usePreference } from "./hooks/usePreference";
+import { DiskReview } from "./components/DiskReview";
+import { StudyDock } from "./components/StudyDock";
+import { ExperimentHub, type ExperimentView } from "./components/ExperimentHub";
 import { notebookExamples } from "./state/notebooks";
 import {
   notebookContext,
@@ -5,12 +15,18 @@ import {
   type NotebookContext,
 } from "./state/notebook-context";
 import { ToolbarMenu } from "./components/ToolbarMenu";
+import { RemoteWorkspace } from "./components/RemoteWorkspace";
 import { ComputeEnvironment } from "./components/ComputeEnvironment";
 import { ResearchPackages } from "./components/ResearchPackages";
 import { ExecutionBackend } from "./components/ExecutionBackend";
 import { WorkspaceBackupNotice } from "./components/WorkspaceBackupNotice";
 import { WorkspaceBackups } from "./components/WorkspaceBackups";
 import { JobsLibrary } from "./components/JobsLibrary";
+import {
+  ThemeButton,
+  WorkspaceTheme,
+  useWorkspaceTheme,
+} from "./components/WorkspaceTheme";
 import { UIIcon } from "./components/UIIcon";
 import { QuickOpen } from "./components/QuickOpen";
 import { workspaceShortcut } from "./state/workspace-continuity";
@@ -23,9 +39,12 @@ import { usePlatformBridge } from "./hooks/usePlatformBridge";
 import type { AgentAttachment } from "./state/agent-attachments";
 import { useEditorSync } from "./hooks/useEditorSync";
 import { useAgentConversation } from "./hooks/useAgentConversation";
-import { Modal } from "./components/Modal";
+import { LocaleProvider, useLocale } from "./components/Locale";
+import { WorkspaceSettings, Welcome, QuickStart } from "./components/WorkspaceSettings";
+import { AgentSettings } from "./components/AgentSettings";
+import { AgentHistory } from "./components/AgentHistory";
 import { CloseButton } from "./components/CloseButton";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "./components/Icons";
 import { ModelLibrary } from "./components/ModelLibrary";
 import { AgentPanel } from "./components/AgentPanel";
@@ -33,6 +52,8 @@ import { Separator } from "./components/Separator";
 import { ModelPage } from "./pages/ModelPage";
 import { ProgramPage } from "./pages/ProgramPage";
 import { ExecutionPage } from "./pages/ExecutionPage";
+import { useSynthesisStudio } from "./hooks/useSynthesisStudio";
+import { SynthesisPanel } from "./components/SynthesisPanel";
 import { SynthesisPage } from "./pages/SynthesisPage";
 import { JobsPage } from "./pages/JobsPage";
 import { useQuantumWorkspace } from "./hooks/useQuantumWorkspace";
@@ -47,7 +68,80 @@ import {
 import { researchTurnsFromProgress } from "./state/research-turns";
 import { progressTurns } from "./state/agent-progress";
 export default function App() {
-  const agent = useAgentConversation();
+  const theme = useWorkspaceTheme();
+  return (
+    <LocaleProvider><WorkspaceTheme.Provider value={theme}>
+      <Workspace theme={theme.theme} />
+    </WorkspaceTheme.Provider></LocaleProvider>
+  );
+}
+
+function Workspace({ theme }: { theme: "light" | "dark" }) {
+  const { t: tr, chinese: cn } = useLocale();
+  const [settings, setSettings] = useState(false);
+  const [remoteNode, setRemoteNode] = useState<string>();
+  const [connected, setConnected] = useState(false);
+  const [remoteReview, setRemoteReview] = useState(false);
+  const parkSSH = useRef<(() => boolean) | null>(null);
+  const treeHost = useRef<HTMLElement>(null);
+  const editorHost = useRef<HTMLElement>(null);
+  const agentHost = useRef<HTMLElement>(null);
+  const toolsHost = useRef<HTMLDivElement>(null);
+  const [parked, setParked] = useState<{ node: string; name: string; root: string; dirty: boolean }>();
+  const sshActive = connected && !parked;
+  const [activity, setActivity] = useState({ terminals: 0, grants: 0 });
+  const restoreLabel = cn ? "恢复远程工作区" : "Restore remote workspace";
+  function openRemote(next?: string) {
+    if (parked && next !== undefined) {
+      if (next && next !== parked.node) {
+        window.alert(cn ? "请先关闭当前远程工作区，再切换节点。" : "Close the current remote workspace before switching nodes.");
+      }
+      navigate("model");
+      setParked(undefined);
+      return;
+    }
+    setParked(undefined);
+    setConnected(false);
+    setRemoteReview(false);
+    setRemoteNode(next);
+  }
+  const [computeOpen, setComputeOpen] = useState(false);
+  const [agentDialog, setAgentDialog] = useState<"providers" | "history">();
+  const [welcome, setWelcome] = useState(() => {
+    try {
+      return !localStorage.getItem("fq-welcome-done") && !localStorage.getItem("fq-react-workspace-v1");
+    } catch { return true; }
+  });
+  const dismissWelcome = () => {
+    setWelcome(false);
+    try { localStorage.setItem("fq-welcome-done", "1"); } catch {}
+  };
+  const openGuide = () => {
+    dismissWelcome();
+    setGuide(true);
+  };
+  const openDestination = (target: "agent" | "compute" | "guide" | "model" | "experiments") => {
+    setSettings(false);
+    setGuide(false);
+    switch (target) {
+      case "agent":
+        dispatch({type:"agent", open:true});
+        setAgentDialog("providers");
+        break;
+      case "compute": setComputeOpen(true); break;
+      case "guide": openGuide(); break;
+      case "model":
+        navigate("model");
+        setNotebookEditor(v => ({...v, active:false}));
+        break;
+      case "experiments": setExperiments("Python runs"); break;
+    }
+  };
+  const { toggle } = useContext(WorkspaceTheme);
+
+  const [gateTarget, setGateTarget] = useState<{id: string; index: number}>();
+  const [experiments, setExperiments] = useState<ExperimentView>();
+  const [range, setRange] = useState<{ start: number; end: number }>();
   const [pendingAttachment, setPendingAttachment] = useState<AgentAttachment>();
   const [pendingRepair, setPendingRepair] = useState<PythonRepairRequest>();
   const {
@@ -65,6 +159,7 @@ export default function App() {
     [sidebarWidth, setSidebarWidth] = usePanelSize("sidebar", 280, 170, 480),
     [guide, setGuide] = useState(false),
     [uploadError, setUploadError] = useState("");
+  const agent = useAgentConversation(state.project?.id);
   const [notebookEditor, setNotebookEditor] = useState<{
     active: boolean;
     id?: string;
@@ -96,6 +191,9 @@ export default function App() {
       ? notebookSnapshot
       : notebookContext(id, entry.id === id ? entry.title : id, []);
   }, [state.page, notebookEditor, notebookSnapshot]);
+  useEffect(() => {
+    if (gateTarget) setGateTarget(undefined);
+  }, [gateTarget]);
   const bridge = usePlatformBridge(state, dispatch, agent, activeNotebook);
   const researchTurns = useMemo(
     () =>
@@ -124,44 +222,139 @@ export default function App() {
     }
   }, [notebookEditor]);
   const openNotebook = (id: string) => setNotebookEditor({ active: true, id });
-  const openProjectFile = async (path: string) => {
-    const opened = await projectWorkspace.openFile(path);
+  const openProjectFile = async (path: string, preview = false) => {
+    setTaskHidden(true);
+    const opened = await projectWorkspace.openFile(path, preview);
     if (opened) setNotebookEditor((value) => ({ ...value, active: false }));
     return opened;
   };
-  const [projectRequest, setProjectRequest] = useState(0);
+  const [taskDraft, setTaskDraft] = useState<{project:string; goal:string; entry?:string;tests?:boolean}>();
+  const [taskProgress,setTaskProgress]=useState<import("./api/projects").ProjectTask>();
+  const [taskHidden, setTaskHidden] = useState(false);
+  const showTask = (goal="",entry?:string,tests=false) => {
+    if(!state.project)return;
+    agent.changes.setOpen("");
+    setTaskProgress(undefined);
+    setTaskDraft({project:state.project.id,goal,entry,tests});
+    setTaskHidden(false);
+    navigate("model");
+  };
+  const [libraryRequest, setLibraryRequest] = useState<{ tab: "project" | "models" }>();
+  const [slim, setSlim] = usePreference("fq-nav-compact");
+  const [left, setLeft] = usePreference("fq-agent-left");
+  const [editorFocus, setEditorFocus] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [palette, setPalette] = useState(false);
+  const [monaco, setMonaco] = usePreference("fq-monaco");
+  const [panelCollapsed, collapsePanel] = usePreference("fq-bottom-collapsed");
+  const [bottom, selectBottom] = useState<"Output" | "Terminal" | "Problems">(
+    "Output",
+  );
+  const setBottom = (name: typeof bottom) => {
+    if (panelCollapsed) collapsePanel(false);
+    selectBottom(name);
+  };
+  const study = bridge.experiment.studies;
+  const [localHidden, setLocalHidden] = usePreference("fq-project-sidebar-hidden");
+  const [remoteHidden, setRemoteHidden] = useState(false);
+  const explorerHidden = sshActive ? remoteHidden : localHidden;
+  const setExplorerHidden = sshActive ? setRemoteHidden : setLocalHidden;
+  const revealProject = () => {
+    setExplorerHidden(false);
+    setLibraryRequest({ tab: "project" });
+  };
+  const showAgent = sshActive ? remoteReview : state.agentOpen;
+  const panels = sshActive || state.page === "model" && !editorFocus && !(expanded && state.agentOpen);
+  const panelOpen = !panelCollapsed || study.open;
+  const mod = navigator.platform.includes("Mac") ? "⌘" : "Ctrl+";
+  const sideLabel = cn ? "项目侧栏" : "Project sidebar";
+  useEffect(() => {
+    if (!panels) return;
+    function toggleSidebar(event: KeyboardEvent) {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "b" ||
+          event.isComposing || event.altKey || event.shiftKey ||
+          window.innerWidth <= (showAgent ? 1080 : 720) ||
+          document.querySelector("dialog[open],.fq-task-editor") ||
+          (event.target instanceof Element && event.target.closest(".xterm, .fq-shell-panel, input, textarea:not(.inputarea):not(.fq-editor textarea), [contenteditable=true]:not(.fq-monaco *)"))) return;
+      event.preventDefault();
+      if (!event.repeat) setExplorerHidden(!explorerHidden);
+    }
+    window.addEventListener("keydown", toggleSidebar, true);
+    return () => window.removeEventListener("keydown", toggleSidebar, true);
+  }, [panels, explorerHidden, setExplorerHidden, showAgent]);
+  const showPanel = (name: typeof bottom) => {
+    setExpanded(false);
+    setEditorFocus(false);
+    setNotebookEditor((v) => ({ ...v, active: false }));
+    dispatch({ type: "navigate", page: "model" });
+    study.setOpen(false);
+    setBottom(name);
+  };
+  useEffect(() => {
+    if (!state.agentOpen) setExpanded(false);
+    else setEditorFocus(false);
+  }, [state.agentOpen]);
   const [quickOpen, setQuickOpen] = useState(false);
   useEffect(() => {
     const find = (event: KeyboardEvent) => {
+      if (sshActive) return;
+      if (event.target instanceof Element && event.target.closest(".fq-shell-panel")) return;
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        !event.altKey &&
+        !event.shiftKey &&
+        !event.isComposing &&
+        (event.key.toLowerCase() === "k" || event.key === ",")
+      ) {
+        if (!document.querySelector("dialog[open]")) {
+          event.preventDefault();
+          event.stopPropagation();
+          if (event.key === ",") setSettings(true);
+          else setPalette(true);
+        }
+        return;
+      }
       if (workspaceShortcut(event) !== "find") return;
       event.preventDefault();
       if (!event.repeat && !document.querySelector("dialog[open]"))
         setQuickOpen(true);
     };
-    window.addEventListener("keydown", find);
-    return () => window.removeEventListener("keydown", find);
-  }, []);
+    window.addEventListener("keydown", find, true);
+    return () => window.removeEventListener("keydown", find, true);
+  }, [sshActive]);
+  const studio = useSynthesisStudio(state);
+  const synthInput = state.page === "synthesis" ? studio.input : null;
   const python = usePythonWorkspace(state, dispatch, bridge);
   const programUpload = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
   const importingRef = useRef(false);
   const pages: [Page, string][] = [
-    ["model", "MODEL"],
-    ["synthesis", "SYNTHESIS"],
-    ["program", "QUANTUM"],
-    ["execution", "EXECUTION"],
-    ["jobs", "JOBS"],
+    ["model", "Model"],
+    ["synthesis", "Synthesis"],
+    ["program", "Quantum"],
+    ["execution", "Execution"],
+    ["jobs", "Jobs"],
   ];
   useEffect(() => {
     const escape = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (sshActive) return;
+      if (
+        e.key === "Escape" &&
+        !e.defaultPrevented &&
+        !(e.target instanceof Element && e.target.closest(".fq-monaco")) &&
+        !document.querySelector("dialog[open]")
+      ) {
+        if (expanded) {
+          setExpanded(false);
+          return;
+        }
         dispatch({ type: "agent", open: false });
         setGuide(false);
       }
     };
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
-  }, [dispatch]);
+  }, [dispatch, expanded, sshActive]);
   const upload = async (file: File, program = false) => {
     if (state.busy || importingRef.current) return;
     importingRef.current = true;
@@ -193,89 +386,170 @@ export default function App() {
       setImporting(false);
     }
   };
+  const returnLocal = () => !sshActive || parkSSH.current?.();
   const navigate = (page: Page) => {
+    if (page !== "model" && !returnLocal()) return;
+    setExpanded(false);
+    setEditorFocus(false);
     dispatch({ type: "navigate", page });
   };
+  const [agentWidth, setAgentWidth] = usePanelSize(
+    "agent-right",
+    370,
+    300,
+    580,
+  );
+  const sourceIndex = useProjectIndex(state);
+  const agentPane = () => (
+    <AgentPanel
+      onChanges={()=>{setTaskHidden(true);navigate("model");}}
+      onProjectTask={(goal,tests)=>showTask(goal,undefined,tests)}
+      taskProgress={taskDraft && taskDraft.project===state.project?.id?taskProgress:undefined}
+      onShowProgress={()=>{agent.changes.setOpen("");setTaskHidden(false);navigate("model")}}
+      sourceIndex={sourceIndex}
+      layoutTools={
+        <>
+          <button
+            aria-label={left ? tr("Dock Agent right") : tr("Dock Agent left")}
+            title={left ? tr("Dock Agent right") : tr("Dock Agent left")}
+            onClick={() => {
+              setLeft(!left);
+              setExpanded(false);
+            }}
+          >
+            <UIIcon name="collapse" className={left ? "fq-flip" : ""} />
+          </button>
+          <button
+            aria-label={expanded ? tr("Restore Agent") : tr("Expand Agent")}
+            title={expanded ? tr("Restore Agent") : tr("Expand Agent")}
+            onClick={() => setExpanded(!expanded)}
+          >
+            <UIIcon name={expanded ? "restore" : "expand"} />
+          </button>
+        </>
+      }
+      notebook={activeNotebook}
+      editorVisible={state.page === "model" && !notebookEditor.active}
+      runFailure={
+        state.language === "python" && python.run?.source === state.source
+          ? pythonFailure(python.run)
+          : null
+      }
+      language={state.page === "program" ? "qasm" : state.language}
+      agent={agent}
+      bridge={bridge}
+      jobs={state.jobs}
+      pythonRuns={python.runs}
+      pendingAttachment={pendingAttachment}
+      pendingRepair={pendingRepair}
+      onRepairConsumed={() => setPendingRepair(undefined)}
+      onAttachmentConsumed={() => setPendingAttachment(undefined)}
+      project={state.project}
+      references={[
+        ...(range && state.page === "model" && range.end <= state.source.length
+          ? [
+              {
+                id: "selection",
+                name:
+                  modelFilename(state.name, state.language) +
+                  " · L" +
+                  state.source.slice(0, range.start).split("\n").length,
+                source: state.source.slice(range.start, range.end),
+                language: state.language,
+                kind: "model" as const,
+                selection: {
+                  startLine: state.source.slice(0, range.start).split("\n")
+                    .length,
+                  endLine: state.source
+                    .slice(0, range.end)
+                    .replace(/\n$/, "")
+                    .split("\n").length,
+                },
+              },
+            ]
+          : []),
+        ...(state.projectTabs || []).map((tab) => ({
+          id: tab.id,
+          name: tab.project.name + "/" + tab.path,
+          source: tab.source,
+          language: tab.language,
+          workspaceFile: tab.editorLink.path,
+          kind: "model" as const,
+        })),
+        ...state.models.map((model) => ({
+          id: "model-" + (model.language || "qasm") + "-" + model.name,
+          name: modelFilename(model.name, model.language),
+          source: model.source,
+          language: model.language,
+          kind: "model" as const,
+        })),
+        ...state.programs.map((program) => ({
+          id: "program-" + program.id,
+          name: program.name + ".qasm",
+          source: program.source,
+          kind: "program" as const,
+        })),
+      ]}
+      editorFile={
+        state.editorLink &&
+        (state.page !== "program" ||
+          state.programs.find((p) => p.id === state.selectedProgramId)
+            ?.source === state.source)
+          ? state.editorLink.path
+          : undefined
+      }
+      source={
+        state.page === "program"
+          ? state.programs.find(
+              (program) => program.id === state.selectedProgramId,
+            )?.source || state.source
+          : state.source
+      }
+      name={
+        state.page === "program"
+          ? state.programs.find(
+              (program) => program.id === state.selectedProgramId,
+            )?.name || state.name
+          : state.name
+      }
+      contextLabel={
+        state.page === "program" ? "CURRENT PROGRAM" : "CURRENT MODEL"
+      }
+      onClose={() => {
+        if (state.page !== "program") {
+          if (state.page !== "model") navigate("model");
+          setExplorerHidden(false);
+          setLibraryRequest({ tab: "models" });
+        }
+        dispatch({ type: "agent", open: false });
+      }}
+    />
+  );
   const sidebar = () => {
-    if (state.agentOpen)
-      return (
-        <AgentPanel
-          notebook={activeNotebook}
-          language={state.page === "program" ? "qasm" : state.language}
-          agent={agent}
-          bridge={bridge}
-          jobs={state.jobs}
-          pendingAttachment={pendingAttachment}
-          pendingRepair={pendingRepair}
-          onRepairConsumed={() => setPendingRepair(undefined)}
-          onAttachmentConsumed={() => setPendingAttachment(undefined)}
-          references={[
-            ...(state.projectTabs || []).map((tab) => ({
-              id: tab.id,
-              name: tab.project.name + "/" + tab.path,
-              source: tab.source,
-              language: tab.language,
-              workspaceFile: tab.editorLink.path,
-              kind: "model" as const,
-            })),
-            ...state.models.map((model) => ({
-              id: "model-" + (model.language || "qasm") + "-" + model.name,
-              name:
-                model.name + (model.language === "python" ? ".py" : ".qasm"),
-              source: model.source,
-              language: model.language,
-              kind: "model" as const,
-            })),
-            ...state.programs.map((program) => ({
-              id: "program-" + program.id,
-              name: program.name + ".qasm",
-              source: program.source,
-              kind: "program" as const,
-            })),
-          ]}
-          editorFile={
-            state.editorLink &&
-            (state.page !== "program" ||
-              state.programs.find((p) => p.id === state.selectedProgramId)
-                ?.source === state.source)
-              ? state.editorLink.path
-              : undefined
-          }
-          source={
-            state.page === "program"
-              ? state.programs.find(
-                  (program) => program.id === state.selectedProgramId,
-                )?.source || state.source
-              : state.source
-          }
-          name={
-            state.page === "program"
-              ? state.programs.find(
-                  (program) => program.id === state.selectedProgramId,
-                )?.name || state.name
-              : state.name
-          }
-          contextLabel={
-            state.page === "program" ? "CURRENT PROGRAM" : "CURRENT MODEL"
-          }
-          onClose={() => dispatch({ type: "agent", open: false })}
-        />
-      );
     if (state.page === "model")
       return (
         <ModelLibrary
+          activeExample={
+            notebookEditor.active
+              ? undefined
+              : state.libraryTabs?.find((t) => t.id === state.activeLibraryTab)
+                  ?.path
+          }
           onOpenNotebook={openNotebook}
           onCreateNotebook={async (id, request) => {
             const result = await projectWorkspace.createNotebook(id, request);
             if (result) {
               setNotebookEditor((value) => ({ ...value, active: false }));
-              setProjectRequest((value) => value + 1);
+              revealProject();
             }
             return result;
           }}
-          projectRequest={projectRequest}
+          libraryRequest={libraryRequest}
           projectPanel={
             <ProjectExplorer
+              onRemote={() => openRemote("")}
+              welcome={welcome ? <Welcome start={openGuide} dismiss={dismissWelcome} /> : null}
+              onTask={()=>showTask()}
               state={state}
               workspace={{ ...projectWorkspace, openFile: openProjectFile }}
               dispatch={dispatch}
@@ -284,9 +558,15 @@ export default function App() {
           models={state.models}
           folders={state.modelFolders}
           dispatch={dispatch}
-          onSelect={(model) => {
+          onSelect={(model, tab) => {
             setNotebookEditor((value) => ({ ...value, active: false }));
-            dispatch({ type: "model", model, preserveDraft: true });
+            dispatch({
+              type: "model",
+              model,
+              tab,
+              preserveDraft:
+                !tab || (!state.activeLibraryTab && !state.activeProjectTab),
+            });
           }}
           onUpload={(file) => void upload(file)}
           busy={state.busy || importing}
@@ -297,7 +577,7 @@ export default function App() {
       return (
         <>
           <div className="fq-pane-title">
-            QUANTUM PROGRAMS <small>{state.programs.length}</small>
+            {tr("Quantum programs")} <small>{state.programs.length}</small>
           </div>
           <div className="fq-library-body fq-program-library">
             <div className="fq-program-library-tools">
@@ -307,24 +587,14 @@ export default function App() {
                 onClick={() => programUpload.current?.click()}
               >
                 <UIIcon name="upload" size={14} />
-                {importing ? "Importing file…" : "Upload Quantum Program"}
+                {importing ? "Importing file…" : tr("Upload Quantum Program")}
               </button>
               <small>
                 OpenQASM: up to 32 KiB · .fqx experiment: up to 16 MiB
               </small>
-              <input
-                ref={programUpload}
-                hidden
-                type="file"
-                accept=".qasm,.txt,.fqx"
-                onChange={(e) => {
-                  if (e.target.files?.[0]) void upload(e.target.files[0], true);
-                  e.target.value = "";
-                }}
-              />
             </div>
             {state.error && <p role="alert">{state.error.message}</p>}
-            <ul className="fq-program-list" aria-label="Quantum programs">
+            <ul className="fq-program-list" aria-label={tr("Quantum programs")}>
               {state.programs.map((p) => (
                 <li key={p.id}>
                   <button
@@ -360,8 +630,8 @@ export default function App() {
                         <span>
                           ·{" "}
                           {p.experiment.has_result
-                            ? "Saved result"
-                            : "Circuit only"}
+                            ? tr("Saved result")
+                            : tr("Circuit only")}
                         </span>
                       )}
                     </small>
@@ -370,7 +640,7 @@ export default function App() {
               ))}
             </ul>
             {!state.programs.length && (
-              <p>Compiled programs will appear here.</p>
+              <p>{tr("Compiled programs will appear here.")}</p>
             )}
           </div>
           <footer>Up to 8 local snapshots</footer>
@@ -378,32 +648,22 @@ export default function App() {
       );
     if (state.page === "jobs")
       return <JobsLibrary state={state} dispatch={dispatch} />;
-    if (state.page === "synthesis")
-      return (
-        <>
-          <div className="fq-pane-title">COMPILER</div>
-          <div className="fq-library-body fq-compiler-sidebar">
-            <h3>FlagQuantum</h3>
-            <p>{backendLabel}</p>
-            <details>
-              <summary>Compiler details</summary>
-              <p>
-                OpenQASM 2/3 import and compilation through the installed
-                FlagQuantum package.
-              </p>
-              <p>
-                2 CPU threads per task · 1 active task + up to 3 waiting · 16
-                qubits · 100,000 shots maximum · 90-second process limit.
-              </p>
-              <p>Credentials stay in the local environment.</p>
-            </details>
-          </div>
-        </>
-      );
+    if (synthInput)
+      return <SynthesisPanel studio={studio} dispatch={dispatch} state={state}
+        backend={synthInput.python ? python.environment?.transport : backendLabel}
+        disabled={python.submitting || ["queued","running"].includes(python.run?.status || "") || compilingSource !== null}
+      />;
     return <ExecutionBackend backend={backend} />;
   };
   return (
-    <div className="fq-workspace fq-ui-controls">
+    <div className="fq-workspace fq-ui-controls" data-theme={theme}>
+      {editorSync.reviews.open && <DiskReview jobs={editorSync.reviews} />}
+      {experiments && (
+        <ExperimentHub initial={experiments} jobs={study}
+          dispatch={dispatch}
+          close={() => setExperiments(undefined)}
+        />
+      )}
       {quickOpen && (
         <QuickOpen
           project={state.project}
@@ -416,8 +676,74 @@ export default function App() {
             setQuickOpen(false);
             dispatch({ type: "navigate", page: "model" });
             dispatch({ type: "agent", open: false });
-            setProjectRequest((value) => value + 1);
+            revealProject();
           }}
+        />
+      )}
+      {palette && (
+        <Commands
+          close={() => setPalette(false)}
+          items={[
+            ...pages.map(([page, label]): [string, () => void] => [
+              "Go to " + label,
+              () => navigate(page),
+            ]),
+            [
+              "Find file",
+              () => {
+                setExpanded(false);
+                setQuickOpen(true);
+              },
+            ],
+            [
+              slim ? "Expand navigation" : "Collapse navigation",
+              () => setSlim(!slim),
+            ],
+            [
+              state.agentOpen ? "Close Agent" : "Open Agent",
+              () => dispatch({ type: "agent", open: !state.agentOpen }),
+            ],
+            [
+              left ? "Dock Agent right" : "Dock Agent left",
+              () => {
+                setLeft(!left);
+                setExpanded(false);
+                dispatch({ type: "agent", open: true });
+              },
+            ],
+            [
+              expanded ? "Restore Agent" : "Expand Agent",
+              () => {
+                dispatch({ type: "agent", open: true });
+                setEditorFocus(false);
+                setExpanded(!expanded);
+              },
+            ],
+            [
+              monaco ? "Use basic editor" : "Use Monaco Editor",
+              () => {
+                showPanel("Output");
+                setMonaco(!monaco);
+              },
+            ],
+            ["Show output", () => showPanel("Output")],
+            ["Show problems", () => showPanel("Problems")],
+            ["Open terminal", () => showPanel("Terminal")],
+            [
+              "Research",
+              () => {
+                setExpanded(false);
+                study.setOpen(true);
+              },
+            ],
+            ["Experiments", () => setExperiments("Python runs")],
+            ["Research Center", () => setExperiments("Studies")],
+            ["Research queue", () => setExperiments("Queue")],
+            [parked ? restoreLabel : tr("Open remote folder"), () => openRemote("")],
+            ["Workspace settings", () => setSettings(true)],
+            ["Quick start", openGuide],
+            ["Switch theme", toggle],
+          ]}
         />
       )}
       <header className="fq-header">
@@ -428,13 +754,75 @@ export default function App() {
         >
           <span className="fq-brand">FlagQuantum</span>
         </a>
-        <div className="fq-header-tools">
-          <ComputeEnvironment backend={backend} />
-          <ToolbarMenu label="Workspace actions">
+        {parked && (
+          <button className="fq-restore-ssh" aria-label={restoreLabel}
+            title={[restoreLabel, parked.root, parked.dirty && (cn ? "有未保存的修改" : "Unsaved changes"),
+              activity.grants > 0 && (cn ? "本机模型授权仍有效，使用可能产生费用" : "Local model access remains active. Usage may incur charges.")].filter(Boolean).join(" · ")}
+            onClick={() => openRemote("")}>
+            <UIIcon name="server" size={15} />
+            <span>{parked.name}</span>
+            {parked.dirty && <b>●</b>}
+            {activity.terminals > 0 && <><UIIcon name="terminal" size={14} />{activity.terminals}</>}
+            {activity.grants > 0 && <strong><UIIcon name="lock" size={13} />{cn ? "模型授权中" : "Model active"}</strong>}
+          </button>
+        )}
+        <div className="fq-header-tools" ref={toolsHost}>
+          {!sshActive && <>
+          <button
+            className="fq-command-launch"
+            aria-label={tr("Command palette")}
+            title={tr("Command palette (⌘K / Ctrl+K)")}
+            onClick={() => setPalette(true)}
+          >
+            <UIIcon name="search" size={14} />
+            <span>{tr("Commands")}</span>
+            <kbd>{navigator.platform.includes("Mac") ? "⌘" : "Ctrl "}K</kbd>
+          </button>
+          {editorSync.reviews.available && (
+            <button
+              className="fq-disk-launch"
+              title="Review disk changes and version history"
+              onClick={() => editorSync.reviews.show()}
+            >
+              {tr("Changes")}
+              {editorSync.reviews.changes.length > 0 && (
+                <b>{editorSync.reviews.changes.length}</b>
+              )}
+            </button>
+          )}
+          {panels && (
+            <div className="fq-panel-switches">
+              <button aria-label={sideLabel} aria-pressed={!explorerHidden}
+                title={sideLabel + " (" + mod + "B)"} onClick={() => setExplorerHidden(!explorerHidden)}>
+                <UIIcon name="projectPanel" size={17} />
+              </button>
+              {!notebookEditor.active && (
+                <button aria-label={cn ? "底部面板" : "Bottom panel"} aria-pressed={panelOpen}
+                  title={(cn ? "底部面板" : "Bottom panel") + " (" + mod + "J)"}
+                  onClick={() => { study.setOpen(false); collapsePanel(panelOpen); }}>
+                  <UIIcon name="bottomPanel" size={17} />
+                </button>
+              )}
+            </div>
+          )}
+          {!parked && <button className="fq-theme-button fq-ssh-launch"
+            aria-label={cn ? "远程开发" : "Remote development"}
+            title={cn ? "远程开发 · 打开 SSH 工作区" : "Remote development · Open SSH workspace"}
+            onClick={() => openRemote("")}>
+            <UIIcon name="server" size={16}/><span>SSH</span>
+          </button>}
+          <ComputeEnvironment onRemote={openRemote} backend={backend} open={computeOpen} setOpen={setComputeOpen} />
+          </>}
+          <ThemeButton />
+          {!sshActive && <>
+          <button className="fq-theme-button" title={tr("Workspace settings")} aria-label={tr("Workspace settings")} onClick={() => setSettings(true)}>
+            <UIIcon name="settings" size={17} />
+          </button>
+          <ToolbarMenu label={tr("Workspace actions")}>
             <ResearchPackages dispatch={dispatch} />
             <WorkspaceBackups state={state} dispatch={dispatch} />
-            <button onClick={() => setGuide(true)}>User Guide ↗</button>
-          </ToolbarMenu>
+            <button onClick={openGuide}>{tr("User Guide ↗")}</button>
+          </ToolbarMenu></>}
         </div>
         <div className="fq-header-partners" aria-label="BAAI and FlagOS">
           <img
@@ -457,43 +845,88 @@ export default function App() {
         </div>
       </header>
       <div
-        className="fq-app"
-        style={{
-          gridTemplateColumns: `92px ${sidebarWidth}px 6px minmax(0,1fr)`,
-        }}
+        className={
+          "fq-app" +
+          ((synthInput || (state.page === "model" && explorerHidden)) ? " explorer-hidden" : "") +
+          (sshActive ? " ssh-active" : "") +
+          (showAgent ? " with-agent" : "") +
+          (slim ? " slim" : "") +
+          (left ? " dock-left" : "") +
+          (!sshActive && expanded && state.agentOpen ? " agent-only" : "")
+        }
+        style={
+          {
+            "--rail": slim ? "54px" : "92px",
+            "--side": sidebarWidth + "px",
+            "--agent": agentWidth + "px",
+          } as React.CSSProperties
+        }
       >
-        <nav className="fq-nav" aria-label="Research workspace">
+        <nav className="fq-nav" aria-label={tr("Research workspace")}>
+          <button
+            className="fq-rail-toggle"
+            aria-label={slim ? tr("Expand navigation") : tr("Collapse navigation")}
+            title={slim ? tr("Expand navigation") : tr("Collapse navigation")}
+            onClick={() => setSlim(!slim)}
+          >
+            <UIIcon name="collapse" className={slim ? "fq-flip" : ""} />
+          </button>
           <button
             aria-label="FlagQAI Agent"
-            aria-expanded={state.agentOpen}
-            className={state.agentOpen ? "active" : ""}
-            onClick={() => dispatch({ type: "agent", open: !state.agentOpen })}
+            title="Agent"
+            aria-expanded={showAgent}
+            className={showAgent ? "active" : ""}
+            onClick={() => sshActive ? setRemoteReview(!remoteReview) : dispatch({ type: "agent", open: !state.agentOpen })}
           >
             <Icon name="agent" />
-            AGENT
+            <span>Agent</span>
           </button>
           {pages.map(([page, label]) => (
             <button
               key={page}
+              title={tr(label)}
+              aria-label={tr(label)}
               aria-current={state.page === page ? "page" : undefined}
               className={state.page === page ? "active" : ""}
               onClick={() => navigate(page)}
             >
               <Icon name={page} />
-              <span>{label}</span>
+              <span>{tr(label)}</span>
             </button>
           ))}
-          <div className="push" />
-          <button onClick={() => setGuide(true)}>
-            <Icon name="guide" />
-            LEARN MORE
+          <button
+            title={tr("Experiments")}
+            aria-label={tr("Experiments")}
+            onClick={() => { if (returnLocal()) setExperiments("Python runs"); }}
+          >
+            <Icon name="experiments" />
+            <span>{tr("Experiments")}</span>
           </button>
-          <button onClick={() => setGuide(true)}>
+          <div className="push" />
+          <button
+            aria-label={tr("Learn more")}
+            title={tr("Learn more")}
+            onClick={() => { if (returnLocal()) openGuide(); }}
+          >
+            <Icon name="guide" />
+            <span>{tr("Learn more")}</span>
+          </button>
+          <button
+            aria-label={tr("Workspace")}
+            title={tr("Workspace")}
+            onClick={() => {
+              if (!returnLocal()) return;
+              navigate("model");
+              revealProject();
+              dispatch({ type: "agent", open: true });
+              bridge.experiment.studies.setOpen(true);
+            }}
+          >
             <Icon name="workspace" />
-            WORKSPACE
+            <span>{tr("Workspace")}</span>
           </button>
         </nav>
-        <aside className="fq-sidebar">{sidebar()}</aside>
+        <aside ref={treeHost} className="fq-sidebar">{!synthInput && sidebar()}</aside>
         <Separator
           label="Resize left sidebar"
           value={sidebarWidth}
@@ -502,7 +935,35 @@ export default function App() {
           max={480}
           initial={280}
         />
-        <main className="fq-main">
+        <main ref={editorHost} className="fq-main">
+          <input
+            ref={programUpload}
+            hidden
+            type="file"
+            accept=".qasm,.txt,.fqx"
+            onChange={(e) => {
+              if (e.target.files?.[0]) void upload(e.target.files[0], true);
+              e.target.value = "";
+            }}
+          />
+          {agent.changes.open && state.project && agent.changes.session && state.page==="model" && (
+            <TurnChanges sourceIndex={sourceIndex} key={agent.changes.open} state={state} dispatch={dispatch} changes={agent.changes} blocked={agent.view.working||agent.sending}/>
+          )}
+          {taskDraft && taskDraft.project === state.project?.id && state.page==="model" && (
+            <ProjectTaskPanel
+              key={JSON.stringify(taskDraft)}
+              state={state}
+              dispatch={dispatch}
+              initialTests={taskDraft.tests}
+              onProgress={setTaskProgress}
+              initialEntry={taskDraft.entry}
+              initialGoal={taskDraft.goal}
+              initialAgent={taskDraft.goal && (agent.session?.backendId??agent.backend)==="dsh"?"dsh":"codex"}
+              hidden={taskHidden}
+              minimize={setTaskHidden}
+              close={()=>setTaskDraft(undefined)}
+            />
+          )}
           <WorkspaceBackupNotice
             status={backupStatus}
             state={state}
@@ -520,15 +981,26 @@ export default function App() {
           )}
           {state.page === "model" && (
             <ModelPage
+              sourceIndex={sourceIndex}
+              onSelection={setRange}
+              agent={agent}
+              focus={editorFocus}
+              setFocus={setEditorFocus}
+              monaco={monaco}
+              setMonaco={setMonaco}
+              panelCollapsed={panelCollapsed}
+              collapsePanel={collapsePanel}
+              bottom={bottom}
+              setBottom={setBottom}
               notebookEditor={notebookEditor}
               onNotebookContextChange={setNotebookSnapshot}
+              onEnvironment={() => setComputeOpen(true)}
               onNotebookEditorChange={setNotebookEditor}
               codePreview={bridge.liveCode}
               onFindFile={() => setQuickOpen(true)}
               projectWorkspace={projectWorkspace}
               onOpenProject={() => {
-                setProjectRequest((value) => value + 1);
-                dispatch({ type: "agent", open: false });
+                revealProject();
               }}
               python={python}
               research={{
@@ -537,6 +1009,7 @@ export default function App() {
               }}
               editorSync={editorSync}
               backendLabel={backendLabel}
+              onRepairProject={showTask}
               onRepairPython={async (failed) => {
                 const snapshot = state;
                 if (failed.project) {
@@ -582,9 +1055,7 @@ export default function App() {
                     ? notebookAttachment(activeNotebook)
                     : {
                         id: "document-" + crypto.randomUUID(),
-                        name:
-                          state.name +
-                          (state.language === "python" ? ".py" : ".qasm"),
+                        name: modelFilename(state.name, state.language),
                         source: state.source,
                         language: state.language,
                         kind: "model",
@@ -596,7 +1067,7 @@ export default function App() {
               onAttachSelection={(source, startLine, endLine) => {
                 setPendingAttachment({
                   id: "selection-" + crypto.randomUUID(),
-                  name: `${state.name}.${state.language === "python" ? "py" : "qasm"} · L${startLine}${endLine === startLine ? "" : "–" + endLine}`,
+                  name: `${modelFilename(state.name, state.language)} · L${startLine}${endLine === startLine ? "" : "–" + endLine}`,
                   source,
                   language: state.language,
                   kind: "model",
@@ -612,7 +1083,9 @@ export default function App() {
           )}
           {state.page === "program" && (
             <ProgramPage
+              onUpload={() => programUpload.current?.click()}
               key={state.selectedProgramId}
+              initialGate={gateTarget?.id === state.selectedProgramId ? gateTarget?.index : undefined}
               state={state}
               dispatch={dispatch}
               compile={() => void compile()}
@@ -620,6 +1093,7 @@ export default function App() {
           )}
           {state.page === "execution" && (
             <ExecutionPage
+              backendLabel={backendLabel}
               state={state}
               dispatch={dispatch}
               run={() => void run()}
@@ -627,56 +1101,76 @@ export default function App() {
             />
           )}
           {state.page === "jobs" && (
-            <JobsPage state={state} dispatch={dispatch} />
+            <JobsPage state={state} dispatch={dispatch} openExperiments={() => openDestination("experiments")} />
           )}
-          {state.page === "synthesis" && (
+          {synthInput && (
             <SynthesisPage
+              library={sidebar()}
+              studio={studio}
+              pythonWorkspace={python}
+              projectBusy={projectWorkspace.busy}
+              inspectGate={(id, index) => {
+                setGateTarget({id, index});
+                dispatch({type: "program", id});
+                dispatch({type: "navigate", page: "program"});
+              }}
               state={state}
               dispatch={dispatch}
               compile={() => void compile()}
               compilingSource={compilingSource}
             />
           )}
+          <StudyDock jobs={study} show={setExperiments} />
         </main>
+        {(state.agentOpen || remoteNode !== undefined) && (
+          <>
+            {showAgent && <Separator
+              label="Resize Agent"
+              value={agentWidth}
+              onChange={setAgentWidth}
+              min={300}
+              max={580}
+              initial={370}
+              reverse={!left}
+            />}
+            <aside ref={agentHost} className="fq-sidebar fq-agent-right" style={showAgent ? undefined : {display:"none"}}>{state.agentOpen && agentPane()}</aside>
+          </>
+        )}
       </div>
-      {guide && (
-        <Modal
-          className="fq-guide"
-          label="FlagQuantum guide"
-          onClose={() => setGuide(false)}
-        >
-          <header>
-            <h2>From question to reproducible result.</h2>
-            <CloseButton label="Close guide" onClick={() => setGuide(false)} />
-          </header>
-          <ol>
-            <li>
-              Open an independent example copy, write Python or import OpenQASM
-              in Model.
-            </li>
-            <li>
-              Run Python with the selected compute environment, or compile a
-              gate-level circuit. Saving or opening code does not run it.
-            </li>
-            <li>
-              Use Execution to run the compiled circuit with the supported
-              backend, shots and seed.
-            </li>
-            <li>
-              Compare saved results in Jobs and export a research package with
-              the code, artifacts and verification history.
-            </li>
-          </ol>
-          <p>
-            Computation uses the configured local adapter. Quantum hardware is
-            not connected. FlagQAI Agent execution and permissions remain owned
-            by the native Harness.
-          </p>
-          <button className="primary" onClick={() => setGuide(false)}>
-            Start exploring →
-          </button>
-        </Modal>
+      {remoteNode !== undefined && (
+        <RemoteWorkspace parkRef={parkSSH}
+          chatConfig={{
+            backend: agent.session?.backendId || agent.backend,
+            initialModel: agent.view.model,
+            settings: () => setAgentDialog("providers"),
+            settingsOpen: !!agentDialog,
+          }}
+          hosts={{ tree: treeHost, editor: editorHost, agent: agentHost, tools: toolsHost }}
+          review={remoteReview} setReview={setRemoteReview}
+          explorerHidden={remoteHidden} toggleExplorer={() => setRemoteHidden(!remoteHidden)}
+          onConnect={(open, layout) => {
+            setConnected(open);
+            setRemoteReview(open && (layout?.review ?? window.innerWidth > 1080));
+            if (open) {
+              navigate("model");
+              setRemoteHidden(layout?.explorerHidden ?? false);
+            }
+          }}
+          minimized={!!parked} minimize={setParked} reportActivity={setActivity}
+          initialNode={remoteNode} close={() => openRemote(undefined)}
+          setup={() => {openRemote(undefined); setComputeOpen(true);}} />
       )}
+      {settings && (
+        <WorkspaceSettings slim={slim} left={left} monaco={monaco} collapsed={panelCollapsed}
+          setSlim={setSlim} setLeft={v => {setExpanded(false); setLeft(v);}} setMonaco={setMonaco}
+          collapse={collapsePanel} open={openDestination} close={() => setSettings(false)} />
+      )}
+      {guide && <QuickStart close={() => setGuide(false)} open={openDestination} />}
+      {agentDialog === "providers" && (
+        <AgentSettings agent={agent} initialTab="providers" onClose={() => setAgentDialog(undefined)}
+          onHistory={() => setAgentDialog("history")} />
+      )}
+      {agentDialog === "history" && <AgentHistory agent={agent} onClose={() => setAgentDialog(undefined)} />}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { useLocale } from "./Locale";
 import {
   notebookContext,
   type NotebookContext,
@@ -92,16 +93,19 @@ function Output({ output }: { output: CellOutput }) {
 }
 
 export function NotebookWorkspace({
+  onEnvironment,
   notebookId,
   onImport,
   onContextChange,
   onReference,
 }: {
+  onEnvironment: () => void;
   notebookId: string;
   onContextChange?: (value: NotebookContext) => void;
   onReference?: () => void;
   onImport: (id: string) => void;
 }) {
+  const { t: tr, chinese } = useLocale();
   const [seed] = useState(() => initial(notebookId));
   const [session, setSession] = useState<NotebookSession>();
   const [history, edit] = useReducer(notebookHistory, {
@@ -424,7 +428,7 @@ export function NotebookWorkspace({
               disabled={!history.past.length}
               onClick={() => edit({ type: "undo" })}
               title="Undo edit (Ctrl/Cmd+Z)"
-              aria-label="Undo"
+              aria-label={tr("Undo")}
               className="fq-notebook-icon-button"
             >
               <UIIcon name="undo" />
@@ -463,7 +467,7 @@ export function NotebookWorkspace({
               }
             >
               <UIIcon name="save" size={14} />
-              <span className="fq-notebook-save-label">Save</span>
+              <span className="fq-notebook-save-label">{tr("Save")}</span>
             </button>
           </div>
           <div className="fq-notebook-command-group">
@@ -501,13 +505,13 @@ export function NotebookWorkspace({
           {onReference && (
             <button
               className="fq-notebook-reference"
-              aria-label="Reference in chat ↗"
+              aria-label={tr("Reference in chat ↗")}
               title="Attach a snapshot to your next message without sending it"
               disabled={!session}
               onClick={onReference}
             >
               <UIIcon name="arrow" size={14} />
-              <span>Reference</span>
+              <span>{tr("Reference")}</span>
             </button>
           )}
           <details className="fq-notebook-menu">
@@ -562,7 +566,16 @@ export function NotebookWorkspace({
       {session?.kernel === "stopped" && (
         <p className="fq-notebook-hint" role="status">
           <UIIcon name="refresh" size={14} />
-          Kernel stopped · Run prerequisite cells to restore variables.
+          {session.runs[0]?.error?.includes("Cannot start IPython kernel") ? (
+            <>
+              {chinese ? "内核启动失败，请检查 Python 环境中的 ipykernel 和 jupyter_client。" : "Kernel failed to start. Check ipykernel and jupyter_client in the Python environment."}
+              <button onClick={onEnvironment}>{chinese ? "检查环境" : "Check environment"}</button>
+            </>
+          ) : session.runs.length ? (
+            chinese ? "内核已停止，请重新运行前置单元以恢复变量。" : "Kernel stopped · Run prerequisite cells to restore variables."
+          ) : (
+            chinese ? "运行任意代码单元即可启动 Python 内核。" : "Run a code cell to start the Python kernel."
+          )}
         </p>
       )}
       {storageError && <p role="alert">{storageError}</p>}
@@ -713,7 +726,7 @@ export function NotebookWorkspace({
                       )
                     }
                   >
-                    {editingMarkdown === cell.id ? "Done" : "Edit"}
+                    {editingMarkdown === cell.id ? tr("Done") : "Edit"}
                   </button>
                 )}
                 <details className="fq-notebook-menu">
@@ -920,7 +933,7 @@ export function NotebookWorkspace({
                 >
                   <div className="fq-notebook-output-heading">
                     <UIIcon name="arrow" size={13} />
-                    <span>Output</span>
+                    <span>{tr("Output")}</span>
                   </div>
                   <div className="fq-notebook-output-body">
                     {output.map((output, i) => (

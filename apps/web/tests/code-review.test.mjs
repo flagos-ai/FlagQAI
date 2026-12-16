@@ -204,3 +204,30 @@ test("accepting a review does not hide a compiler error for unchanged code", () 
   };
   assert.deepEqual(reduce(state, decision(state, "accept")).error, state.error);
 });
+import { reviewBlocks, selectedSource } from "../src/state/code-diff.ts";
+test("block choices preserve whitespace, line endings, additions and deletions", () => {
+  for (const [before, after] of [
+    ["", "first\n"],
+    ["first\n", ""],
+    ["x\r\nfoo\r\n", "x\r\nFOO\r\n"],
+    ["a\nb\nc", "A\nb\nC"],
+    ["x", "x\n"],
+    ["a\nb", "a\nadd\nb"],
+  ]) {
+    const diff = reviewBlocks(before, after);
+    for (const choice of [true, false])
+      assert.equal(
+        selectedSource(
+          diff,
+          diff.blocks.map(() => choice),
+        ),
+        choice ? after : before,
+      );
+    assert.throws(() => selectedSource(diff, {}));
+  }
+  const diff = reviewBlocks("old\nstay\nlast\n", "new\nstay\nextra\n");
+  assert.equal(
+    selectedSource(diff, { 0: true, 1: false }),
+    "new\nstay\nlast\n",
+  );
+});
