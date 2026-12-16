@@ -1100,3 +1100,36 @@ the current browser session, including after refresh. Existing compact output an
 manually adjusted heights are unchanged. Synthesis/computation phase labels come
 from actual observed SDK calls; a collection failure is explicitly distinguished
 from Python execution failure.
+
+### Local credentials
+
+Open **Workspace settings → Credentials** in a trusted local workspace. Create a
+vault with a unique passphrase. Select a platform or define custom fields, optional
+environment variable names and an HTTPS endpoint. Saved templates omit field
+values, notes and endpoints. Default accounts and expiry dates are local labels.
+No login, token refresh, network probe, QPU submission, environment injection or
+Agent authorization occurs. Existing Harness and SSH configurations are unchanged.
+
+The browser stores an AES-GCM encrypted vault in IndexedDB for the current
+origin, including its port. Web Crypto derives a key with PBKDF2-SHA256, a random
+salt and 600,000 iterations. Closing settings, reloading or five minutes of
+inactivity locks it. Only unlock in a trusted browser and workspace. Scripts
+running on the same origin can access unlocked data. Clearing site storage or
+losing the password can permanently remove access. Keep an independent backup.
+
+For local Python, **Export for Python** downloads one encrypted account. Choose
+a separate password and download the Python reader from the same dialog. Keep
+the file outside project folders. In a trusted interactive terminal with
+`cryptography` installed, import the reader and enter the export password at
+its prompt. Access only the fields your SDK needs.
+
+```python
+from flagqai_credentials import load_account
+
+account = load_account("account.fqc")
+token = account["values"]["token"]  # Replace with your field name.
+```
+
+The optional `account["environment"]` mapping is returned as data. Avoid printing
+it or passing it wholesale to other processes. Removing a local record does not
+revoke an issued token or delete previously downloaded files.
