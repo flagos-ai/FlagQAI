@@ -1,7 +1,23 @@
 # Optional React quantum workspace
 
 This source application is enabled by the owner's explicit 2026-10-29 product decision.
-It is separate from the CLI release artifact and introduces no alternative Agent runtime.
+The Web workspace and optional Agent sidecars are separate from the native CLI
+release artifact. DeepSeek Harness remains the default backend.
+
+## Synthesis Studio
+
+Open Synthesis → Programs and choose Fourier transform, Polynomial or GHZ.
+Review the full generated script before running it on the selected compute node.
+The Source, Circuit and Concept views share the current program. Optimize offers
+plan comparison and Agent-assisted edits. Agent requests may consume provider
+credits. Optimization history is stored in the current browser origin.
+
+Gate highlighting requires a compiler that writes `flagquantum.synthesis-source.v1`
+and per-gate origins to the saved archive. The Web CI pin `0c88d5af` lacks
+that extension. A circuit can still be displayed without source links.
+Logical gates, hardware layouts and calibration also depend on the selected
+SDK and the evidence present in each archive. A successful check of sampled
+inputs does not prove general unitary equivalence.
 
 ## Build and run locally
 

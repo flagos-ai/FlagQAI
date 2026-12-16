@@ -683,8 +683,8 @@ export function SynthesisStudio({
               <strong>
                 {!links?.byGate.size
                   ? cn
-                    ? "此归档没有逐门映射，请重新综合"
-                    : "No source map · Synthesize again"
+                    ? "归档缺少映射，请使用支持逐门映射的 SDK 重新综合"
+                    : "No source map · Rebuild with a mapping-enabled SDK"
                   : lines.length
                     ? "L" + lines.join(", L")
                     : pick.line
