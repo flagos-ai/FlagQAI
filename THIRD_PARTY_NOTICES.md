@@ -38,6 +38,12 @@ of `apps/web`; their installed packages retain their own licenses. They are not 
 to the CLI release dependency tree. Official FlagQuantum vector marks are first-party
 product branding approved for this workbench, not imported portrait or animation assets.
 
+The optional local Web Agent service uses the core export of Anthropic's
+`@anthropic-ai/claude-agent-sdk` 0.3.337. The SDK is installed as an optional
+Web dependency and runs in Node.js. Its package includes the applicable terms
+in its README. Neither the SDK nor Claude Code is bundled into browser assets
+or the native FlagQAI CLI release.
+
 The optional Web transcript uses marked 18.0.7 (MIT), also used by the CLI. Its
 full license is retained in apps/web/public/THIRD_PARTY_LICENSES.txt. Markdown
 tokens are rendered as React elements without executing HTML.

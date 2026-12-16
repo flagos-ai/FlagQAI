@@ -716,10 +716,11 @@ export function AgentPanel({
     agent.view.stop === "stopping" ||
     pending > 0;
   const runStatus = agentRunStatus(agent);
+  const activeBackend = agent.session?.backendId ?? agent.backend;
   const startChat =
     !agent.session &&
     agent.phase === "ready" &&
-    ["dsh", "codex"].includes(agent.backend) &&
+    ["dsh", "codex", "claude"].includes(agent.backend) &&
     !localCommand;
   const followUp = useMemo(() => agentFollowUp(agent.view), [agent.view]);
   const followUpKey = `${agent.session?.id}:${followUp?.key}`;
@@ -1830,15 +1831,13 @@ export function AgentPanel({
               title="Switch Agent · starts a new chat"
             >
               <span>
-                {!agent.session && agent.backend === "dsh"
+                {activeBackend === "dsh"
                   ? "DSH"
-                  : !agent.session && agent.backend === "codex"
-                    ? "Codex"
-                    : agent.session?.backendId === "codex"
+                  : activeBackend === "claude"
+                    ? "Claude"
+                    : activeBackend === "codex"
                       ? "Codex"
-                      : agent.session?.backendId === "dsh"
-                        ? "DSH"
-                        : (agent.session?.backendId ?? "Agent")}
+                      : (agent.session?.backendId ?? "Agent")}
               </span>
               <UIIcon name="chevron" size={12} />
               <select
@@ -1865,7 +1864,7 @@ export function AgentPanel({
                 {agent.backends
                   .filter(
                     (b) =>
-                      ["codex", "dsh"].includes(b.id) ||
+                      ["codex", "dsh", "claude"].includes(b.id) ||
                       b.id === agent.session?.backendId,
                   )
                   .map((b) => (
