@@ -1103,12 +1103,46 @@ from Python execution failure.
 
 ### Local credentials
 
-Open **Workspace settings → Credentials** in a trusted local workspace. Create a
-vault with a unique passphrase. Select a platform or define custom fields, optional
-environment variable names and an HTTPS endpoint. Saved templates omit field
-values, notes and endpoints. Default accounts and expiry dates are local labels.
-No login, token refresh, network probe, QPU submission, environment injection or
-Agent authorization occurs. Existing Harness and SSH configurations are unchanged.
+Open **Workspace settings → Credentials** to see available platforms. Choose a
+preset or add custom fields, environment references and an optional HTTPS URL.
+Saving does not connect to a provider, refresh tokens, submit jobs, or authorize
+an Agent. Existing Harness and SSH settings are unchanged. A default account is
+a preference within each platform and store.
+
+- **System keychain** is the default. From the repository root, install
+  `python -m pip install -r packages/quantum-workspace/credentials-requirements.txt`
+  in the Python environment running the Web host, then restart it. A random
+  AES-GCM key lives in macOS Keychain, Windows Credential Manager or Linux
+  Secret Service. The encrypted accounts and templates live in a SQLite file
+  next to the workspace database with suffix `.credentials`. Keep this path
+  stable and private. A temporary workspace may discard this file. Both the file
+  and the original OS key are required. Missing dependencies or a locked
+  keychain can prevent access. No automatic fallback occurs.
+- **This tab only** keeps records in memory until reload or navigation away.
+- **Browser vault** opens the original password-based vault for this origin.
+  The stores are independent. No records are migrated automatically.
+
+The system service returns metadata and presence flags, never saved field
+values. Do not put secrets in account names, field names, notes or endpoints.
+To refer to an environment variable, leave the field value empty and enter its
+variable name. Only the calling Python process resolves the reference.
+
+For trusted, local terminal use, run from the repository root with the same
+`FQ_DATABASE_PATH` as the Web host. The following optional helper lists
+account names and platforms only.
+
+```sh
+PYTHONPATH=packages/quantum-workspace/local python -m flagqai_store
+```
+
+With the same module path, `flagqai_store.get("Lab", "token")` asks for
+interactive confirmation for one field. Noninteractive requests are denied.
+This prompt is a convenience within a trusted OS account, not an isolation
+boundary against arbitrary code running as that user. No secrets are injected
+into shell, Agent or remote processes. Use only trusted workspace hosts and
+keep untrusted tools separate from this OS account.
+
+#### Optional browser vault and encrypted exports
 
 The browser stores an AES-GCM encrypted vault in IndexedDB for the current
 origin, including its port. Web Crypto derives a key with PBKDF2-SHA256, a random
@@ -1117,7 +1151,7 @@ inactivity locks it. Only unlock in a trusted browser and workspace. Scripts
 running on the same origin can access unlocked data. Clearing site storage or
 losing the password can permanently remove access. Keep an independent backup.
 
-For local Python, **Export for Python** downloads one encrypted account. Choose
+For browser vault or tab records, **Export for Python** downloads one encrypted account. Choose
 a separate password and download the Python reader from the same dialog. Keep
 the file outside project folders. In a trusted interactive terminal with
 `cryptography` installed, import the reader and enter the export password at

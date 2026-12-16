@@ -91,3 +91,14 @@ test("Python export carries one authenticated account", async () => {
   );
   assert.deepEqual(JSON.parse(new TextDecoder().decode(plain)), a);
 });
+test("native references and redacted fields cannot leak into templates", () => {
+  const a = account();
+  const f = a.fields[0];
+  f.value = "";
+  assert.equal(validate(a, []), "missing");
+  assert.equal(validate(a, [], true), null);
+  f.env = "";
+  f.saved = true;
+  assert.equal(validate(a, [], true), null);
+  assert.equal(saveAccount(empty, a, true).templates[0].fields[0].saved, false);
+});

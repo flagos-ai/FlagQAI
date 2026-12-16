@@ -1,4 +1,5 @@
 export type Field = {
+  saved?: boolean;
   key: string;
   value: string;
   secret: boolean;
@@ -92,11 +93,11 @@ export function template(a: Account): Account {
     platform: a.platform,
     category: a.category,
     auth: a.auth,
-    fields: a.fields.map((f) => ({ ...f, value: "" })),
+    fields: a.fields.map((f) => ({ ...f, value: "", saved: false })),
   };
 }
 const norm = (s: string) => s.trim().toLowerCase();
-export function validate(a: Account, accounts: Account[]) {
+export function validate(a: Account, accounts: Account[], native = false) {
   if (!a.name.trim() || !a.platform.trim() || !a.fields.length)
     return "missing";
   if (accounts.some((b) => a.id !== b.id && norm(a.name) === norm(b.name)))
@@ -123,7 +124,7 @@ export function validate(a: Account, accounts: Account[]) {
       !f.key.trim() ||
       f.key.trim() !== f.key ||
       (/[\r\n]/.test(f.value) && a.auth === "Custom headers") ||
-      (f.required && !f.value.trim())
+      (f.required && !f.value.trim() && !(native && (f.saved || f.env)))
     )
       return "missing";
     if (keys.has(norm(f.key)) || (f.env && vars.has(f.env))) return "duplicate";

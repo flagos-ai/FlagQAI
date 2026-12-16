@@ -23,6 +23,14 @@ import {
 } from "../state/credentials.ts";
 import "./credentials.css";
 
+import { systemCredentials, type Snapshot } from "../api/credentials";
+type Source = "system" | "tab" | "browser";
+const empty: Vault = { accounts: [], templates: [] };
+let tabVault = empty;
+if (typeof window !== "undefined")
+  window.addEventListener("pagehide", () => {
+    tabVault = empty;
+  });
 type Props = { back: () => void; close: () => void };
 export function Credentials({ back, close }: Props) {
   const { chinese: cn } = useLocale();
@@ -38,18 +46,58 @@ export function Credentials({ back, close }: Props) {
   const [active, setActive] = useState<{ session: Session; vault: Vault }>();
   const [draft, edit] = useState<Account>();
   const [exporting, exportAccount] = useState<Account>();
+  const [quick, setQuick] = useState(false);
   const [remember, setRemember] = useState(false);
   const [filter, setFilter] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const builtins = useMemo(presets, []);
-  const vault = active?.vault;
+  const [source, setSource] = useState<Source>("system");
+  const [native, setNative] = useState<Snapshot | null>();
+  const browser = source === "browser",
+    system = source === "system";
+  const vault = browser
+    ? active?.vault
+    : system
+      ? (native?.vault ?? empty)
+      : tabVault;
+  const unavailable = t(
+    "System storage is unavailable. Install the host dependencies or choose another storage option.",
+    "系统存储不可用。请安装本地服务依赖或选择其他存储方式。",
+  );
+  const conflict = t(
+    "Another window changed the credentials. Reopen settings before saving.",
+    "其他窗口已修改凭证，请重新打开设置后再保存。",
+  );
+  const sources = {
+    system: t("System keychain", "系统钥匙串"),
+    tab: t("This tab only", "仅此标签页"),
+    browser: t("Browser vault", "浏览器加密库"),
+  };
+  useEffect(() => {
+    let current = true;
+    if (system) {
+      setNative(undefined);
+      systemCredentials()
+        .then((data) => {
+          if (current) setNative(data);
+        })
+        .catch(() => {
+          if (current) setNative(null);
+        });
+    }
+    return () => {
+      current = false;
+    };
+  }, [source]);
+
   const choices = [...builtins, ...(vault?.templates ?? [])];
   const existing = vault?.accounts.find((a) => a.id === draft?.id);
   const patch = (update: Partial<Account>) =>
     edit((d) => d && { ...d, ...update });
   const reset = () => {
     edit(undefined);
+    setQuick(false);
     exportAccount(undefined);
     setRemember(false);
     setError("");
@@ -59,10 +107,11 @@ export function Credentials({ back, close }: Props) {
     "存储不可用或另一标签页已修改凭证，请重新打开凭证管理。",
   );
   useEffect(() => {
+    if (!browser) return;
     storage()
       .then(setBox)
       .catch(() => setError(loadError));
-  }, []);
+  }, [browser]);
   useEffect(() => {
     if (!active) return;
     let timer: number;
@@ -85,18 +134,39 @@ export function Credentials({ back, close }: Props) {
       window.removeEventListener("keydown", restart);
     };
   }, [active]);
-  async function commit(next: Vault, session = active!.session) {
+  async function commit(next: Vault, session = active?.session) {
     setBusy(true);
     setError("");
     try {
+      if (!browser) {
+        if (system) {
+          if (!native) throw Error();
+          setNative(
+            await systemCredentials({ revision: native.revision, vault: next }),
+          );
+        } else tabVault = next;
+        reset();
+        setFilter("");
+        return;
+      }
+      if (!session) throw Error();
       const sealed = await seal(next, session);
       await storage({ previous: box ?? null, next: sealed });
       setBox(sealed);
       setActive({ session, vault: next });
       reset();
       setFilter("");
-    } catch {
-      setError(loadError);
+    } catch (err) {
+      setError(
+        system
+          ? err instanceof Error && err.message === "409"
+            ? conflict
+            : t(
+                "Could not save to the system keychain. Check access and field values. No fallback was used.",
+                "系统存储保存失败，请检查权限和字段值。未写入其他位置。",
+              )
+          : loadError,
+      );
     } finally {
       setBusy(false);
     }
@@ -121,7 +191,7 @@ export function Credentials({ back, close }: Props) {
   };
   function save(a: Account) {
     const account = { ...a, name: a.name.trim(), platform: a.platform.trim() };
-    const issue = validate(account, vault!.accounts);
+    const issue = validate(account, vault!.accounts, system);
     if (issue) {
       setError(messages[issue]);
       return;
@@ -161,9 +231,32 @@ export function Credentials({ back, close }: Props) {
       <div className="fq-pref-body">
         <fieldset disabled={busy}>
           {error && <p role="alert">{error}</p>}
-          {box === undefined ? (
+          {!draft && !exporting && (
+            <nav
+              className="credential-sources"
+              aria-label={t("Storage", "存储位置")}
+            >
+              {(Object.keys(sources) as Source[]).map((id) => (
+                <button
+                  key={id}
+                  aria-pressed={id === source}
+                  onClick={() => {
+                    if (id !== source) {
+                      reset();
+                      setActive(undefined);
+                      setFilter("");
+                      setSource(id);
+                    }
+                  }}
+                >
+                  {sources[id]}
+                </button>
+              ))}
+            </nav>
+          )}
+          {browser && box === undefined ? (
             !error && t("Loading…", "加载中…")
-          ) : !active || exporting ? (
+          ) : (browser && !active) || exporting ? (
             <form
               key={exporting?.id ?? "unlock"}
               autoComplete="off"
@@ -247,7 +340,17 @@ export function Credentials({ back, close }: Props) {
                 </label>
               )}
               <footer>
-                <button type="button" onClick={exporting ? reset : back}>
+                <button
+                  type="button"
+                  onClick={
+                    exporting
+                      ? reset
+                      : () => {
+                          reset();
+                          setSource("system");
+                        }
+                  }
+                >
                   {t("Back", "返回")}
                 </button>
                 <button className="primary">
@@ -275,245 +378,321 @@ export function Credentials({ back, close }: Props) {
               <strong>
                 {existing
                   ? t("Edit credential", "编辑凭证")
-                  : t("Add credential", "添加凭证")}
+                  : quick
+                    ? t("Add ", "添加 ") + draft.platform
+                    : t("Add credential", "添加凭证")}
               </strong>
-              {!existing && (
-                <label>
-                  {t("Platform template", "平台模板")}
-                  <select
-                    defaultValue=""
-                    onChange={(e) => {
-                      const choice = choices.find(
-                        (a) => a.id === e.target.value,
-                      );
-                      edit(
-                        choice
-                          ? { ...choice, id: crypto.randomUUID() }
-                          : blank(),
-                      );
-                      setRemember(false);
-                      setError("");
-                    }}
-                  >
-                    <option value="">
-                      {t("Custom platform", "自定义平台")}
-                    </option>
-                    {choices.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.platform}
-                        {vault!.templates.includes(a)
-                          ? t(" · Saved", " · 已保存")
-                          : ""}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              <div className="pair">
-                <label>
-                  {t("Account name", "账号名称")}
-                  <input
-                    required
-                    maxLength={80}
-                    value={draft.name}
-                    onChange={(e) => patch({ name: e.target.value })}
-                  />
-                </label>
-                <label>
-                  {t("Platform", "平台名称")}
-                  <input
-                    required
-                    maxLength={80}
-                    value={draft.platform}
-                    onChange={(e) => patch({ platform: e.target.value })}
-                  />
-                </label>
-                <label>
-                  {t("Category", "分类")}
-                  <select
-                    value={draft.category}
-                    onChange={(e) => patch({ category: e.target.value })}
-                  >
-                    {Object.entries(categories).map(([id, label]) => (
-                      <option key={id} value={id}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  {t("Authentication", "认证方式")}
-                  <select
-                    value={draft.auth}
-                    onChange={(e) => {
-                      const auth = e.target.value;
-                      if (
-                        draft.fields.some((f) => f.value) &&
-                        !confirm(
-                          t(
-                            "Replace all fields with empty defaults?",
-                            "将所有字段替换为空白默认字段？",
-                          ),
-                        )
-                      )
-                        return;
-                      patch({ auth, fields: methods[auth]() });
-                    }}
-                  >
-                    {Object.keys(methods).map((name) => (
-                      <option key={name}>{name}</option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              <label>
-                {t("Service URL (optional)", "服务地址（可选）")}
-                <input
-                  type="url"
-                  maxLength={512}
-                  placeholder="https://api.example.com"
-                  value={draft.endpoint}
-                  onChange={(e) => patch({ endpoint: e.target.value })}
-                />
-              </label>
-              {draft.fields.map((f, i) => {
-                const kept = !!(
-                  f.secret &&
-                  f.value &&
-                  existing?.fields.some(
-                    (original) => original.secret && original.value === f.value,
-                  )
-                );
-                const change = (part: Partial<typeof f>) =>
-                  patch({
-                    fields: draft.fields.map((v, j) =>
-                      i === j ? { ...v, ...part } : v,
-                    ),
-                  });
-                return (
-                  <section key={i}>
-                    <div className="pair">
-                      <label>
-                        {t("Field name", "字段名")}
-                        <input
-                          required
-                          maxLength={80}
-                          value={f.key}
-                          onChange={(e) => change({ key: e.target.value })}
-                        />
-                      </label>
-                      <label>
-                        {t("Value", "字段值")}
-                        {f.required ? " *" : ""}
-                        <input
-                          type={f.secret ? "password" : "text"}
-                          autoComplete="new-password"
-                          maxLength={8192}
-                          required={f.required && !kept}
-                          disabled={kept}
-                          placeholder={kept ? t("Saved", "已保存") : undefined}
-                          value={kept ? "" : f.value}
-                          onChange={(e) => change({ value: e.target.value })}
-                        />
-                      </label>
-                    </div>
-                    <div className="options">
-                      {kept && (
-                        <button
-                          type="button"
-                          onClick={() => change({ value: "" })}
-                        >
-                          {t("Replace", "替换")}
-                        </button>
-                      )}
+              <p>
+                {t("Storage", "存储位置")} · {sources[source]}
+              </p>
+              {quick ? (
+                <>
+                  <label>
+                    {t("Account name", "账号名称")}
+                    <input
+                      required
+                      maxLength={80}
+                      value={draft.name}
+                      onChange={(e) => patch({ name: e.target.value })}
+                    />
+                  </label>
+                  {draft.fields.map((f, i) => (
+                    <label key={i}>
+                      {f.key === "token"
+                        ? "Token"
+                        : f.key === "api_key"
+                          ? "API Key"
+                          : f.key.replaceAll("_", " ")}
+                      {f.required ? "" : t(" (optional)", "（可选）")}
                       <input
-                        aria-label={t("Environment variable", "环境变量")}
-                        maxLength={100}
-                        placeholder={t(
-                          "Environment variable (optional)",
-                          "环境变量（可选）",
-                        )}
-                        value={f.env}
-                        onChange={(e) => change({ env: e.target.value })}
-                      />
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={f.secret}
-                          disabled={f.secret && !!f.value}
-                          onChange={(e) => change({ secret: e.target.checked })}
-                        />
-                        {t("Secret", "敏感")}
-                      </label>
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={f.required}
-                          onChange={(e) =>
-                            change({ required: e.target.checked })
-                          }
-                        />
-                        {t("Required", "必填")}
-                      </label>
-                      <button
-                        type="button"
-                        disabled={draft.fields.length === 1}
-                        onClick={() =>
+                        type={f.secret ? "password" : "text"}
+                        autoComplete="new-password"
+                        spellCheck={false}
+                        required={f.required}
+                        maxLength={8192}
+                        value={f.value}
+                        onChange={(e) =>
                           patch({
-                            fields: draft.fields.filter((_, j) => i !== j),
+                            fields: draft.fields.map((v, j) =>
+                              i === j ? { ...v, value: e.target.value } : v,
+                            ),
                           })
                         }
+                      />
+                    </label>
+                  ))}
+                  <button type="button" onClick={() => setQuick(false)}>
+                    {t("Advanced settings", "高级设置")}
+                  </button>
+                </>
+              ) : (
+                <>
+                  {!existing && (
+                    <label>
+                      {t("Platform template", "平台模板")}
+                      <select
+                        defaultValue={
+                          choices.find((c) => c.platform === draft.platform)
+                            ?.id ?? ""
+                        }
+                        onChange={(e) => {
+                          const choice = choices.find(
+                            (a) => a.id === e.target.value,
+                          );
+                          edit(
+                            choice
+                              ? { ...choice, id: crypto.randomUUID() }
+                              : blank(),
+                          );
+                          setRemember(false);
+                          setError("");
+                        }}
                       >
-                        {t("Remove", "移除")}
-                      </button>
-                    </div>
-                  </section>
-                );
-              })}
-              <button
-                type="button"
-                disabled={draft.fields.length >= 32}
-                onClick={() => patch({ fields: [...draft.fields, field()] })}
-              >
-                + {t("Add field", "添加字段")}
-              </button>
-              <div className="pair">
-                <label>
-                  {t("Expires", "到期日期")}
-                  <input
-                    type="date"
-                    value={draft.expires}
-                    onChange={(e) => patch({ expires: e.target.value })}
-                  />
-                </label>
-                <label>
-                  {t("Notes", "备注")}
-                  <input
-                    maxLength={500}
-                    value={draft.notes}
-                    onChange={(e) => patch({ notes: e.target.value })}
-                  />
-                </label>
-              </div>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={draft.primary}
-                  onChange={(e) => patch({ primary: e.target.checked })}
-                />
-                {t("Default for this platform", "设为此平台的默认账号")}
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={remember}
-                  onChange={(e) => setRemember(e.target.checked)}
-                />
-                {t(
-                  "Save field definitions as a template (no values)",
-                  "保存为平台模板（不含字段值）",
-                )}
-              </label>
+                        <option value="">
+                          {t("Custom platform", "自定义平台")}
+                        </option>
+                        {choices.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.platform}
+                            {vault!.templates.includes(a)
+                              ? t(" · Saved", " · 已保存")
+                              : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  <div className="pair">
+                    <label>
+                      {t("Account name", "账号名称")}
+                      <input
+                        required
+                        maxLength={80}
+                        value={draft.name}
+                        onChange={(e) => patch({ name: e.target.value })}
+                      />
+                    </label>
+                    <label>
+                      {t("Platform", "平台名称")}
+                      <input
+                        required
+                        maxLength={80}
+                        value={draft.platform}
+                        onChange={(e) => patch({ platform: e.target.value })}
+                      />
+                    </label>
+                    <label>
+                      {t("Category", "分类")}
+                      <select
+                        value={draft.category}
+                        onChange={(e) => patch({ category: e.target.value })}
+                      >
+                        {Object.entries(categories).map(([id, label]) => (
+                          <option key={id} value={id}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      {t("Authentication", "认证方式")}
+                      <select
+                        value={draft.auth}
+                        onChange={(e) => {
+                          const auth = e.target.value;
+                          if (
+                            draft.fields.some((f) => f.value || f.saved) &&
+                            !confirm(
+                              t(
+                                "Replace all fields with empty defaults?",
+                                "将所有字段替换为空白默认字段？",
+                              ),
+                            )
+                          )
+                            return;
+                          patch({ auth, fields: methods[auth]() });
+                        }}
+                      >
+                        {Object.keys(methods).map((name) => (
+                          <option key={name}>{name}</option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                  <label>
+                    {t("Service URL (optional)", "服务地址（可选）")}
+                    <input
+                      type="url"
+                      maxLength={512}
+                      placeholder="https://api.example.com"
+                      value={draft.endpoint}
+                      onChange={(e) => patch({ endpoint: e.target.value })}
+                    />
+                  </label>
+                  {system && (
+                    <p>
+                      {t(
+                        "For an environment reference, leave the value blank and enter the variable name. Only a local Python caller resolves it.",
+                        "如需引用环境变量，请留空字段值并填写变量名。仅在本地 Python 调用时读取。",
+                      )}
+                    </p>
+                  )}
+                  {draft.fields.map((f, i) => {
+                    const kept =
+                      f.saved ||
+                      !!(
+                        f.secret &&
+                        f.value &&
+                        existing?.fields.some(
+                          (original) =>
+                            original.secret && original.value === f.value,
+                        )
+                      );
+                    const change = (part: Partial<typeof f>) =>
+                      patch({
+                        fields: draft.fields.map((v, j) =>
+                          i === j ? { ...v, ...part } : v,
+                        ),
+                      });
+                    return (
+                      <section key={i}>
+                        <div className="pair">
+                          <label>
+                            {t("Field name", "字段名")}
+                            <input
+                              required
+                              maxLength={80}
+                              disabled={!!f.saved}
+                              value={f.key}
+                              onChange={(e) => change({ key: e.target.value })}
+                            />
+                          </label>
+                          <label>
+                            {t("Value", "字段值")}
+                            {f.required ? " *" : ""}
+                            <input
+                              type={f.secret ? "password" : "text"}
+                              autoComplete="new-password"
+                              maxLength={8192}
+                              required={
+                                f.required && !kept && !(system && f.env)
+                              }
+                              disabled={kept}
+                              placeholder={
+                                kept ? t("Saved", "已保存") : undefined
+                              }
+                              value={kept ? "" : f.value}
+                              onChange={(e) =>
+                                change({ value: e.target.value })
+                              }
+                            />
+                          </label>
+                        </div>
+                        <div className="options">
+                          {kept && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                change({ value: "", saved: false })
+                              }
+                            >
+                              {t("Replace", "替换")}
+                            </button>
+                          )}
+                          <input
+                            aria-label={t("Environment variable", "环境变量")}
+                            maxLength={100}
+                            placeholder={t(
+                              "Environment variable (optional)",
+                              "环境变量（可选）",
+                            )}
+                            value={f.env}
+                            onChange={(e) => change({ env: e.target.value })}
+                          />
+                          <label>
+                            <input
+                              type="checkbox"
+                              checked={f.secret}
+                              disabled={!!f.saved || (f.secret && !!f.value)}
+                              onChange={(e) =>
+                                change({ secret: e.target.checked })
+                              }
+                            />
+                            {t("Secret", "敏感")}
+                          </label>
+                          <label>
+                            <input
+                              type="checkbox"
+                              checked={f.required}
+                              onChange={(e) =>
+                                change({ required: e.target.checked })
+                              }
+                            />
+                            {t("Required", "必填")}
+                          </label>
+                          <button
+                            type="button"
+                            disabled={draft.fields.length === 1}
+                            onClick={() =>
+                              patch({
+                                fields: draft.fields.filter((_, j) => i !== j),
+                              })
+                            }
+                          >
+                            {t("Remove", "移除")}
+                          </button>
+                        </div>
+                      </section>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    disabled={draft.fields.length >= 32}
+                    onClick={() =>
+                      patch({ fields: [...draft.fields, field()] })
+                    }
+                  >
+                    + {t("Add field", "添加字段")}
+                  </button>
+                  <div className="pair">
+                    <label>
+                      {t("Expires", "到期日期")}
+                      <input
+                        type="date"
+                        value={draft.expires}
+                        onChange={(e) => patch({ expires: e.target.value })}
+                      />
+                    </label>
+                    <label>
+                      {t("Notes", "备注")}
+                      <input
+                        maxLength={500}
+                        value={draft.notes}
+                        onChange={(e) => patch({ notes: e.target.value })}
+                      />
+                    </label>
+                  </div>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={draft.primary}
+                      onChange={(e) => patch({ primary: e.target.checked })}
+                    />
+                    {t("Default for this platform", "设为此平台的默认账号")}
+                  </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={remember}
+                      onChange={(e) => setRemember(e.target.checked)}
+                    />
+                    {t(
+                      "Save field definitions as a template (no values)",
+                      "保存为平台模板（不含字段值）",
+                    )}
+                  </label>
+                </>
+              )}
               <footer>
                 <button type="button" onClick={reset}>
                   {t("Cancel", "取消")}
@@ -536,16 +715,19 @@ export function Credentials({ back, close }: Props) {
                     </option>
                   ))}
                 </select>
-                <button
-                  onClick={() => {
-                    setActive(undefined);
-                    reset();
-                  }}
-                >
-                  {t("Lock", "锁定")}
-                </button>
+                {browser && (
+                  <button
+                    onClick={() => {
+                      setActive(undefined);
+                      reset();
+                    }}
+                  >
+                    {t("Lock", "锁定")}
+                  </button>
+                )}
                 <button
                   className="primary"
+                  disabled={system && !native}
                   onClick={() => {
                     reset();
                     edit({ ...blank(), category: filter || "custom" });
@@ -555,16 +737,25 @@ export function Credentials({ back, close }: Props) {
                 </button>
               </div>
               <p>
-                {t(
-                  "Local records only. Saving does not connect to a provider or give an Agent access.",
-                  "仅管理本地凭证。保存不会连接平台或授权 Agent 使用。",
-                )}
+                {system
+                  ? native === undefined
+                    ? t("Checking system storage…", "正在检查系统存储…")
+                    : native === null
+                      ? unavailable
+                      : t(
+                          "Encrypted locally with a key held by the OS. Saving does not connect to providers.",
+                          "本地加密保存，密钥由系统钥匙串管理。保存不会连接平台。",
+                        )
+                  : browser
+                    ? t(
+                        "Encrypted in this browser. Lock before sharing this device.",
+                        "加密保存在当前浏览器中。",
+                      )
+                    : t(
+                        "Kept in memory until you reload or close this tab.",
+                        "仅保存在内存中，刷新或关闭标签页后清除。",
+                      )}
               </p>
-              {!rows?.length && (
-                <section>
-                  {t("No credentials in this category.", "当前分类暂无凭证。")}
-                </section>
-              )}
               {rows?.map((a) => (
                 <section key={a.id}>
                   <div className="bar">
@@ -587,9 +778,11 @@ export function Credentials({ back, close }: Props) {
                   </p>
                   <footer>
                     <button onClick={() => edit(a)}>{t("Edit", "编辑")}</button>
-                    <button onClick={() => exportAccount(a)}>
-                      {t("Export for Python", "导出给 Python")}
-                    </button>
+                    {!system && (
+                      <button onClick={() => exportAccount(a)}>
+                        {t("Export for Python", "导出给 Python")}
+                      </button>
+                    )}
                     <button
                       onClick={() => {
                         if (
@@ -610,6 +803,44 @@ export function Credentials({ back, close }: Props) {
                   </footer>
                 </section>
               ))}
+              <div className="credential-platforms">
+                {builtins
+                  .filter(
+                    (p) =>
+                      (!filter || filter === p.category) &&
+                      !rows?.some((a) => a.platform === p.platform),
+                  )
+                  .map((p) => (
+                    <div key={p.id}>
+                      <strong>{p.platform}</strong>
+                      <span>{categories[p.category]}</span>
+                      <button
+                        disabled={system && !native}
+                        aria-label={t("Add ", "添加 ") + p.platform}
+                        onClick={() => {
+                          reset();
+                          setQuick(true);
+                          edit({
+                            ...p,
+                            id: crypto.randomUUID(),
+                            name: p.platform,
+                          });
+                        }}
+                      >
+                        + {t("Add", "添加")}
+                      </button>
+                    </div>
+                  ))}
+                <button
+                  disabled={system && !native}
+                  onClick={() => {
+                    reset();
+                    edit(blank());
+                  }}
+                >
+                  + {t("Custom platform", "自定义平台")}
+                </button>
+              </div>
               {!!vault!.templates.length && (
                 <details>
                   <summary>{t("Saved templates", "已保存模板")}</summary>
@@ -633,34 +864,36 @@ export function Credentials({ back, close }: Props) {
                   ))}
                 </details>
               )}
-              {!vault!.accounts.length && !vault!.templates.length && (
-                <button
-                  onClick={async () => {
-                    if (
-                      !confirm(
-                        t(
-                          "Remove the empty vault and its password?",
-                          "移除空凭证库及密码？",
-                        ),
+              {browser &&
+                !vault!.accounts.length &&
+                !vault!.templates.length && (
+                  <button
+                    onClick={async () => {
+                      if (
+                        !confirm(
+                          t(
+                            "Remove the empty vault and its password?",
+                            "移除空凭证库及密码？",
+                          ),
+                        )
                       )
-                    )
-                      return;
-                    setBusy(true);
-                    try {
-                      await storage({ previous: box, next: null });
-                      setActive(undefined);
-                      setBox(null);
-                      reset();
-                    } catch {
-                      setError(loadError);
-                    } finally {
-                      setBusy(false);
-                    }
-                  }}
-                >
-                  {t("Remove empty vault", "移除空凭证库")}
-                </button>
-              )}
+                        return;
+                      setBusy(true);
+                      try {
+                        await storage({ previous: box ?? null, next: null });
+                        setActive(undefined);
+                        setBox(null);
+                        reset();
+                      } catch {
+                        setError(loadError);
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    {t("Remove empty vault", "移除空凭证库")}
+                  </button>
+                )}
               <button onClick={back}>
                 {t("Back to settings", "返回设置")}
               </button>
