@@ -37,7 +37,9 @@ export function PythonRunSummary({
             ? `${single.compiled.qubits} qubits · ${single.compiled.instructions.length.toLocaleString()} operations · depth ${single.compiled.depth.toLocaleString()}`
             : `${rows.length} collected circuits`}
         </span>
-        {!current && <small>Previous source · your draft is unchanged</small>}
+        {!current && (
+          <small role="status">Previous source · your draft is unchanged</small>
+        )}
         {["failed", "partial"].includes(run.collection_status || "") && (
           <small>
             Some results need attention · see collection details below

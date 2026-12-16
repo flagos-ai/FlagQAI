@@ -9,6 +9,11 @@ import {
 
 const editor = (page) =>
   page.getByRole("textbox", { name: "Quantum model code editor" });
+const previousSourceStatus = (page) =>
+  page
+    .getByRole("region", { name: "Run result summary" })
+    .getByRole("status")
+    .filter({ hasText: "Previous source" });
 const draft = "# Newer unsaved draft — preserve this\nprint('my work')\n";
 const bell = `import flagquantum as fq
 circuit = fq.Circuit(2).h(0).cx(0, 1)
@@ -946,17 +951,10 @@ test("project files, native Agent edits, draft review and multi-file SDK snapsho
   expect(Object.keys(record.job.result.counts).sort()).toEqual(["01", "10"]);
   await expect(page.getByText("Run complete", { exact: true })).toBeVisible();
   await editor(page).fill(local + "# changed after run\n");
-  await expect(
-    page
-      .getByRole("status")
-      .filter({ hasText: "These results are from an earlier snapshot" }),
-  ).toBeVisible();
+  const staleResult = previousSourceStatus(page);
+  await expect(staleResult).toBeVisible();
   await editor(page).fill(local);
-  await expect(
-    page
-      .getByRole("status")
-      .filter({ hasText: "These results are from an earlier snapshot" }),
-  ).toHaveCount(0);
+  await expect(staleResult).toHaveCount(0);
   await openCircuit(page, final);
   await openProgramMetadata(page);
   await expect(
@@ -1863,9 +1861,7 @@ test("failed run → Agent repair → review and undo → changed SDK result rem
     .getByRole("button", { name: "Accept Agent changes", exact: true })
     .click();
   await expect(editor(page)).toHaveValue(repaired.source);
-  const staleResult = page
-    .getByRole("status")
-    .filter({ hasText: "These results are from an earlier snapshot" });
+  const staleResult = previousSourceStatus(page);
   await expect(staleResult).toHaveCount(0);
   await page
     .getByRole("button", { name: "Undo Agent change", exact: true })
