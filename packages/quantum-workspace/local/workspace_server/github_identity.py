@@ -1,4 +1,4 @@
-"""Account-bound GitHub.com PR review. No global account switches or Git writes."""
+"""Account-bound GitHub.com PR and push review. No global account switches."""
 from http.client import HTTPSConnection
 import json
 import os
@@ -10,6 +10,7 @@ import threading
 import time
 from urllib.parse import quote
 
+from . import github_transport
 from .source_control import Repository
 
 LOGIN = r'[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?'
@@ -42,7 +43,10 @@ def repository(projects, project):
     branch = read('symbolic-ref', '--short', '-q', 'HEAD')
     sha = read('rev-parse', '--verify', 'HEAD')
     require(branch and re.fullmatch('[a-f0-9]{40}', sha), 'branch')
+    username = read('config', '--get', 'user.name')
+    email = read('config', '--get', 'user.email')
     return dict(project=project, repo=name, branch=branch, sha=sha,
+                configuredAuthor=f'{username} <{email}>' if username and email else '',
                 author=read('log', '-1', '--format=%an <%ae>', 'HEAD'))
 
 
@@ -129,6 +133,53 @@ class GitHub:
         return login, user, token, prefix + '/pulls', dict(title=title, body=body, head=head,
                                                            base=base, draft=True)
 
+    def transport(self, data):
+        identity = data.get('identity')
+        require(isinstance(identity, str), 'auth')
+        fingerprint = data.get('fingerprint')
+        if not fingerprint:
+            return self.identity(identity)
+        require(isinstance(fingerprint, str) and re.fullmatch(r'SHA256:[A-Za-z0-9+/]{43}', fingerprint), 'ssh')
+        if identity.startswith(('gh:', 'ssh:')):
+            login = identity.split(':', 1)[1]
+        else:
+            login = next((a['login'] for a in self.accounts() if a['id'] == identity), '')
+        require(re.fullmatch(LOGIN, login), 'auth')
+        try:
+            github_transport.check_ssh(fingerprint, login)
+        except Exception:
+            raise Refused('ssh') from None
+        return login, (login.lower(), fingerprint), None
+
+    def browse(self, data):
+        current = repository(self.projects, data['project'])
+        require(current == data.get('context'), 'changed')
+        kind = data.get('kind')
+        routes = {'PR': ('pulls', 'pull'), 'CI': ('actions/runs', 'actions/runs'),
+                  'Issues': ('issues', 'issues'), 'Releases': ('releases', 'releases/tag')}
+        require(kind in routes)
+        _, _, token = self.identity(data.get('identity'))
+        endpoint, page = routes[kind]
+        repo = current['repo']
+        result = api(token, '/repos/' + repo + '/' + endpoint + '?per_page=20')
+        entries = result['workflow_runs'] if kind == 'CI' else result
+        links = []
+        for item in entries:
+            if kind == 'Issues' and 'pull_request' in item:
+                continue
+            if kind == 'CI':
+                name = str(item.get('name')) + ' · ' + str(item.get('conclusion') or item.get('status'))
+                key = str(item['id'])
+            elif kind == 'Releases':
+                key = item['tag_name']
+                name = item.get('name') or key
+            else:
+                key = str(item['number'])
+                name = '#' + key + ' ' + item['title']
+            if key not in ('', '.', '..'):
+                links.append(dict(label=name[:200], url='https://github.com/' + repo + '/' + page + '/' + quote(key, safe='')))
+        return {'links': links}
+
     def request(self, data):
         require(isinstance(data, dict))
         action = data.get('action')
@@ -138,8 +189,20 @@ class GitHub:
             return {'accounts': self.accounts()}
         if action == 'discover':
             return {'accounts': discover()}
-        if action == 'review':
-            login, user, _, _, _ = self.verify(data)
+        if action == 'keys':
+            return {'keys': list(github_transport.public_keys())}
+        if action == 'check':
+            return {'login': self.transport(data)[0]}
+        if action == 'browse':
+            return self.browse(data)
+        if action in ('review', 'reviewPush'):
+            if action == 'reviewPush':
+                current = repository(self.projects, data['project'])
+                require(current == data.get('context'), 'changed')
+                require(re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_./-]{0,199}', current['branch']))
+                login, user, _ = self.transport(data)
+            else:
+                login, user, _, _, _ = self.verify(data)
             nonce = secrets.token_urlsafe(32)
             now = time.monotonic()
             with self.lock:
@@ -147,11 +210,22 @@ class GitHub:
                 require(len(self.pending) < 32, 'busy')
                 self.pending[nonce] = (now + 180, user, data)
             return dict(login=login, ticket=nonce)
-        require(action == 'create')
+        require(action in ('push', 'create'))
         with self.lock:
             pending = self.pending.pop(data.get('ticket'), None)
         require(pending and pending[0] > time.monotonic(), 'expired')
         _, expected, plan = pending
+        require((plan['action'] == 'reviewPush') == (action == 'push'), 'expired')
+        if action == 'push':
+            current = repository(self.projects, plan['project'])
+            require(current == plan['context'], 'changed')
+            login, user, token = self.transport(plan)
+            require(user == expected, 'mismatch')
+            try:
+                github_transport.publish(self.projects, current, login, token, plan.get('fingerprint'))
+            except Exception:
+                raise Refused('push') from None
+            return dict(login=login)
         login, user, token, path, payload = self.verify(plan)
         require(user == expected, 'mismatch')
         try:

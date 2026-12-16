@@ -199,6 +199,12 @@ export function AgentPanel({
     pr?: string;
   }>();
   const [githubName, setGithubName] = useState("");
+  const [routeVersion, refreshRoutes] = useState(0);
+  useEffect(() => {
+    const refresh = () => refreshRoutes((v) => v + 1);
+    window.addEventListener("fq-github-routes", refresh);
+    return () => window.removeEventListener("fq-github-routes", refresh);
+  }, []);
   const githubScope = JSON.stringify([project?.id, agent.session?.id]);
   useEffect(() => {
     showGithub(undefined);
@@ -518,6 +524,7 @@ export function AgentPanel({
         if (!current) return;
         const saved = readGithubBindings(
           bindingKeys(repo, agent.session?.id ?? "", prNumber),
+          repo.repo,
         );
         setGithubName(route(Object.values(saved), saved).account?.login ?? "");
       })
@@ -527,7 +534,7 @@ export function AgentPanel({
     return () => {
       current = false;
     };
-  }, [githubScope, prNumber, githubIntent]);
+  }, [githubScope, prNumber, githubIntent, routeVersion]);
   const slashQuery = prIntent ? null : commandQuery(draft);
   const commands = matchCommands(draft);
   const selectedIndex = Math.min(

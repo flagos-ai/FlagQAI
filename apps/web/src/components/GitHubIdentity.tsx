@@ -6,6 +6,8 @@ import { useLocale } from "./Locale";
 import {
   readGithubBindings as read,
   bindingKeys,
+  profiles,
+  profilesKey,
   route,
   type Bindings,
   type Identity,
@@ -35,6 +37,9 @@ export function GitHubIdentity({
     task: t("Next PR", "下一次 PR"),
     session: t("This chat", "当前会话"),
     branch: t("This branch", "当前分支"),
+    project: t("This project", "当前项目"),
+    organization: t("This organization", "当前组织"),
+    global: t("GitHub.com default", "GitHub.com 全局默认"),
     repository: t("Repository default", "仓库默认"),
   };
   const [scope, setScope] = useState<Scope>("task");
@@ -53,20 +58,34 @@ export function GitHubIdentity({
   const [loaded, load] = useState(false);
   const [checked, check] = useState(false);
   const keys = repo && bindingKeys(repo, session, intent.pr);
-  const choices = [...accounts];
-  if (!checked)
-    for (const binding of Object.values(bindings)) {
-      if (
-        binding?.id?.startsWith("gh:") &&
-        !choices.some((a) => a.id === binding.id)
-      )
-        choices.push(binding);
-    }
+  const registered = profiles();
+  const choices = [
+    ...accounts,
+    ...registered.filter(
+      (a) =>
+        a.id.startsWith("ssh:") ||
+        (!checked &&
+          a.id.startsWith("gh:") &&
+          !accounts.some((b) => a.id === b.id)),
+    ),
+  ];
   const automatic = route(choices, bindings, intent.login);
   const selected =
     picked === undefined
       ? automatic.account
       : choices.find((a) => a.id === picked);
+  const profile = registered.find(
+    (a) => a.id === selected?.id && a.login === selected.login,
+  );
+  const sshOnly = selected?.id.startsWith("ssh:");
+  const mismatch = !!(
+    intent.login &&
+    selected &&
+    intent.login.toLowerCase() !== selected.login.toLowerCase()
+  );
+  const [push, setPush] = useState<{ ticket: string; login: string }>();
+  const [pushed, setPushed] = useState("");
+  const [links, setLinks] = useState<{ label: string; url: string }[]>([]);
   const errors: Record<string, string> = {
     origin: t(
       "Use a GitHub.com origin without embedded credentials.",
@@ -97,6 +116,14 @@ export function GitHubIdentity({
       "Check repository access and the published branch.",
       "请检查仓库权限及远程分支。",
     ),
+    ssh: t(
+      "Check the SSH agent, key and trusted GitHub host key.",
+      "请检查 SSH 代理、公钥及 GitHub 主机信任。",
+    ),
+    push: t(
+      "Check the remote branch before retrying. No force push was attempted.",
+      "请先检查远程分支状态。未尝试强制推送。",
+    ),
     uncertain: t(
       "Check GitHub before retrying. The PR may already exist.",
       "请先到 GitHub 检查，PR 可能已经创建。",
@@ -118,7 +145,7 @@ export function GitHubIdentity({
         .then((result) => {
           if (current) {
             setRepo(result);
-            bind(read(bindingKeys(result, session, intent.pr)));
+            bind(read(bindingKeys(result, session, intent.pr), result.repo));
           }
         })
         .catch((e) => {
@@ -139,6 +166,8 @@ export function GitHubIdentity({
     };
   }, [project, session]);
   async function discover() {
+    setLinks([]);
+    setPushed("");
     wait(true);
     fail("");
     try {
@@ -148,6 +177,16 @@ export function GitHubIdentity({
         ...result.accounts,
       ]);
       check(true);
+      localStorage.setItem(
+        profilesKey,
+        JSON.stringify([
+          ...registered.filter((a) => !a.id.startsWith("gh:")),
+          ...result.accounts.map((a) => ({
+            ...registered.find((b) => a.id === b.id),
+            ...a,
+          })),
+        ]),
+      );
       if (!result.accounts.length)
         fail(
           t(
@@ -162,18 +201,65 @@ export function GitHubIdentity({
     }
   }
   function remember(remove = false) {
+    setLinks([]);
+    setPushed("");
     if (!keys || !keys[scope] || (!selected && !remove)) return;
     try {
       const store = scope === "task" ? sessionStorage : localStorage;
       if (remove) store.removeItem(keys[scope]);
-      else store.setItem(keys[scope], JSON.stringify(selected));
-      const updated = read(keys);
+      else
+        store.setItem(
+          keys[scope],
+          JSON.stringify({
+            id: selected!.id,
+            login: selected!.login,
+            name: selected!.name,
+          }),
+        );
+      const updated = read(keys, repo!.repo);
       bind(updated);
       pick(undefined);
       fail("");
       onChange(route(choices, updated).account?.login ?? "");
     } catch (e) {
       report(e);
+    }
+  }
+  async function remote(action: string) {
+    if (!repo || !selected || busy || mismatch) return;
+    wait(true);
+    fail("");
+    setPushed("");
+    setLinks([]);
+    try {
+      if (action === "push") {
+        const result = await call<{ login: string }>("push", {
+          ticket: push!.ticket,
+        });
+        setPushed(result.login);
+        setPush(undefined);
+      } else if (action === "reviewPush") {
+        setPush(
+          await call<{ login: string; ticket: string }>(action, {
+            project,
+            context: repo,
+            identity: selected.id,
+            fingerprint: profile?.fingerprint || undefined,
+          }),
+        );
+      } else {
+        const result = await call<{ links: { label: string; url: string }[] }>(
+          "browse",
+          { project, context: repo, identity: selected.id, kind: action },
+        );
+        setLinks(result.links);
+        if (!result.links.length) fail(t("No entries.", "暂无记录。"));
+      }
+    } catch (e) {
+      setPush(undefined);
+      report(e);
+    } finally {
+      wait(false);
     }
   }
   async function submit() {
@@ -257,8 +343,15 @@ export function GitHubIdentity({
                     {repo.branch} · {repo.sha.slice(0, 10)}
                   </p>
                   <p>
-                    {t("Commit author", "提交作者")} · {repo.author}
+                    {t("Last commit author", "最近一次提交作者")} ·{" "}
+                    {repo.author}
                   </p>
+                  {repo.configuredAuthor && (
+                    <p>
+                      {t("Git configuration", "Git 提交配置")} ·{" "}
+                      {repo.configuredAuthor}
+                    </p>
+                  )}
                 </section>
               ) : (
                 <p>
@@ -273,7 +366,27 @@ export function GitHubIdentity({
                       )}
                 </p>
               )}
-              {review ? (
+              {push ? (
+                <section>
+                  <strong>
+                    {t("Push to GitHub as", "推送到 GitHub，使用账号")} @
+                    {push.login}
+                  </strong>
+                  <p>
+                    {repo?.repo} · {repo?.sha.slice(0, 10)} → refs/heads/
+                    {repo?.branch}
+                  </p>
+                  <p>{profile?.fingerprint || selected?.name}</p>
+                  <footer>
+                    <button onClick={() => setPush(undefined)}>
+                      {t("Back", "返回")}
+                    </button>
+                    <button className="primary" onClick={() => remote("push")}>
+                      {t("Confirm push", "确认推送")}
+                    </button>
+                  </footer>
+                </section>
+              ) : review ? (
                 <>
                   <strong>
                     {t("Create draft PR as", "创建草稿 PR，使用账号")} @
@@ -327,14 +440,21 @@ export function GitHubIdentity({
                     {t("PR account", "PR 账号")}
                     <select
                       value={selected?.id ?? ""}
-                      onChange={(e) => pick(e.target.value)}
+                      onChange={(e) => {
+                        pick(e.target.value);
+                        setLinks([]);
+                        setPushed("");
+                        fail("");
+                      }}
                     >
                       <option value="">
                         {t("Choose an account", "请选择账号")}
                       </option>
                       {choices.map((a) => (
                         <option key={a.id} value={a.id}>
-                          @{a.login} · {a.name}
+                          @{a.login} ·{" "}
+                          {registered.find((b) => b.id === a.id)?.alias}{" "}
+                          {a.name}
                         </option>
                       ))}
                     </select>
@@ -345,7 +465,9 @@ export function GitHubIdentity({
                         ? t("This request", "本次指令")
                         : automatic.reason === "pr"
                           ? "PR #" + intent.pr
-                          : scopes[automatic.reason as Scope]}{" "}
+                          : automatic.reason === "pattern"
+                            ? t("Repository rule", "仓库规则")
+                            : scopes[automatic.reason as Scope]}{" "}
                       ·{" "}
                       {selected
                         ? "@" + selected.login
@@ -403,56 +525,106 @@ export function GitHubIdentity({
                           {t("Bind identity", "绑定身份")}
                         </button>
                       </footer>
-                      <details open={!!intent.title || !!intent.login}>
-                        <summary>{t("New draft PR", "新建草稿 PR")}</summary>
+                      {selected && !mismatch && (
+                        <section>
+                          <strong>GitHub · @{selected.login}</strong>
+                          <p>{profile?.fingerprint || selected.name}</p>
+                          <button
+                            disabled={sshOnly && !profile?.fingerprint}
+                            onClick={() => remote("reviewPush")}
+                          >
+                            {t("Review push", "核验推送")}
+                          </button>
+                          {pushed === selected.login && (
+                            <p>
+                              {t("Pushed as", "推送成功")} @{pushed}
+                            </p>
+                          )}
+                          {!sshOnly && (
+                            <div className="options">
+                              {["PR", "CI", "Issues", "Releases"].map(
+                                (kind) => (
+                                  <button
+                                    key={kind}
+                                    onClick={() => remote(kind)}
+                                  >
+                                    {kind}
+                                  </button>
+                                ),
+                              )}
+                            </div>
+                          )}
+                          {links.map((link) => (
+                            <a
+                              key={link.url}
+                              href={link.url}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              {link.label}
+                            </a>
+                          ))}
+                        </section>
+                      )}
+                      {sshOnly ? (
                         <p>
                           {t(
-                            "Same repository, already pushed branches only. Verify before publishing.",
-                            "仅支持同仓库已推送的分支。发布前将核对账号和提交。",
+                            "Select gh or PAT for API access.",
+                            "请使用 gh 或 PAT 访问 API。",
                           )}
                         </p>
-                        <label>
-                          {t("Target branch", "目标分支")}
-                          <input
-                            value={base}
-                            onChange={(e) => setBase(e.target.value)}
-                          />
-                        </label>
-                        <label>
-                          {t("Title", "标题")}
-                          <input
-                            maxLength={256}
-                            value={title}
-                            onChange={(e) => setTitle(e.target.value)}
-                          />
-                        </label>
-                        <label>
-                          {t("Description", "说明")}
-                          <textarea
-                            rows={4}
-                            maxLength={60000}
-                            value={body}
-                            onChange={(e) => setBody(e.target.value)}
-                          />
-                        </label>
-                        <button
-                          className="primary"
-                          disabled={
-                            !selected ||
-                            !title.trim() ||
-                            !base ||
-                            base === repo.branch ||
-                            !!(
-                              intent.login &&
-                              intent.login.toLowerCase() !==
-                                selected.login.toLowerCase()
-                            )
-                          }
-                          onClick={submit}
-                        >
-                          {t("Verify account and branch", "核验账号和分支")}
-                        </button>
-                      </details>
+                      ) : (
+                        <details open={!!intent.title || !!intent.login}>
+                          <summary>{t("New draft PR", "新建草稿 PR")}</summary>
+                          <p>
+                            {t(
+                              "Same repository, already pushed branches only. Verify before publishing.",
+                              "仅支持同仓库已推送的分支。发布前将核对账号和提交。",
+                            )}
+                          </p>
+                          <label>
+                            {t("Target branch", "目标分支")}
+                            <input
+                              value={base}
+                              onChange={(e) => setBase(e.target.value)}
+                            />
+                          </label>
+                          <label>
+                            {t("Title", "标题")}
+                            <input
+                              maxLength={256}
+                              value={title}
+                              onChange={(e) => setTitle(e.target.value)}
+                            />
+                          </label>
+                          <label>
+                            {t("Description", "说明")}
+                            <textarea
+                              rows={4}
+                              maxLength={60000}
+                              value={body}
+                              onChange={(e) => setBody(e.target.value)}
+                            />
+                          </label>
+                          <button
+                            className="primary"
+                            disabled={
+                              !selected ||
+                              !title.trim() ||
+                              !base ||
+                              base === repo.branch ||
+                              !!(
+                                intent.login &&
+                                intent.login.toLowerCase() !==
+                                  selected.login.toLowerCase()
+                              )
+                            }
+                            onClick={submit}
+                          >
+                            {t("Verify account and branch", "核验账号和分支")}
+                          </button>
+                        </details>
+                      )}
                     </>
                   )}
                   <p>

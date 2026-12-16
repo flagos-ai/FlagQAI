@@ -1179,7 +1179,7 @@ The optional `account["environment"]` mapping is returned as data. Avoid printin
 it or passing it wholesale to other processes. Removing a local record does not
 revoke an issued token or delete previously downloaded files.
 
-### GitHub identities and draft pull requests
+### GitHub accounts, routing, pushes and draft pull requests
 
 Open a local project whose Git origin is a GitHub.com repository. The repository
 and Git metadata must be inside the configured Agent workspace. In the Agent
@@ -1191,13 +1191,42 @@ matching, unexpired system records qualify. Use the minimum permissions needed
 to read branches and create pull requests. SSH authenticates Git operations
 separately and cannot identify the GitHub API user.
 
-Choose an account for the next PR, current chat, exact branch or repository.
+In **Credentials → System keychain → GitHub · Accounts and routing**, check
+CLI logins once to reuse their references, set display aliases and verify the
+API login. A PAT can be classic or fine-grained. Other hosting presets store
+credentials only. The GitHub integration is limited to github.com.
+
+Choose **List ssh-agent keys** to attach a loaded public key by SHA-256
+fingerprint or add a separate SSH account. The service supports RSA, Ed25519
+and ECDSA agent keys. It does not import private keys. **Verify SSH login**
+uses the selected agent identity and checks the GitHub greeting. GitHub must
+already be trusted in known_hosts. An SSH-only profile cannot call the API.
+
+Add a rule like `github.com/flagos-ai/*` or `github.com/BAAI-*/**`. One
+trailing wildcard is allowed on the owner. Exact repository names take
+priority over wildcard repositories, then exact owners over owner prefixes,
+then the longest prefix. Set project, organization and global defaults in
+the GitHub identity dialog. Browser metadata includes references, fingerprints,
+aliases and routing rules. Forgetting a reference does not log out of gh.
+Use the actual GitHub login in chat, even when the profile has an alias.
+
 The explicit login takes priority, followed by next PR, locally recorded PR
-identity, chat, branch and repository. Missing or ambiguous identities require
+identity, chat, branch, project, repository, matching rule, organization and
+GitHub.com default. Missing or ambiguous identities require
 a choice. The globally active CLI login, commit author and platform default do
 not determine the PR author. A binding stores an ID and login in this browser.
 Next-PR bindings are tab-scoped and consumed on successful creation. Other
 bindings persist in local storage for this origin. Clear bindings with **Unbind**.
+
+The selected account can list recent PRs, workflow runs, issues and releases
+and open them on GitHub. **Review push** checks the account before offering
+a one-use confirmation for the current commit and same-named branch on
+the GitHub.com origin. An attached SSH key selects SSH. Otherwise HTTPS
+uses the selected gh account or PAT. Push uses an isolated temporary bare
+repository without user URL rewrites, hooks or credential helpers. Use
+your regular Git tooling for Git LFS or required pre-push hooks. There is
+no force option, upstream change or automatic retry. Check the remote after
+an interrupted push.
 
 For example, type `/pr @alice Fix notebook layout` in the Agent composer to
 open local review. Short requests such as `open a PR as alice` also open it.
@@ -1206,7 +1235,7 @@ checks the authenticated GitHub user and published branch SHA twice, before
 review and again on confirmation. Confirmation expires after three minutes.
 The Web flow creates draft PRs only, from an already pushed branch in the same
 repository. It never switches the active CLI account, edits Git configuration,
-changes commit authors, pushes, or retries uncertain writes. Check GitHub
+changes commit authors, pushes during PR creation, or retries uncertain writes. Check GitHub
 before retrying after a connection loss.
 
 The dialog is the enforcement point for this workflow. Login hints for related

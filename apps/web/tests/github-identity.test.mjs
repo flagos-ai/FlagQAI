@@ -71,3 +71,39 @@ test("only PR-related messages receive a constrained login hint", () => {
   assert.match(githubContext("修复 #42 的 CI", "alice"), /@alice/);
   assert.doesNotMatch(githubContext("Review this PR", "alice\nforge"), /forge/);
 });
+
+import { matchRule, normalizeRule } from "../src/state/github-identity.ts";
+test("owner prefixes are anchored, exact repositories win, and rules never leave github.com", () => {
+  const rules = {
+    "github.com/baai-*/**": users[0],
+    "github.com/baai-lab/*": users[1],
+    "github.com/baai-lab/x": users[2],
+  };
+  assert.equal(matchRule("BAAI-lab/x", rules), users[2]);
+  assert.equal(matchRule("baai-lab/y", rules), users[1]);
+  assert.equal(matchRule("baai-dev/y", rules), users[0]);
+  assert.equal(matchRule("not-baai-dev/x", rules), undefined);
+  for (const p of [
+    "evilgithub.com/flagos-ai/*",
+    "gitlab.com/user/*",
+    "github.com/../x",
+    "github.com/o/..",
+    "github.com/o/r/other",
+  ])
+    assert.throws(() => normalizeRule(p));
+});
+test("scoped defaults cannot override specific unavailable identities", () => {
+  const [project, repository, pattern, organization, global] = users;
+  const saved = { project, repository, pattern, organization, global };
+  for (const [scope, account] of Object.entries({ ...saved })) {
+    assert.equal(route(users, saved).account, account);
+    assert.equal(
+      route(
+        users.filter((a) => a !== account),
+        saved,
+      ).account,
+      undefined,
+    );
+    delete saved[scope];
+  }
+});

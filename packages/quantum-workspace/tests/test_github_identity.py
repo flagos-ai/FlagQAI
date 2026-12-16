@@ -91,3 +91,71 @@ class GitHubTests(unittest.TestCase):
     def test_status_lists_only_authenticated_accounts(self):
         gh.gh.return_value = '{"hosts":{"github.com":[{"login":"one","state":"success"},{"login":"two","state":"error"}]}}'
         self.assertEqual(gh.discover(), [dict(id='gh:one', login='one', name='GitHub CLI')])
+
+    def test_push_is_pinned_and_cannot_reuse_a_pr_ticket(self):
+        plan = dict(self.plan, action='reviewPush')
+        with patch.object(gh.github_transport, 'publish') as publish:
+            ticket = self.service.request(self.plan)['ticket']
+            with self.assertRaisesRegex(gh.Refused, 'expired'):
+                self.service.request(dict(action='push', ticket=ticket))
+            ticket = self.service.request(plan)['ticket']
+            publish.assert_not_called()
+            self.user = 22
+            with self.assertRaisesRegex(gh.Refused, 'mismatch'):
+                self.service.request(dict(action='push', ticket=ticket))
+            publish.assert_not_called()
+            ticket = self.service.request(plan)['ticket']
+            data = dict(action='push', ticket=ticket, identity='gh:other')
+            self.assertEqual(self.service.request(data), {'login': 'personal'})
+            self.assertEqual(publish.call_args.args[1:4], (self.context, 'personal', 'fake_token'))
+            with self.assertRaisesRegex(gh.Refused, 'expired'):
+                self.service.request(data)
+
+    def test_real_git_push_uses_exact_sha_and_isolated_config(self):
+        transport = gh.github_transport
+        dest = self.service.projects.root / 'destination.git'
+        self.git('init', '--bare', str(dest))
+        run = transport.run
+        def local(args, cwd, env):
+            if 'push' in args:
+                self.assertEqual(args[-2], 'https://github.com/lab/example.git')
+                self.assertNotIn('fake_token', str(args))
+                self.assertEqual(env['GIT_CONFIG_GLOBAL'], gh.os.devnull)
+                self.assertNotIn('--force', args)
+                args[-2] = str(dest)
+                env['GIT_ALLOW_PROTOCOL'] = 'file'
+            return run(args, cwd, env)
+        with patch.object(transport, 'run', local):
+            ticket = self.service.request(dict(self.plan, action='reviewPush'))['ticket']
+            self.service.request(dict(action='push', ticket=ticket))
+        sha = subprocess.check_output(['git', '--git-dir', str(dest), 'rev-parse', 'refs/heads/feature/a'])
+        self.assertEqual(sha.decode().strip(), self.context['sha'])
+
+    def test_agent_reference_is_verified_without_api_tokens(self):
+        transport = gh.github_transport
+        def local(args, cwd, env):
+            if args[0] == 'ssh-add':
+                return Mock(stdout=b'ssh-ed25519 YWJj user-comment')
+            self.assertEqual(args[-1], 'git@github.com')
+            self.assertIn('-oStrictHostKeyChecking=yes', args)
+            self.assertIn('-oIdentitiesOnly=yes', args)
+            self.assertEqual(Path(args[args.index('-i')+1]).read_bytes(), b'ssh-ed25519 YWJj\n')
+            return Mock(returncode=1, stdout=b'', stderr=b"Hi Personal! You've successfully authenticated, but GitHub does not provide shell access.")
+        with patch.object(transport, 'run', local):
+            key, = self.service.request(dict(action='keys'))['keys']
+            self.assertTrue(key.startswith('SHA256:'))
+            data = dict(action='check', identity='ssh:personal', fingerprint=key)
+            self.assertEqual(self.service.request(data), dict(login='personal'))
+            for wrong in (dict(identity='ssh:other'), dict(fingerprint='/some/key')):
+                with self.assertRaisesRegex(gh.Refused, 'ssh'):
+                    self.service.request({**data, **wrong})
+        gh.gh.assert_not_called()
+
+    def test_browse_limits_destinations(self):
+        plan = dict(self.plan, action='browse', kind='CI')
+        with patch.object(gh, 'api', side_effect=[dict(login='personal', id=10),
+                dict(workflow_runs=[dict(id=7, name='unit', conclusion='failure', html_url='https://invalid')])]):
+            self.assertEqual(self.service.request(plan)['links'], [
+                dict(label='unit · failure', url='https://github.com/lab/example/actions/runs/7')])
+        with self.assertRaises(gh.Refused):
+            self.service.request(dict(plan, kind='https://invalid'))

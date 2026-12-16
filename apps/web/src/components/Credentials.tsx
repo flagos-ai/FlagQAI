@@ -1,3 +1,4 @@
+import { GitHubAccounts } from "./GitHubAccounts";
 import { useState, useEffect, useMemo } from "react";
 import { Modal } from "./Modal";
 import { CloseButton } from "./CloseButton";
@@ -36,6 +37,7 @@ export function Credentials({ back, close }: Props) {
   const { chinese: cn } = useLocale();
   const t = (en: string, zh: string) => (cn ? zh : en);
   const categories: Record<string, string> = {
+    cloud: t("Cloud services", "云服务"),
     git: t("Source control", "代码托管"),
     quantum: t("Quantum cloud", "量子云"),
     model: t("AI models", "AI 模型"),
@@ -404,8 +406,8 @@ export function Credentials({ back, close }: Props) {
               {draft.auth === "GitHub PAT" && (
                 <p>
                   {t(
-                    "Only system keychain accounts can create PRs. Use a fine-grained token for the intended repository.",
-                    "仅系统钥匙串中的账号可用于创建 PR。建议使用限定仓库的细粒度 Token。",
+                    "Only system keychain accounts can create PRs. Fine-grained and classic PATs are supported. Prefer a repository-scoped token.",
+                    "仅系统钥匙串中的账号可用于创建 PR。支持细粒度和经典 PAT，建议限定仓库。",
                   )}
                 </p>
               )}
@@ -700,14 +702,16 @@ export function Credentials({ back, close }: Props) {
                       />
                     </label>
                   </div>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={draft.primary}
-                      onChange={(e) => patch({ primary: e.target.checked })}
-                    />
-                    {t("Default for this platform", "设为此平台的默认账号")}
-                  </label>
+                  {draft.platform !== "GitHub" && (
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={draft.primary}
+                        onChange={(e) => patch({ primary: e.target.checked })}
+                      />
+                      {t("Default for this platform", "设为此平台的默认账号")}
+                    </label>
+                  )}
                   <label>
                     <input
                       type="checkbox"
@@ -784,11 +788,28 @@ export function Credentials({ back, close }: Props) {
                         "仅保存在内存中，刷新或关闭标签页后清除。",
                       )}
               </p>
+              {system && (!filter || filter === "git") && (
+                <GitHubAccounts
+                  accounts={vault?.accounts ?? []}
+                  available={!!native}
+                  add={() => {
+                    reset();
+                    setQuick(true);
+                    edit({
+                      ...builtins.find((p) => p.platform === "GitHub")!,
+                      id: crypto.randomUUID(),
+                      name: "",
+                    });
+                  }}
+                />
+              )}
               {rows?.map((a) => (
                 <section key={a.id}>
                   <div className="bar">
                     <strong>{a.name}</strong>
-                    {a.primary && <b>{t("Default", "默认")}</b>}
+                    {a.primary && a.platform !== "GitHub" && (
+                      <b>{t("Default", "默认")}</b>
+                    )}
                   </div>
                   <p>
                     {a.platform} · {a.auth} · {a.fields.length}{" "}
@@ -836,7 +857,8 @@ export function Credentials({ back, close }: Props) {
                   .filter(
                     (p) =>
                       (!filter || filter === p.category) &&
-                      !rows?.some((a) => a.platform === p.platform),
+                      (p.platform === "GitHub" ||
+                        !rows?.some((a) => a.platform === p.platform)),
                   )
                   .map((p) => (
                     <div key={p.id}>
