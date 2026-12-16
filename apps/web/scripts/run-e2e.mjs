@@ -1,5 +1,5 @@
 // Isolated CI browser acceptance: no provider credentials or model requests.
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
@@ -7,8 +7,10 @@ import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const control = await mkdtemp(join(tmpdir(), "flagqai-e2e-control-"));
+// Keep one isolated SDK host per concurrent browser project.
+const count = process.env.CI ? 3 : 1;
 const reservations = [];
-for (let i = 0; i < 3; i++) {
+for (let i = 0; i < count * 3; i++) {
   const server = createServer();
   await new Promise((resolve, reject) => {
     server.once("error", reject);
@@ -20,6 +22,17 @@ const ports = reservations.map((server) => server.address().port);
 await Promise.all(
   reservations.map((server) => new Promise((resolve) => server.close(resolve))),
 );
+const hosts = [];
+for (let i = 0; i < count; i++) {
+  const directory = join(control, String(i));
+  await mkdir(directory);
+  hosts.push({
+    FQ_E2E_CONTROL_DIR: directory,
+    FQ_TEST_PORT: String(ports[i * 3]),
+    FQ_TEST_AGENT_PORT: String(ports[i * 3 + 1]),
+    FQ_TEST_PROXY_PORT: String(ports[i * 3 + 2]),
+  });
+}
 const child = spawn(
   process.execPath,
   [
@@ -32,10 +45,8 @@ const child = spawn(
     stdio: "inherit",
     env: {
       ...process.env,
-      FQ_E2E_CONTROL_DIR: control,
-      FQ_TEST_PORT: String(ports[0]),
-      FQ_TEST_AGENT_PORT: String(ports[1]),
-      FQ_TEST_PROXY_PORT: String(ports[2]),
+      ...hosts[0],
+      FQ_TEST_HOSTS: JSON.stringify(hosts),
     },
   },
 );

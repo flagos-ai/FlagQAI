@@ -290,7 +290,7 @@ finally:
                         any(not isinstance(path, str) or len(path) > 256 for path in paths) or
                         not isinstance(errors, list) or len(errors) > 8):
                     raise ValueError('Invalid automatic capture report.')
-                emit({'type': 'synthesis-capture', 'files': paths})
+                emit({'type': 'synthesis-capture', 'files': paths, 'layouts': report.get('layouts', {})})
                 for error in errors:
                     emit({'type': 'artifact-error', 'name': 'Automatic synthesis capture', 'message': str(error)[:500]})
             except (ValueError, OSError) as error:

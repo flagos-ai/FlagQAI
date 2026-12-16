@@ -395,7 +395,11 @@ with tempfile.TemporaryDirectory(prefix='fq-sdk-preflight-') as directory:
                         run['truncated'] = True
                 elif event['type'] == 'runtime': run['runtime'] = event
                 elif event['type'] == 'phase': run['phase'] = event['phase']
-                elif event['type'] == 'synthesis-capture': run['automatic_capture'] = {'files': event['files']}
+                elif event['type'] == 'synthesis-capture':
+                    run['automatic_capture'] = {'files': event['files']}
+                    layouts = event.get('layouts')
+                    if isinstance(layouts, dict) and len(json.dumps(layouts)) <= 4096:
+                        run['automatic_capture']['layouts'] = layouts
                 elif event['type'] == 'artifact': artifact = event['value']
                 elif event['type'] == 'artifact-error':
                     collection_error(run, event.get('name', ''), event['message'])

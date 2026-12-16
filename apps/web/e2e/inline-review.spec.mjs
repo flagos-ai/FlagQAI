@@ -197,6 +197,7 @@ import { spawn } from "node:child_process";
 test("Auto repair retries isolated Python and only applies after review", async ({
   page,
 }) => {
+  await enableDsh(page);
   const isolated = process.env.FQ_TEST_ISOLATED === "1";
   const root = await realpath(await mkdtemp(join(tmpdir(), "fq-check-")));
   let attempts = 0;
@@ -283,19 +284,7 @@ test("synthesis optimizer validates an Agent patch before copying it", async ({
   page,
 }, info) => {
   const btn = (name) => page.getByRole("button", { name, exact: true });
-  await page.route("**/v1/backends", (r) =>
-    r.fulfill({
-      json: {
-        backends: [
-          {
-            id: "dsh",
-            label: "DSH",
-            detection: { installed: true, auth: "ready" },
-          },
-        ],
-      },
-    }),
-  );
+  await enableDsh(page);
   const signature = "def main(x: int, y: int) -> int:\n    return ";
   let count = 0;
   await inlineResponse(
@@ -425,19 +414,7 @@ test("synthesis optimizer quick search survives reload and restores both version
   page,
 }, info) => {
   const btn = (name) => page.getByRole("button", { name, exact: true });
-  await page.route("**/v1/backends", (r) =>
-    r.fulfill({
-      json: {
-        backends: [
-          {
-            id: "dsh",
-            label: "DSH",
-            detection: { installed: true, auth: "ready" },
-          },
-        ],
-      },
-    }),
-  );
+  await enableDsh(page);
   let calls = 0;
   await inlineResponse(page, () => {
     calls++;
@@ -498,19 +475,7 @@ test("synthesis optimizer stops on a plateau and changes its strategy", async ({
   page,
 }) => {
   const btn = (name) => page.getByRole("button", { name, exact: true });
-  await page.route("**/v1/backends", (r) =>
-    r.fulfill({
-      json: {
-        backends: [
-          {
-            id: "dsh",
-            label: "DSH",
-            detection: { installed: true, auth: "ready" },
-          },
-        ],
-      },
-    }),
-  );
+  await enableDsh(page);
   const turns = [];
   page.on("request", (req) => {
     if (req.url().endsWith("/inline-test/messages"))
@@ -550,3 +515,19 @@ test("synthesis optimizer stops on a plateau and changes its strategy", async ({
     2,
   );
 });
+
+async function enableDsh(page) {
+  await page.route("**/v1/backends", (r) =>
+    r.fulfill({
+      json: {
+        backends: [
+          {
+            id: "dsh",
+            label: "DSH",
+            detection: { installed: true, auth: "ready" },
+          },
+        ],
+      },
+    }),
+  );
+}

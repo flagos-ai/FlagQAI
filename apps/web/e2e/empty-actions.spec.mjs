@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 
 test.beforeEach(async ({ page }) => {
   // Browser contexts are fresh, but the SDK archive is shared between tests.
-  await page.route("**/api/experiments", (route) =>
+  await page.route("**/api/{experiments,jobs}", (route) =>
     route.request().method() === "GET"
       ? route.fulfill({ json: [] })
       : route.continue(),
