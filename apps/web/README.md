@@ -39,8 +39,9 @@ Open http://127.0.0.1:4187. `FQ_PORT=4188 pnpm web` selects another loopback por
 `pnpm web` checks prerequisites, reuses a healthy native Agent service on 4096 or
 starts the existing CLI's `flagqai serve`, then starts the workspace host. Ctrl-C
 stops only processes started by this launcher. Existing services are never killed
-or replaced. This entry sends no model prompt, installs no dependency and creates
-no alternative Agent runtime. `pnpm web --no-agent` starts only the workbench.
+or replaced. This entry sends no model prompt and installs no dependency.
+Setting `FQ_EXTERNAL_AGENT_PORT` also starts the optional external Agent
+service. `pnpm web --no-agent` starts only the workbench.
 
 `pnpm web:doctor` checks assets, Node/Python, Agent readiness and the local `.fqx`
 reader without starting services. `pnpm web:doctor --probe` additionally checks
@@ -136,12 +137,12 @@ The database remains a local computation history, not an Agent session log.
 
 ## Agent boundary
 
-The Agent panel connects through `packages/sdk` to the native FlagQAI local service.
+By default the Agent panel connects through `packages/sdk` to the native FlagQAI local service.
 Start `flagqai serve --port 4096`, then choose **Connect** in the dock. The Python
 workspace host proxies a bounded set of session APIs to loopback port 4096
 (`FQ_HARNESS_PORT` overrides it for isolated development). It restricts sessions to
 the repository working directory and rejects foreign origins. No model request is
-sent automatically, and provider credentials remain in the native Harness.
+sent automatically, and DSH provider credentials remain in the native Harness.
 
 Native `session.view` projections drive incremental replies, reasoning disclosures,
 tool arguments, live output, final results and rollback. Permission and question
