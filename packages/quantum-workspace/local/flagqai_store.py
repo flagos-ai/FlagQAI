@@ -134,6 +134,19 @@ class CredentialStore:
                 version = hashlib.sha256(blob).hexdigest()
             return {'revision': version, 'vault': redact(vault)}
 
+    def github_token(self, identity, login):
+        """Only a literal token saved for this exact GitHub identity."""
+        from datetime import date
+        with closing(sqlite3.connect(self.path)) as db, db:
+            _, _, vault, _ = self._open(db, self.backend())
+            for row in vault['accounts']:
+                if (row['id'] == identity and row['name'] == login and row['platform'] == 'GitHub'
+                        and row['category'] == 'git' and row['auth'] == 'GitHub PAT'
+                        and (not row['expires'] or date.fromisoformat(row['expires']) > date.today())):
+                    return next((f['value'] for f in row['fields']
+                                 if f['key'] == 'token' and f['secret']), None)
+        return None
+
     def _field(self, account, key):
         with closing(sqlite3.connect(self.path)) as db, db:
             _, _, vault, _ = self._open(db, self.backend())

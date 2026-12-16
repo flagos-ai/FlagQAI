@@ -36,6 +36,7 @@ from .reproduction import Reproductions
 from .notebooks import create_notebook_project, notebook_bundle
 from .notebook_environment import check_environment
 from .projects import ProjectConflict
+from .github_identity import GitHub, Refused
 from .notebook_sessions import NotebookSessions
 from flagqai_store import CredentialStore, Conflict as CredentialConflict
 
@@ -52,6 +53,7 @@ def create_server(settings, service):
     terminals = RemoteTerminals(remote_files)
     experiments = ExperimentImports(settings, runtime_settings=environments.snapshot if environments else None)
     python_runs = PythonRuns(settings, service, experiments)
+    github = GitHub(python_runs.projects, credentials)
     studies = Studies(settings)
     reviews = Reviews(settings, python_runs.projects)
     control = SourceControl(reviews)
@@ -428,7 +430,7 @@ def create_server(settings, service):
         def do_POST(self):
             if not self.allowed():
                 return self.reply({'error': 'Only local same-origin access is allowed.'}, 403)
-            if self.path == '/api/credentials':
+            if self.path in ('/api/credentials', '/api/github'):
                 if (self.headers.get('Origin') != 'http://' + self.headers['Host'] or
                         self.headers.get('X-FlagQAI-Workspace') != 'credentials' or
                         self.headers.get_content_type() != 'application/json'):
@@ -438,7 +440,15 @@ def create_server(settings, service):
                     if not 0 < size <= 1024 * 1024:
                         return self.reply({'error': 'Invalid request size'}, 413)
                     body = json.loads(self.rfile.read(size))
-                    result = credentials.request(body)
+                    if self.path == '/api/github':
+                        try:
+                            result = github.request(body)
+                        except Refused as error:
+                            return self.reply({'error': str(error)}, 409)
+                        except Exception:
+                            return self.reply({'error': 'unavailable'}, 503)
+                    else:
+                        result = credentials.request(body)
                 except CredentialConflict:
                     return self.reply({'error': 'Changed'}, 409)
                 except (ValueError, RecursionError):

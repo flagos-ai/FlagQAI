@@ -1167,3 +1167,38 @@ token = account["values"]["token"]  # Replace with your field name.
 The optional `account["environment"]` mapping is returned as data. Avoid printing
 it or passing it wholesale to other processes. Removing a local record does not
 revoke an issued token or delete previously downloaded files.
+
+### GitHub identities and draft pull requests
+
+Open a local project whose Git origin is a GitHub.com repository. The repository
+and Git metadata must be inside the configured Agent workspace. In the Agent
+composer, choose **GitHub identity**. **Check GitHub CLI accounts** runs
+`gh auth status` for github.com on demand. It may contact GitHub. Alternatively,
+save a **GitHub** account under **Credentials → System keychain** with the exact
+GitHub login and a repository-scoped PAT. Only literal secret token fields in
+matching, unexpired system records qualify. Use the minimum permissions needed
+to read branches and create pull requests. SSH authenticates Git operations
+separately and cannot identify the GitHub API user.
+
+Choose an account for the next PR, current chat, exact branch or repository.
+The explicit login takes priority, followed by next PR, locally recorded PR
+identity, chat, branch and repository. Missing or ambiguous identities require
+a choice. The globally active CLI login, commit author and platform default do
+not determine the PR author. A binding stores an ID and login in this browser.
+Next-PR bindings are tab-scoped and consumed on successful creation. Other
+bindings persist in local storage for this origin. Clear bindings with **Unbind**.
+
+For example, type `/pr @alice Fix notebook layout` in the Agent composer to
+open local review. Short requests such as `open a PR as alice` also open it.
+A title or an account in the draft does not publish anything. The local service
+checks the authenticated GitHub user and published branch SHA twice, before
+review and again on confirmation. Confirmation expires after three minutes.
+The Web flow creates draft PRs only, from an already pushed branch in the same
+repository. It never switches the active CLI account, edits Git configuration,
+changes commit authors, pushes, or retries uncertain writes. Check GitHub
+before retrying after a connection loss.
+
+The dialog is the enforcement point for this workflow. Login hints for related
+chat messages are advisory. Other Agent tools, terminals and manually invoked
+Git commands keep their own permissions. Only use the loopback workspace with
+trusted local processes and projects. No PAT or CLI token enters model context.

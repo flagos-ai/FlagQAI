@@ -36,6 +36,7 @@ export function Credentials({ back, close }: Props) {
   const { chinese: cn } = useLocale();
   const t = (en: string, zh: string) => (cn ? zh : en);
   const categories: Record<string, string> = {
+    git: t("Source control", "代码托管"),
     quantum: t("Quantum cloud", "量子云"),
     model: t("AI models", "AI 模型"),
     remote: t("Remote compute", "远程计算"),
@@ -191,6 +192,21 @@ export function Credentials({ back, close }: Props) {
   };
   function save(a: Account) {
     const account = { ...a, name: a.name.trim(), platform: a.platform.trim() };
+    if (
+      account.auth === "GitHub PAT" &&
+      (!/^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/i.test(account.name) ||
+        !account.fields.some(
+          (f) => f.key === "token" && f.secret && (f.saved || f.value.trim()),
+        ))
+    ) {
+      setError(
+        t(
+          "Enter the exact GitHub login and a secret token.",
+          "请填写真实 GitHub 用户名和敏感 token 字段。",
+        ),
+      );
+      return;
+    }
     const issue = validate(account, vault!.accounts, system);
     if (issue) {
       setError(messages[issue]);
@@ -385,10 +401,20 @@ export function Credentials({ back, close }: Props) {
               <p>
                 {t("Storage", "存储位置")} · {sources[source]}
               </p>
+              {draft.auth === "GitHub PAT" && (
+                <p>
+                  {t(
+                    "Only system keychain accounts can create PRs. Use a fine-grained token for the intended repository.",
+                    "仅系统钥匙串中的账号可用于创建 PR。建议使用限定仓库的细粒度 Token。",
+                  )}
+                </p>
+              )}
               {quick ? (
                 <>
                   <label>
-                    {t("Account name", "账号名称")}
+                    {draft.auth === "GitHub PAT"
+                      ? t("GitHub login", "GitHub 用户名")
+                      : t("Account name", "账号名称")}
                     <input
                       required
                       maxLength={80}
@@ -464,7 +490,9 @@ export function Credentials({ back, close }: Props) {
                   )}
                   <div className="pair">
                     <label>
-                      {t("Account name", "账号名称")}
+                      {draft.auth === "GitHub PAT"
+                        ? t("GitHub login", "GitHub 用户名")
+                        : t("Account name", "账号名称")}
                       <input
                         required
                         maxLength={80}
@@ -823,7 +851,7 @@ export function Credentials({ back, close }: Props) {
                           edit({
                             ...p,
                             id: crypto.randomUUID(),
-                            name: p.platform,
+                            name: p.platform === "GitHub" ? "" : p.platform,
                           });
                         }}
                       >

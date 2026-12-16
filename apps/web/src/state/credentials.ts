@@ -39,6 +39,7 @@ export const blank = (): Account => ({
   primary: false,
 });
 export const methods: Record<string, () => Field[]> = {
+  "GitHub PAT": () => [field("token")],
   Bearer: () => [field("token")],
   "API Key": () => [field("api_key")],
   "Access Key": () => [field("access_key"), field("secret_key")],
@@ -78,6 +79,7 @@ export function presets() {
       field("client_secret"),
       field("resource_id", false),
     ]),
+    make("GitHub", "GitHub PAT", "git"),
     make("OpenAI", "API Key", "model"),
     make("DeepSeek", "API Key", "model"),
     make("SSH", "Custom", "remote", [

@@ -98,6 +98,23 @@ class CredentialTests(unittest.TestCase):
                 store.list_accounts(self.store)
                 self.assertEqual(output.getvalue(), 'Lab\tDemo\n')
 
+    def test_github_only_reads_matching_literal_unexpired_pat(self):
+        self.account.update(platform='GitHub', category='git', auth='GitHub PAT')
+        identity = self.account['id']
+        snapshot = self.store.request(self.payload)
+        self.assertEqual(self.store.github_token(identity, 'Demo'), 'sample-not-real')
+        self.assertIsNone(self.store.github_token(identity, 'other'))
+        self.assertIsNone(self.store.github_token('different', 'Demo'))
+        snapshot['vault']['accounts'][0]['expires'] = '2020-01-01'
+        snapshot = self.store.request(snapshot)
+        self.assertIsNone(self.store.github_token(identity, 'Demo'))
+        account = snapshot['vault']['accounts'][0]
+        account['expires'] = ''
+        account['fields'][0].update(saved=False, value='', env='EXAMPLE_GH_KEY')
+        self.store.request(snapshot)
+        with patch.dict(os.environ, EXAMPLE_GH_KEY='must-not-resolve'):
+            self.assertFalse(self.store.github_token(identity, 'Demo'))
+
     def test_http_origin_and_fail_closed(self):
         settings = WorkspaceSettings(self.root, self.root / 'db', port=0, agent_cwd=self.root)
         jobs = SQLiteJobStore(settings.database_path)
