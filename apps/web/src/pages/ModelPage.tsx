@@ -30,6 +30,10 @@ type BottomPanel = "Output" | "Terminal" | "Problems";
 import { ToolbarMenu } from "../components/ToolbarMenu";
 import type { NotebookContext } from "../state/notebook-context";
 import { NotebookWorkspace } from "../components/NotebookWorkspace";
+import {
+  CompilationResults,
+  EditorResultsTabs,
+} from "../components/CompilationResults";
 import { NotebookPicker } from "../components/NotebookPicker";
 import { notebookExamples } from "../state/notebooks";
 import {
@@ -109,6 +113,7 @@ export function ModelPage({
   onRepairProject,
   backendLabel = "Configured CPU backend",
   research,
+  compilingSource,
 }: {
   sourceIndex: import("../hooks/useProjectIndex").SourceIndex;
   agent: AgentConversation;
@@ -132,6 +137,8 @@ export function ModelPage({
   backendLabel?: string;
   research?: { turns: ResearchTurn[]; bridge: PlatformBridge };
   onRepairProject: (goal: string, entry: string) => void;
+
+  compilingSource: string | null;
   onRepairPython: (run: PythonRun) => Promise<void>;
   onReferenceDocument: () => void;
   onSelection: (range?: { start: number; end: number }) => void;
@@ -285,6 +292,12 @@ export function ModelPage({
     }
   }, [configuration]);
   const [errorsHeight, setErrorsHeight] = usePanelSize("errors", 180, 80, 500),
+    [compilationHeight, setCompilationHeight] = usePanelSize(
+      "compilation-results",
+      260,
+      120,
+      500,
+    ),
     [settingsWidth, setSettingsWidth] = usePanelSize("settings", 300, 230, 500),
     [constraintsHeight, setConstraintsHeight] = usePanelSize(
       "constraints",
@@ -310,10 +323,39 @@ export function ModelPage({
       /* Keep the current tab usable without storage. */
     }
   };
+  const researchOpen = !!research?.bridge.experiment.studies.open;
+  const folded = panelCollapsed && !researchOpen;
+  const resultPanel = state.modelPanel || "output";
+  const chooseResultPanel = (panel: "output" | "compilation") =>
+    dispatch({ type: "model-panel", panel });
+  const resultTabs = (
+    <EditorResultsTabs
+      value={bottom === "Output" && !folded && !researchOpen ? resultPanel : undefined}
+      onChange={(panel) => {
+        research?.bridge.experiment.studies.setOpen(false);
+        setBottom("Output");
+        chooseResultPanel(panel);
+      }}
+      outputLabel={tr(state.language === "python" ? "Output" : "Diagnostics")}
+    />
+  );
+  const compilation = (
+    <CompilationResults
+      key={`${state.language}:${state.name}:${state.pythonRunId || "source"}`}
+      state={state}
+      dispatch={dispatch}
+      run={python.run}
+      compilingSource={compilingSource}
+      onOutput={() => chooseResultPanel("output")}
+    />
+  );
+  const resizingCompilation = bottom === "Output" && resultPanel === "compilation";
   const outputHeight =
-    state.language === "python" && compactOutput && bottom === "Output"
-      ? 112
-      : errorsHeight;
+    resizingCompilation
+      ? compilationHeight
+      : state.language === "python" && compactOutput && bottom === "Output"
+        ? 112
+        : errorsHeight;
   const capturePosition = useEditorPosition(
     state.activeLibraryTab ||
       state.editorLink?.id ||
@@ -515,8 +557,6 @@ export function ModelPage({
     }
     return low;
   }, [lineStarts, selection.end]);
-  const researchOpen = !!research?.bridge.experiment.studies.open;
-  const folded = panelCollapsed && !researchOpen;
   useEffect(() => {
     if (focus || notebookEditor.active) return;
     function toggle(e: KeyboardEvent) {
@@ -2074,17 +2114,18 @@ export function ModelPage({
           <>
             {!folded && !researchOpen && (
               <Separator
-                label="Resize model errors panel"
+                label={resizingCompilation ? "Resize compilation results" : "Resize model errors panel"}
                 orientation="horizontal"
                 reverse
                 value={outputHeight}
                 onChange={(height) => {
+                  if (resizingCompilation) return setCompilationHeight(height);
                   changeOutputMode(false);
                   setErrorsHeight(height);
                 }}
-                min={80}
+                min={resizingCompilation ? 120 : 80}
                 max={500}
-                initial={180}
+                initial={resizingCompilation ? 260 : 180}
               />
             )}
             <section
@@ -2097,7 +2138,8 @@ export function ModelPage({
                 role="group"
                 aria-label={tr("Bottom panel")}
               >
-                {(["Output", "Terminal", "Problems"] as const).map((name) => (
+                {resultTabs}
+                {(["Terminal", "Problems"] as const).map((name) => (
                   <button
                     key={name}
                     aria-pressed={
@@ -2112,9 +2154,7 @@ export function ModelPage({
                   >
                     <UIIcon
                       name={
-                        name === "Output"
-                          ? "layers"
-                          : name === "Terminal"
+                        name === "Terminal"
                             ? "code"
                             : "info"
                       }
@@ -2200,6 +2240,8 @@ export function ModelPage({
               {bottom === "Output" &&
                 (isPython ? (
                   <PythonConsole
+                    showCompilation={resultPanel==="compilation"}
+                    compilation={compilation}
                     compact={compactOutput}
                     onCompactChange={changeOutputMode}
                     python={python}
@@ -2255,7 +2297,7 @@ export function ModelPage({
                     }
                     onRepair={onRepairPython}
                   />
-                ) : (
+                ) : resultPanel==="compilation" ? compilation : (
                   <>
                     <div className="fq-pane-title">
                       <span className="fq-model-output-title">{tr("Diagnostics")}</span>{" "}
@@ -2352,6 +2394,13 @@ export function ModelPage({
               <h3>{isPython ? tr("Execution") : "⌄ Constraints"}</h3>
               {isPython ? (
                 <>
+                  {detectedStyle === "synthesis" && (
+                    <p>
+                      Synthesis constraints are defined in this Python source.
+                      Edit the synth.synthesize call to change limits and
+                      objectives, then Run Python.
+                    </p>
+                  )}
                   <p>
                     {state.editorLink?.project
                       ? "Frozen project snapshot in a temporary working directory"

@@ -197,7 +197,7 @@ import { spawn } from "node:child_process";
 test("Auto repair retries isolated Python and only applies after review", async ({
   page,
 }) => {
-  test.skip(process.env.FQ_TEST_ISOLATED !== "1");
+  const isolated = process.env.FQ_TEST_ISOLATED === "1";
   const root = await realpath(await mkdtemp(join(tmpdir(), "fq-check-")));
   let attempts = 0;
   await inlineResponse(page, () =>
@@ -223,7 +223,7 @@ test("Auto repair retries isolated Python and only applies after review", async 
         FQ_DATABASE_PATH: join(root, "state", "jobs.db"),
         FQ_COMPUTE_TRANSPORT: "local",
 
-        FQ_MACOS_PYTHON_ISOLATION: "1",
+        FQ_MACOS_PYTHON_ISOLATION: isolated ? "1" : "0",
       },
     },
   );
@@ -256,6 +256,15 @@ test("Auto repair retries isolated Python and only applies after review", async 
       /ZeroDivisionError/,
     );
     await btn("Repair and run").click();
+    if (!isolated) {
+      await expect(page.locator(".fq-inline-edit")).toContainText(
+        "Automatic repair requires the isolated local macOS runner.",
+      );
+      expect(attempts).toBe(1);
+      await expect(editor).toHaveValue("print(1/0)");
+      await expect(btn("Apply all")).toHaveCount(0);
+      return;
+    }
     await expect(page.locator(".fq-inline-edit")).toContainText(
       "Full fix passed",
       { timeout: 10000 },

@@ -169,7 +169,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
         localStorage.getItem("fq-notebook-editor-v1") || "null",
       );
       return {
-        active: saved?.active === true,
+        active: saved?.active === true && location.hash !== "#synthesis",
         id: typeof saved?.id === "string" ? saved.id : undefined,
       };
     } catch {
@@ -221,6 +221,14 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
       /* Keep the editor usable without storage. */
     }
   }, [notebookEditor]);
+  useEffect(() => {
+    const legacy = (event: HashChangeEvent) => {
+      if (new URL(event.newURL).hash === "#synthesis")
+        setNotebookEditor((value) => ({ ...value, active: false }));
+    };
+    window.addEventListener("hashchange", legacy);
+    return () => window.removeEventListener("hashchange", legacy);
+  }, []);
   const openNotebook = (id: string) => setNotebookEditor({ active: true, id });
   const openProjectFile = async (path: string, preview = false) => {
     setTaskHidden(true);
@@ -555,6 +563,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
               dispatch={dispatch}
             />
           }
+          programs={state.programs}
           models={state.models}
           folders={state.modelFolders}
           dispatch={dispatch}
@@ -1078,7 +1087,8 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
               }}
               state={state}
               dispatch={dispatch}
-              compile={compile}
+              compilingSource={compilingSource}
+              compile={(source, name) => compile(source, name, true)}
             />
           )}
           {state.page === "program" && (

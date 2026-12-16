@@ -500,6 +500,8 @@ function reduceWorkspace(
         },
       };
     }
+    case "model-panel":
+      return { ...state, modelPanel: action.panel };
     case "navigate":
       return {
         ...state,
@@ -607,8 +609,20 @@ function reduceWorkspace(
       return {
         ...state,
         programs,
-        selectedProgramId: action.program.id,
-        page: state.source === action.program.source ? "program" : state.page,
+        selectedProgramId:
+          action.stayInModel && state.page !== "model"
+            ? state.selectedProgramId
+            : action.program.id,
+        page:
+          state.source === action.program.source
+            ? action.stayInModel
+              ? state.page
+              : "program"
+            : state.page,
+        modelPanel:
+          action.stayInModel && state.source === action.program.source
+            ? "compilation"
+            : state.modelPanel,
         error: null,
       };
     }

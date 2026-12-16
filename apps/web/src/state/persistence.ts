@@ -211,6 +211,10 @@ export function restoreWorkspace(
         : undefined,
     pythonRunId: saved.pythonRunId,
     page: page as WorkspaceState["page"],
+    modelPanel:
+      saved.modelPanel === "compilation"
+        ? "compilation"
+        : "output",
     name,
     source,
     editorLink: restoreEditorLink(saved.editorLink, name),
@@ -253,6 +257,7 @@ export function restoreWorkspace(
 }
 export function workspaceBackup(state: WorkspaceState) {
   const {
+    modelPanel,
     source,
     name,
     language,
@@ -280,6 +285,8 @@ export function workspaceBackup(state: WorkspaceState) {
   } = state;
   return JSON.stringify({
     checkpoints: state.checkpoints,
+
+    modelPanel,
     schema,
     project,
     libraryTabs: state.libraryTabs?.map((t) => ({ ...t, undo: [] })),

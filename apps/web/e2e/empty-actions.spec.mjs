@@ -1,5 +1,14 @@
 import { test, expect } from "@playwright/test";
 
+test.beforeEach(async ({ page }) => {
+  // Browser contexts are fresh, but the SDK archive is shared between tests.
+  await page.route("**/api/experiments", (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ json: [] })
+      : route.continue(),
+  );
+});
+
 test("Quantum can import in focus mode and return to the Python draft", async ({
   page,
 }) => {

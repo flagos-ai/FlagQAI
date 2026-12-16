@@ -1,4 +1,7 @@
 import { useLocale } from "./Locale";
+
+import { SynthesisExamples } from "./SynthesisExamples";
+import type { ProgramSnapshot } from "../contracts/quantum-workspace";
 import { SynthesisFileTree } from "./SynthesisFileTree";
 import { ToolbarMenu } from "./ToolbarMenu";
 import { ModelFolderLibrary } from "./ModelFolderLibrary";
@@ -58,6 +61,7 @@ function TemplateGlyph({ index }: { index: number }) {
 export function ModelLibrary({
   activeExample,
   models,
+  programs = [],
   folders,
   dispatch,
   onSelect,
@@ -79,6 +83,7 @@ export function ModelLibrary({
   busy?: boolean;
   importing?: boolean;
   models: Model[];
+  programs?: ProgramSnapshot[];
   folders?: string[];
   dispatch: (action: WorkspaceAction) => void;
   onSelect: (model: Model, tab?: "saved" | "preview" | "pinned") => void;
@@ -402,7 +407,16 @@ export function ModelLibrary({
                 ? "未匹配到模板。请使用 Bell、GHZ 或 a*x + b，a 为 1–7，b 为 0–3。"
                 : "No matching local template. Try Bell, GHZ, or a*x + b with a from 1–7 and b from 0–3."}
             </p>
-          ) : null}
+          ) : (
+            <p>
+              Choose a supported template, then review and apply its source.
+            </p>
+          )}
+          <SynthesisExamples
+            programs={programs}
+            dispatch={dispatch}
+            onSelect={onSelect}
+          />
         </div>
       )}
       <footer>

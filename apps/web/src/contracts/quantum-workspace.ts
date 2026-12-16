@@ -151,6 +151,7 @@ export type ExperimentInfo = {
     execution_status: string;
     transport: string;
     task_path: string;
+    capture_method?: "automatic" | "explicit";
     elapsed_seconds?: number;
     sdk_version?: string;
     sdk_code_sha256?: string | null;
@@ -276,6 +277,7 @@ export type WorkspaceState = {
   editorLink?: EditorLink;
   schema: "flagqai.quantum-workspace.v1";
   page: Page;
+  modelPanel?: "output" | "compilation";
   name: string;
   source: string;
   programs: ProgramSnapshot[];
@@ -365,7 +367,8 @@ export type WorkspaceAction =
       tab?: "saved" | "preview" | "pinned";
       preserveDraft?: boolean;
     }
-  | { type: "compiled"; program: ProgramSnapshot }
+  | { type: "model-panel"; panel: "output" | "compilation" }
+  | { type: "compiled"; program: ProgramSnapshot; stayInModel?: boolean }
   | { type: "program"; id: string }
   | { type: "recover-program"; program: ProgramSnapshot }
   | { type: "import-agent-program"; program: ProgramSnapshot }
