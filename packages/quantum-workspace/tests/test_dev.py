@@ -67,3 +67,64 @@ class LauncherTests(unittest.TestCase):
         for value in [0,65536,-1]:
             with self.assertRaises(ValueError):dev.port(value)
         self.assertEqual(dev.port('4188'),4188)
+
+class ExternalAgentTests(unittest.TestCase):
+    def setUp(self):
+        self.settings = dev.WorkspaceSettings(Path('/web'), Path('/jobs'))
+
+    def test_discovery_honors_overrides_and_never_runs_the_binaries(self):
+        with tempfile.TemporaryDirectory() as folder:
+            custom = Path(folder) / 'custom-cli'
+            for target in (custom, Path(folder) / 'claude', Path(folder) / 'codex'):
+                target.write_text('invalid executable')
+                target.chmod(0o755)
+            with patch.dict(dev.os.environ, {'PATH': folder, 'FQ_CODEX_EXECUTABLE': str(custom)}, clear=True):
+                found = dev.discover_agents()
+                self.assertEqual(found, {'FQ_CODEX_EXECUTABLE': str(custom),
+                                         'FQ_CLAUDE_EXECUTABLE': str(Path(folder) / 'claude')})
+                dev.os.environ['FQ_CLAUDE_EXECUTABLE'] = str(custom) + '-missing'
+                self.assertNotIn('FQ_CLAUDE_EXECUTABLE', dev.discover_agents())
+
+    def test_no_binaries_leaves_dsh_only(self):
+        with patch.object(dev.subprocess, 'Popen') as start:
+            self.assertIsNone(dev.start_external(self.settings, {}, []))
+            start.assert_not_called()
+
+    def test_ready_signal_belongs_to_the_spawned_service(self):
+        child = Mock()
+        child.poll.return_value = None
+        children = []
+        def launch(command, **options):
+            self.assertEqual(options['env']['FQ_EXTERNAL_AGENT_PORT'], '0')
+            self.assertEqual(options['env']['FQ_CODEX_EXECUTABLE'], '/bin/codex')
+            (Path(command[-1]) / 'ready-43210').touch()
+            return child
+        with patch.object(dev.subprocess, 'Popen', side_effect=launch):
+            actual = dev.start_external(self.settings, {'FQ_CODEX_EXECUTABLE': '/bin/codex'}, children)
+        self.assertEqual(actual, 43210)
+        self.assertEqual(children, [child])
+
+    def test_automatic_failure_is_optional_but_configured_port_is_strict(self):
+        failed = Mock()
+        failed.poll.return_value = 1
+        with patch.object(dev.subprocess, 'Popen', return_value=failed):
+            children = []
+            self.assertIsNone(dev.start_external(self.settings, {'FQ_CLAUDE_EXECUTABLE': '/bin/claude'}, children))
+            explicit = dev.WorkspaceSettings(Path('/web'), Path('/jobs'), external_agent_port=45555)
+            with self.assertRaisesRegex(RuntimeError, '45555'):
+                dev.start_external(explicit, {}, children)
+            self.assertEqual(children, [])
+
+    def test_disable_flags_do_not_start_or_forward_an_external_service(self):
+        for flag in ('--no-agent', '--no-external-agent'):
+            child = Mock(returncode=0)
+            child.poll.return_value = 0
+            with patch.object(dev.sys, 'argv', ['dev.py', flag]), patch.object(dev.signal, 'signal'), \
+                 patch.dict(dev.os.environ, {'FQ_EXTERNAL_AGENT_PORT': '45555'}), \
+                 patch.object(dev, 'preflight', return_value=[]), patch.object(dev, 'agent_status', return_value='ready'), \
+                 patch.object(dev, 'discover_agents') as discover, patch.object(dev, 'socket'), \
+                 patch.object(dev.subprocess, 'Popen', return_value=child) as start:
+                self.assertEqual(dev.main(), 0)
+                discover.assert_not_called()
+                self.assertEqual(start.call_count, 1)
+                self.assertNotIn('FQ_EXTERNAL_AGENT_PORT', start.call_args.kwargs['env'])

@@ -1,5 +1,6 @@
-import { access, realpath } from "node:fs/promises";
+import { access, realpath, stat, writeFile } from "node:fs/promises";
 import { constants } from "node:fs";
+import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -11,24 +12,35 @@ import { claudeDriver } from "./claude.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const cwd = await realpath(process.env.FQ_AGENT_CWD || root);
+const readyDir = process.argv[2] === "--ready-dir" && process.argv[3];
 const port = Number(process.env.FQ_EXTERNAL_AGENT_PORT);
-if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Set FQ_EXTERNAL_AGENT_PORT to a loopback port.");
+if (!Number.isInteger(port) || port < (readyDir ? 0 : 1) || port > 65535) throw new Error("Set FQ_EXTERNAL_AGENT_PORT to a loopback port.");
 
 async function executable(name, explicit) {
   const candidates = explicit ? [explicit] :
-    (process.env.PATH ?? "").split(delimiter).filter(Boolean).map(folder => resolve(folder, name));
+    (process.env.PATH ?? "").split(delimiter).filter(isAbsolute).map(folder => resolve(folder, name));
   for (const candidate of candidates) {
-    try { await access(candidate, constants.X_OK); return candidate; } catch { /* Try the next candidate. */ }
+    try { await access(candidate, constants.X_OK); if ((await stat(candidate)).isFile()) return candidate; } catch { /* Try the next candidate. */ }
   }
 }
 
-const [codex, claude, quantum, sdk] = await Promise.all([
+async function claudeSdk() {
+  if (process.env.FQ_CLAUDE_SDK) return import(pathToFileURL(process.env.FQ_CLAUDE_SDK).href);
+  const fromWeb = createRequire(join(root, "apps/web/package.json"));
+  const name = "@anthropic-ai/claude-agent-sdk/core";
+  let entry;
+  try { entry = fromWeb.resolve(name); }
+  catch { return import(name); }
+  return import(pathToFileURL(entry).href);
+}
+
+const [codex, claude, quantum] = await Promise.all([
   executable("codex", process.env.FQ_CODEX_EXECUTABLE),
   executable("claude", process.env.FQ_CLAUDE_EXECUTABLE),
   executable("flagquantum-mcp-server", process.env.FQ_FLAGQUANTUM_MCP),
-  import(process.env.FQ_CLAUDE_SDK
-    ? pathToFileURL(process.env.FQ_CLAUDE_SDK).href : "@anthropic-ai/claude-agent-sdk/core").catch(() => null),
 ]);
+const sdk = claude ? await claudeSdk().catch(() => null) : null;
+if (claude && !sdk?.query) console.warn("Claude Code SDK unavailable. Run pnpm web:install or set FQ_CLAUDE_SDK.");
 const projection = process.env.FQ_AGENT_SESSION_VIEW ??
   join(root, "apps/cli/lib/types/dsh-adapter/web-session-view.js");
 const { createWebSessionView } = await import(pathToFileURL(projection).href);
@@ -73,11 +85,14 @@ const server = createFlagQaiServer({
   messageDeliveryDirectory: join(directory, "delivery"),
   authorizeRequest: request =>
     request.headers.origin === undefined &&
-    request.headers.host === `127.0.0.1:${port}`,
+    request.headers.host === `127.0.0.1:${server.address().port}`,
   onError: error => console.error(error?.code || error?.name || "External Agent error"),
 });
-await server.listen();
-console.log(`FlagQAI external Agent service at http://127.0.0.1:${port}`);
+const address = await server.listen();
+if (readyDir) {
+  await writeFile(join(readyDir, `ready-${address.port}`), "", { flag: "wx", mode: 0o600 });
+}
+console.log(`FlagQAI external Agent service at http://127.0.0.1:${address.port}`);
 for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => {
   void server.close().catch(() => { process.exitCode = 1; });
 });

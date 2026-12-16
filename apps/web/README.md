@@ -40,8 +40,10 @@ Open http://127.0.0.1:4187. `FQ_PORT=4188 pnpm web` selects another loopback por
 starts the existing CLI's `flagqai serve`, then starts the workspace host. Ctrl-C
 stops only processes started by this launcher. Existing services are never killed
 or replaced. This entry sends no model prompt and installs no dependency.
-Setting `FQ_EXTERNAL_AGENT_PORT` also starts the optional external Agent
-service. `pnpm web --no-agent` starts only the workbench.
+If Codex or Claude Code is installed, the launcher starts the external Agent
+service on an OS-assigned loopback port. DSH remains the default.
+Use `pnpm web --no-external-agent` for DSH only or `pnpm web --no-agent`
+to skip starting all Agent services.
 
 `pnpm web:doctor` checks assets, Node/Python, Agent readiness and the local `.fqx`
 reader without starting services. `pnpm web:doctor --probe` additionally checks
@@ -941,9 +943,16 @@ comparison stays open when later code/run notices arrive.
 
 ### Optional Codex and Claude Code backends
 
-Set `FQ_EXTERNAL_AGENT_PORT` to a free loopback port distinct from the workbench
-and DSH ports before running `pnpm web`. Models & providers lists runtime
-readiness. Selecting an Agent and clicking **Start new chat** opens a session
+Run `pnpm web:install` after updating, then `pnpm web:build` and `pnpm web`.
+The launcher searches absolute PATH directories for `codex` and `claude`.
+Explicit executable paths take precedence. `pnpm web:doctor` reports discoveries
+without starting either CLI. Models & providers lists runtime and login readiness.
+If automatic startup fails, the workbench continues with DSH. For a fixed
+external service port, set `FQ_EXTERNAL_AGENT_PORT` to a free port distinct
+from the workbench and DSH ports. An occupied explicit port fails startup.
+Direct `serve.py` callers still manage their own Agent services.
+
+Selecting an Agent and clicking **Start new chat** opens a session
 owned by that backend. The Providers form accepts separate saved connections
 for DSH, Codex, and Claude Code. Saving a provider selects it and its first model
 for new chats on that backend. Existing chats retain their original provider route.
@@ -951,8 +960,10 @@ for new chats on that backend. Existing chats retain their original provider rou
 - Codex requires a compatible `codex app-server` on PATH, or a binary selected
   by `FQ_CODEX_EXECUTABLE`. Its saved gateways must support OpenAI Responses.
   With no FlagQAI provider selected, it can use its existing native login.
-- Claude requires Claude Code and `@anthropic-ai/claude-agent-sdk` with its
-  `core` export. Set `FQ_CLAUDE_SDK` to the entry point if installed apart from
+- Claude requires a separately installed Claude Code executable. The optional
+  Web dependency `@anthropic-ai/claude-agent-sdk` provides its server-side
+  `core` export. The Web install excludes the bundled platform executables.
+  Set `FQ_CLAUDE_SDK` to the entry point if installed apart from
   the workspace. `FQ_CLAUDE_EXECUTABLE` can select an existing CLI binary.
   Its gateways must support Anthropic Messages. Add the API key or gateway
   token in Providers. The service also recognizes existing API credentials in

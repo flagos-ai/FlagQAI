@@ -1,3 +1,6 @@
 # esbuild uses its pinned platform optional dependency; do not execute postinstall.
 allowBuilds:
   esbuild: false
+# The local Agent service loads the SDK core with the user's existing Claude CLI.
+ignoredOptionalDependencies:
+  - '@anthropic-ai/claude-agent-sdk-*'

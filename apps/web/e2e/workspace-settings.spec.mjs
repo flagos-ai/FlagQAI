@@ -117,3 +117,51 @@ test("latency probe is manual and sends only saved model identifiers", async ({
   await expect(probe).toContainText("1.27 s");
   expect(calls).toBe(1);
 });
+
+test("discovered Agents appear in settings and the chat switcher without opening a chat", async ({
+  page,
+}) => {
+  const created = [];
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === "/v1/sessions"
+    )
+      created.push(request.url());
+  });
+  await page.route("**/v1/backends", (route) =>
+    route.fulfill({
+      json: {
+        backends: [
+          { id: "dsh", label: "DSH" },
+          { id: "codex", label: "Codex" },
+          { id: "claude", label: "Claude Code" },
+        ].map((backend) => ({
+          ...backend,
+          detection: { installed: true, auth: "ok" },
+        })),
+      },
+    }),
+  );
+  await page.goto("/#model");
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await button("Workspace settings").click();
+  await button("Agent models & providers").click();
+  const dialog = page.getByRole("dialog");
+  for (const name of ["DeepSeek Harness", "Codex", "Claude Code"]) {
+    await expect(
+      dialog.getByRole("button", { name, exact: true }),
+    ).toBeVisible();
+  }
+  await page.keyboard.press("Escape");
+  const agent = button("FlagQAI Agent");
+  if ((await agent.getAttribute("aria-expanded")) !== "true")
+    await agent.click();
+  const selector = page.getByRole("combobox", {
+    name: "Switch Agent and start a new chat",
+  });
+  for (const id of ["dsh", "codex", "claude"]) {
+    await expect(selector.locator('option[value="' + id + '"]')).toBeEnabled();
+  }
+  expect(created).toEqual([]);
+});
