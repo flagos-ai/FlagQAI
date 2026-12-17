@@ -6487,3 +6487,80 @@ test("weighted Max-Cut user journey: review, reconnect and independent reproduct
 }, testInfo) => {
   await maxcutUserJourney(page, testInfo, true);
 });
+
+test("project chat restores its own native session, draft and GitHub identity", async ({ page }, info) => {
+  const button = name => page.getByRole("button", { name, exact: true });
+  const create = async path => {
+    const res = await page.request.post("/api/projects", { data: { path, create: true } });
+    expect(res.ok()).toBeTruthy();
+    return (await res.json()).id;
+  };
+  const a = await create("scope-a");
+  const b = await create("scope-b");
+  const calls = [];
+  await page.route("**/api/github", route => {
+    const { project, action } = route.request().postDataJSON();
+    calls.push(action);
+    const json = action === "context" ? {
+      project, repo: "lab/demo", branch: project === a ? "first" : "second",
+      sha: "a".repeat(40), author: "Commit author",
+    } : { accounts: ["alice", "bob"].map(login => ({ id: "gh:" + login, login, name: "GitHub CLI" })) };
+    return route.fulfill({ json });
+  });
+  await page.reload();
+  const switcher = page.getByLabel("Switch project", { exact: true });
+  await switcher.selectOption(a);
+  const agent = button("FlagQAI Agent");
+  if (await agent.getAttribute("aria-expanded") === "false") await agent.click();
+  const input = page.getByRole("textbox", { name: "Message FlagQAI" });
+  const connected = page.getByRole("status", { name: "Connected", exact: true });
+  const session = id => page.evaluate(id =>
+    JSON.parse(localStorage.getItem("fq-agent-session-v1:" + id) || "null")?.sessionId, id);
+  const choose = async login => {
+    await button("GitHub accounts").click();
+    await button("@" + login + " · GitHub CLI").click();
+    await button("GitHub accounts").click();
+    await button("Set @" + login + " as project default").click();
+    await expect(button("GitHub accounts")).toContainText("@" + login);
+  };
+  await button("Connect Agent").click();
+  await expect(connected).toBeVisible();
+  const first = await session(a);
+  expect(first).toBeTruthy();
+  await input.fill("Draft A");
+  await choose("alice");
+  await switcher.selectOption(b);
+  await expect(page.locator(".fq-agent-project")).toContainText("scope-b");
+  await expect(input).toHaveValue("");
+  await expect(connected).toHaveCount(0);
+  await expect(button("GitHub accounts")).not.toContainText("@alice");
+  await button("Connect Agent").click();
+  await expect(connected).toBeVisible();
+  expect(await session(b)).not.toEqual(first);
+  await input.fill("Draft B");
+  await choose("bob");
+  await switcher.selectOption(a);
+  await expect(input).toHaveValue("Draft A");
+  await expect(connected).toBeVisible();
+  await expect(button("GitHub accounts")).toContainText("@alice");
+  await expect(page.locator(".fq-agent-project")).toContainText("first");
+  expect(await session(a)).toBe(first);
+  await page.screenshot({ path: info.outputPath("project-agent.png") });
+  await page.reload();
+  await expect(connected).toBeVisible();
+  await expect(input).toHaveValue("Draft A");
+  await switcher.selectOption(b);
+  await expect(connected).toBeVisible();
+  await expect(input).toHaveValue("Draft B");
+  await expect(button("GitHub accounts")).toContainText("@bob");
+  await page.evaluate(() => localStorage.setItem(
+    "fq.github.profiles.v1",
+    JSON.stringify([{ id: "gh:alice", login: "alice", alias: "工作", name: "GitHub CLI" }]),
+  ));
+  await input.fill("用工作账号提交 PR");
+  await input.press("Enter");
+  await expect(page.getByRole("combobox", { name: "PR account", exact: true })).toHaveValue("gh:alice");
+  await button("Cancel").click();
+  await expect(button("GitHub accounts")).toContainText("@bob");
+  expect(calls.every(action => ["context", "accounts"].includes(action))).toBeTruthy();
+});

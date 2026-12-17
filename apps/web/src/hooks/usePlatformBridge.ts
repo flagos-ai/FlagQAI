@@ -61,6 +61,12 @@ export function usePlatformBridge(
     () =>
       JSON.stringify([
         state.page,
+        state.project?.id,
+        agent.session?.id,
+        state.selectedJobId,
+        state.selectedProgramId,
+        state.shots,
+        state.seed,
         notebook?.id,
         notebook?.source,
         state.name,
@@ -70,6 +76,12 @@ export function usePlatformBridge(
       ]),
     [
       state.page,
+      state.project?.id,
+      agent.session?.id,
+      state.selectedJobId,
+      state.selectedProgramId,
+      state.shots,
+      state.seed,
       notebook?.id,
       notebook?.source,
       state.name,
@@ -171,9 +183,10 @@ export function usePlatformBridge(
     seen.current.clear();
     baseline.current = undefined;
     setActions([]);
+    setPublishedDocument("");
     setReady(false);
     setError("");
-  }, [session]);
+  }, [session, state.project?.id]);
   useEffect(() => {
     if (!session || agent.phase !== "connected") return;
     const controller = new AbortController();
@@ -196,7 +209,7 @@ export function usePlatformBridge(
             seed: snapshot.seed,
             dirty: notebook
               ? notebook.dirty
-              : !snapshot.models.some(
+              : snapshot.editorLink ? snapshot.source !== snapshot.editorLink.base : !snapshot.models.some(
                   (m) =>
                     m.name === snapshot.name && m.source === snapshot.source,
                 ),
@@ -385,7 +398,7 @@ export function usePlatformBridge(
   const activeProject = state.projectTabs?.find(
     (tab) => tab.id === state.activeProjectTab,
   )?.project;
-  const projectContext = activeProject || state.project;
+  const projectContext = state.project || activeProject;
   const preview = useMemo(
     () =>
       follow && agent.phase === "connected"
@@ -461,7 +474,7 @@ export function usePlatformBridge(
             sharedModelId: notebook ? undefined : state.editorLink?.id,
             dirty: notebook
               ? notebook.dirty
-              : !state.models.some(
+              : state.editorLink ? state.source !== state.editorLink.base : !state.models.some(
                   (m) => m.name === state.name && m.source === state.source,
                 ),
             backend,

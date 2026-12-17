@@ -48,6 +48,7 @@ import { CloseButton } from "./components/CloseButton";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "./components/Icons";
 import { ModelLibrary } from "./components/ModelLibrary";
+import { agentTarget } from "./state/agent-target";
 import { AgentPanel } from "./components/AgentPanel";
 import { Separator } from "./components/Separator";
 import { ModelPage } from "./pages/ModelPage";
@@ -161,6 +162,15 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     [guide, setGuide] = useState(false),
     [uploadError, setUploadError] = useState("");
   const agent = useAgentConversation(state.project?.id);
+  const agentProject = useRef(state.project?.id);
+  const changingProject = agentProject.current !== state.project?.id;
+  useEffect(() => {
+    agentProject.current = state.project?.id;
+    setPendingRepair(undefined);
+    setPendingAttachment(undefined);
+    setRange(undefined);
+    setAgentDialog(undefined);
+  }, [state.project?.id]);
   const [notebookEditor, setNotebookEditor] = useState<{
     active: boolean;
     id?: string;
@@ -452,6 +462,9 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
   const sourceIndex = useProjectIndex(state);
   const agentPane = () => (
     <AgentPanel
+      key={state.project?.id ?? "workspace"}
+      target={activeNotebook ? undefined : agentTarget(state,
+        state.page === "synthesis" ? synthesisSelection(state, studio, python).current : undefined)}
       onChanges={()=>{setTaskHidden(true);navigate("model");}}
       onProjectTask={(goal,tests)=>showTask(goal,undefined,tests)}
       taskProgress={taskDraft && taskDraft.project===state.project?.id?taskProgress:undefined}
@@ -490,8 +503,8 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
       bridge={bridge}
       jobs={state.jobs}
       pythonRuns={python.runs}
-      pendingAttachment={pendingAttachment}
-      pendingRepair={pendingRepair}
+      pendingAttachment={changingProject ? undefined : pendingAttachment}
+      pendingRepair={changingProject ? undefined : pendingRepair}
       onRepairConsumed={() => setPendingRepair(undefined)}
       onAttachmentConsumed={() => setPendingAttachment(undefined)}
       project={state.project}

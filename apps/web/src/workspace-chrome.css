@@ -788,3 +788,22 @@
   .fq-project-switch { padding: 0 4px; flex: none; }
   .fq-project-switch > span, .fq-project-switch > svg:last-of-type { display: none; }
 }
+
+.fq-agent-project {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--rule);
+  color: var(--quiet);
+  font-size: 12px;
+}
+.fq-agent-project svg { flex: none; }
+.fq-agent-project :is(strong, span) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fq-agent-project strong { color: var(--ink); font-weight: 500; }
+.fq-agent-project span { border-inline-start: 1px solid var(--rule); padding-inline-start: 6px; }

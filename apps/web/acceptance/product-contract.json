@@ -29,6 +29,7 @@
       "name": "Agent collaboration with reviewable changes",
       "required_tests": [
         "scripted Agent streams tools, survives lost receipt + refresh, and protects code and chat drafts",
+        "project chat restores its own native session, draft and GitHub identity",
         "project files, native Agent edits, draft review and multi-file SDK snapshots survive refresh",
         "failed run \u2192 Agent repair \u2192 review and undo \u2192 changed SDK result remains traceable after refresh",
         "Follow Agent from Execution handles the first action batch, cold archive focus and Follow Off",

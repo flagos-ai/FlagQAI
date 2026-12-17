@@ -255,7 +255,7 @@ for (const backendId of ["dsh", "codex"])
         task.getByRole("button", { name: "Start and test" }),
       ).toBeVisible();
       await button("Close project task").click();
-      await button("Project context · Off").click();
+      await button("Related files · Off").click();
       await expect(page.locator(".fq-project-links")).toContainText(
         "test_cost.py:2",
       );

@@ -115,3 +115,16 @@ test("one available account is implicit only without a conflicting route", () =>
   assert.equal(route([a], {}, "two").account, undefined);
   assert.equal(route([a, b], {}).account, undefined);
 });
+
+import { accountForAlias } from "../src/state/github-identity.ts";
+test("Chinese PR requests require an unambiguous available account alias", () => {
+  const intent = pullIntent("用工作账号提交 PR");
+  assert.equal(intent.alias, "工作");
+  const aliases = [{ ...users[1], alias: "工作" }];
+  assert.equal(accountForAlias(intent.alias, aliases, users), users[1]);
+  assert.equal(accountForAlias(intent.alias, aliases, [users[0]]), undefined);
+  aliases.push({ ...users[2], alias: "工作账号" });
+  assert.equal(accountForAlias(intent.alias, aliases, users), undefined);
+  assert.equal(pullIntent("不要用工作账号提交 PR"), undefined);
+  assert.match(githubContext("修复当前项目的 CI", "one"), /@one/);
+});

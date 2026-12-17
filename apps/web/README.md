@@ -79,6 +79,20 @@ and up to 100 recent Python run links and 100 simulator job links. Clearing
 browser site data removes unsaved drafts, local associations and preferences.
 SSH workspaces retain their own connection and switching controls.
 
+The Agent panel remembers a separate native conversation reference, composer
+draft, staged attachments and pending delivery for each local project. Switching
+projects detaches the browser stream. It neither stops a running native task nor
+changes the Agent service working directory. This is browser-local routing, not
+filesystem isolation. Unassigned native history remains available for explicit
+selection. The active object summary contains metadata only. Include code and
+related files with the composer controls.
+
+In the Agent GitHub menu, select a temporary account or set a project default.
+An explicit login such as `/pr @alice Fix layout` takes precedence. A request
+such as `用工作账号提交 PR` requires a unique matching credential alias.
+Review the resolved login, repository and branches in the PR card before
+confirming. Routing does not switch the global gh account or Git author.
+
 ### Edit, compile and inspect
 
 The main navigation has five destinations. **Editor** (`#model`) is for authoring,

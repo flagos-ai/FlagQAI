@@ -7,7 +7,7 @@ import {
   submittedMode,
   type ChatMode,
 } from "../state/chat-mode";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type {
   AgentEventRecord,
   AutoCompactionPolicy,
@@ -22,6 +22,9 @@ import { harnessClient, workspaceAgentConfig } from "../api/harness";
 import { applyAgentRecord, emptyAgentView } from "../state/agent-view";
 import {
   DELIVERY_KEY,
+  projectAgentKey,
+  availableInProject,
+  conversationKey,
   canRetryDelivery,
   deliveryWasObserved,
   readPendingDelivery,
@@ -40,10 +43,11 @@ type Reference = Pick<
   SessionResource,
   "id" | "backendId" | "sessionId" | "cwd"
 >;
-function remember(session: SessionResource) {
+function remember(session: SessionResource, project?: string) {
   try {
+    localStorage.setItem(conversationKey(session), project ?? "");
     localStorage.setItem(
-      KEY,
+      projectAgentKey(KEY, project),
       JSON.stringify({
         id: session.id,
         backendId: session.backendId,
@@ -55,9 +59,9 @@ function remember(session: SessionResource) {
     /* Native history remains authoritative. */
   }
 }
-function stored(): Reference | null {
+function stored(project?: string): Reference | null {
   try {
-    const value = JSON.parse(localStorage.getItem(KEY) || "null");
+    const value = JSON.parse(localStorage.getItem(projectAgentKey(KEY, project)) || "null");
     return value &&
       ["id", "backendId", "sessionId", "cwd"].every(
         (key) => typeof value[key] === "string" && value[key].length > 0,
@@ -71,12 +75,16 @@ function stored(): Reference | null {
 const message = (error: unknown) =>
   error instanceof Error ? error.message : "Agent request failed.";
 export function useAgentConversation(project?: string) {
+  const deliveryKey = projectAgentKey(DELIVERY_KEY, project);
+  const [owner, setOwner] = useState(project);
   const [view, setView] = useState(emptyAgentView),
-    [session, setSession] = useState<SessionResource | null>(null),
+    [attached, setSession] = useState<SessionResource | null>(null),
     [backends, setBackends] = useState<BackendResource[]>([]),
     [catalog, setCatalog] = useState<SessionCatalogResource[]>([]),
     [cwd, setCwd] = useState(""),
     [backend, setBackend] = useState("dsh");
+  // Do not expose a previous session during the render before effects run.
+  const session = owner === project ? attached : null;
   const changes = useTurnChanges(project, session);
   const [phase, setPhase] = useState<
       "offline" | "connecting" | "connected" | "reconnecting" | "ready"
@@ -96,13 +104,14 @@ export function useAgentConversation(project?: string) {
     operation = useRef(false),
     stopRequest = useRef(false),
     submitRequest = useRef(false);
-  const [pendingDelivery, setPendingDelivery] = useState(() => {
+  const loadDelivery = () => {
     try {
-      return readPendingDelivery(sessionStorage);
+      return readPendingDelivery(sessionStorage, project);
     } catch {
       return null;
     }
-  });
+  };
+  const [pendingDelivery, setPendingDelivery] = useState(loadDelivery);
   const outbound = useRef<PendingDelivery | null>(pendingDelivery);
   const observedDeliveries = useRef(new Set<string>());
   const [confirmedDraft, setConfirmedDraft] = useState<string | null>(null);
@@ -110,8 +119,8 @@ export function useAgentConversation(project?: string) {
     outbound.current = value;
     setPendingDelivery(value);
     try {
-      if (value) sessionStorage.setItem(DELIVERY_KEY, JSON.stringify(value));
-      else sessionStorage.removeItem(DELIVERY_KEY);
+      if (value) sessionStorage.setItem(deliveryKey, JSON.stringify(value));
+      else sessionStorage.removeItem(deliveryKey);
     } catch {
       /* In-memory retry remains available if storage is unavailable. */
     }
@@ -123,11 +132,13 @@ export function useAgentConversation(project?: string) {
     observed: boolean;
   } | null>(null);
   const attach = useCallback((resource: SessionResource) => {
+    if (!availableInProject(resource, project))
+      throw new Error("This conversation belongs to a different project.");
     stream.current?.abort();
     latency.current = null;
     const controller = new AbortController();
     stream.current = controller;
-    const pending = rebindPendingDelivery(outbound.current, stored(), resource);
+    const pending = rebindPendingDelivery(outbound.current, stored(project), resource);
     if (pending !== outbound.current) delivery(pending);
     active.current = resource;
     cursor.current = 0;
@@ -135,7 +146,7 @@ export function useAgentConversation(project?: string) {
     setCompactionNotice("");
     setSession(resource);
     setBackend(resource.backendId);
-    remember(resource);
+    remember(resource, project);
     setPhase("connecting");
     void (async () => {
       let retries = 0;
@@ -254,7 +265,7 @@ export function useAgentConversation(project?: string) {
         }
       }
     })();
-  }, []);
+  }, [project]);
   const connect = useCallback(
     async (create = true, quiet = false) => {
       if (operation.current) return;
@@ -279,7 +290,7 @@ export function useAgentConversation(project?: string) {
           ? backend
           : available[0]?.id;
         setBackend(selected);
-        const reference = stored();
+        const reference = stored(project);
         if (reference?.cwd === config.cwd) {
           const existing = await recoverNativeSession(
             harnessClient,
@@ -304,18 +315,41 @@ export function useAgentConversation(project?: string) {
             problem.status >= 400 &&
             problem.status < 500 &&
             problem.status !== 429;
-          setPhase(blocked ? "ready" : stored() ? "reconnecting" : "offline");
+          setPhase(blocked ? "ready" : stored(project) ? "reconnecting" : "offline");
           if (!quiet || blocked) setError(message(problem));
         }
       } finally {
-        operation.current = false;
-        if (mounted.current) setBusy(false);
+        if (mounted.current && ticket === generation.current) {
+          operation.current = false;
+          setBusy(false);
+        }
       }
     },
-    [attach, backend],
+    [attach, backend, project],
   );
-  useEffect(() => {
+  useLayoutEffect(() => {
     mounted.current = true;
+    if (owner !== project) {
+      active.current = null;
+      stream.current = null;
+      operation.current = submitRequest.current = stopRequest.current = false;
+      latency.current = null;
+      observedDeliveries.current.clear();
+      outbound.current = loadDelivery();
+      setPendingDelivery(outbound.current);
+      setConfirmedDraft(null);
+      setOwner(project);
+      setSession(null);
+      setView(emptyAgentView());
+      setPhase("offline");
+      setBusy(false);
+      setSending(false);
+      setStopping(false);
+      setCompacting(false);
+      setAnswering(null);
+      setCompactionNotice("");
+      setError("");
+    }
     let live = true;
     queueMicrotask(() => {
       if (live) void connect(false, true);
@@ -326,11 +360,11 @@ export function useAgentConversation(project?: string) {
       generation.current++;
       stream.current?.abort();
     };
-  }, []);
+  }, [project]);
   useEffect(() => {
     if (
       !["offline", "reconnecting"].includes(phase) ||
-      !stored() ||
+      !stored(project) ||
       (stream.current && !stream.current.signal.aborted)
     )
       return;
@@ -435,6 +469,10 @@ export function useAgentConversation(project?: string) {
       );
       return false;
     }
+    if (item && !availableInProject(item, project)) {
+      setError("This conversation belongs to a different project.");
+      return false;
+    }
     if (item?.availability === "occupied") {
       setError("This session is open in another client. Close it there first.");
       return false;
@@ -468,11 +506,13 @@ export function useAgentConversation(project?: string) {
       }
       return true;
     } catch (problem) {
-      if (mounted.current) setError(message(problem));
+      if (mounted.current && ticket === generation.current) setError(message(problem));
       return false;
     } finally {
-      operation.current = false;
-      if (mounted.current) setBusy(false);
+      if (mounted.current && ticket === generation.current) {
+        operation.current = false;
+        setBusy(false);
+      }
     }
   };
   const setChatMode = async (mode: ChatMode) => {
@@ -608,6 +648,7 @@ export function useAgentConversation(project?: string) {
         text: input.text,
         placement: "turn",
       });
+      if (!mounted.current || active.current !== current) return false;
       measure("submit", sent);
       observedDeliveries.current.delete(input.clientMessageId);
       if (!receipt.accepted) {
@@ -840,6 +881,7 @@ export function useAgentConversation(project?: string) {
   };
   return {
     changes,
+    project,
     view,
     session,
     backends,
@@ -860,8 +902,8 @@ export function useAgentConversation(project?: string) {
     busy,
     sending,
     stopping,
-    pendingDelivery,
-    confirmedDraft,
+    pendingDelivery: owner === project ? pendingDelivery : null,
+    confirmedDraft: owner === project ? confirmedDraft : null,
     dismissDelivery: () => {
       if (canRetryDelivery(outbound.current) && !submitRequest.current)
         delivery(null);

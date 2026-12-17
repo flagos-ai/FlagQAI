@@ -16,6 +16,28 @@ export type PendingDelivery = {
   status?: "unconfirmed" | "not_received" | "refused";
   reason?: string;
 };
+export function projectAgentKey(key: string, project?: string) {
+  return project ? key + ":" + project : key;
+}
+
+type Conversation = Pick<SessionReference, "cwd" | "backendId" | "sessionId">;
+export function conversationKey(item: Conversation) {
+  return (
+    "fq-agent-project-v1:" +
+    JSON.stringify([item.cwd, item.backendId, item.sessionId])
+  );
+}
+
+export function availableInProject(item: Conversation, project?: string) {
+  try {
+    const owner = localStorage.getItem(conversationKey(item));
+    // Unassigned native history remains available for explicit adoption.
+    return owner === null || owner === (project ?? "");
+  } catch {
+    return true;
+  }
+}
+
 export const DELIVERY_KEY = "fq-agent-pending-delivery-v1";
 export function canRetryDelivery(pending: PendingDelivery | null) {
   return pending?.status === "not_received" || pending?.status === "refused";
@@ -56,9 +78,12 @@ export function deliveryWasObserved(
 
 export function readPendingDelivery(
   storage: Pick<Storage, "getItem">,
+  project?: string,
 ): PendingDelivery | null {
   try {
-    const value = JSON.parse(storage.getItem(DELIVERY_KEY) || "null");
+    const value = JSON.parse(
+      storage.getItem(projectAgentKey(DELIVERY_KEY, project)) || "null",
+    );
     return value &&
       ["session", "clientMessageId", "text", "draft"].every(
         (key) => typeof value[key] === "string" && value[key].length > 0,
@@ -87,7 +112,12 @@ export async function recoverNativeSession(
   if (reference.cwd !== cwd)
     throw new Error("The saved Agent session belongs to another workspace.");
   try {
-    return await client.getSession(reference.id);
+    const current = await client.getSession(reference.id);
+    if (conversationKey(current) !== conversationKey(reference))
+      throw new Error(
+        "The saved Agent session no longer matches the native conversation.",
+      );
+    return current;
   } catch (problem) {
     if (!(problem instanceof FlagQaiApiError) || problem.status !== 404)
       throw problem;
