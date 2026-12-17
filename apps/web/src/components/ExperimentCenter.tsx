@@ -266,7 +266,7 @@ export function ExperimentCenter({
                 ) : (
                   <>
                     <p>
-                      Run Python in Model to inspect results, source and logs
+                      Run Python in Editor to inspect results, source and logs
                       here.
                     </p>
                     <button
@@ -276,7 +276,7 @@ export function ExperimentCenter({
                         onClose?.();
                       }}
                     >
-                      {tr("Open Model")}
+                      {tr("Open Editor")}
                     </button>
                   </>
                 )}

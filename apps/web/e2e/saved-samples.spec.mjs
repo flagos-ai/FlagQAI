@@ -68,6 +68,6 @@ fq.save("ordered-shots.fqx", result.plan, result=result)
   expect(
     runs.map((run) => run.id).filter((runId) => !initialIds.has(runId)),
   ).toEqual([id]);
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor).toHaveValue(draft);
 });

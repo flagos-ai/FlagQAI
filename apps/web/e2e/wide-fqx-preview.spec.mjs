@@ -40,7 +40,7 @@ fq.save("wide-preview.fqx", fq.compile(circuit))
   expect(run.experiments).toHaveLength(1);
   expect(run.collection_status).toBe("completed");
   await page.reload();
-  await page.getByRole("button", { name: "Quantum", exact: true }).click();
+  await page.getByRole("button", { name: "Circuits", exact: true }).click();
   await page
     .getByRole("button", { name: "Open quantum program wide-preview" })
     .click();
@@ -56,7 +56,7 @@ fq.save("wide-preview.fqx", fq.compile(circuit))
   await expect(gate).toBeInViewport();
   await gate.click();
   await expect(page.locator(".fq-node-details")).toContainText("Qubits: 255");
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor).toHaveValue(draft);
   expect((await runIds()).filter((item) => !before.has(item))).toEqual([id]);
 });

@@ -28,7 +28,7 @@ test("Quantum can import in focus mode and return to the Python draft", async ({
   ]);
   expect(await chooser.element().getAttribute("accept")).toContain(".qasm");
   await chooser.setFiles([]);
-  await panel.getByRole("button", { name: "Open Python in Model" }).click();
+  await panel.getByRole("button", { name: "Open Python in Editor" }).click();
   await expect(page).toHaveURL(/#model$/);
 });
 
@@ -37,7 +37,7 @@ test("Jobs offers both the editor and the saved experiments", async ({
 }) => {
   await page.goto("/#jobs");
   const panel = page.locator(".fq-workspace-empty");
-  await panel.getByRole("button", { name: "Open Model →" }).click();
+  await panel.getByRole("button", { name: "Open Editor →" }).click();
   await expect(page).toHaveURL(/#model$/);
   await page.goto("/#jobs");
   await panel.getByRole("button", { name: "Browse experiments" }).click();
@@ -49,7 +49,7 @@ test("OpenQASM draft can be compiled directly from Quantum", async ({
 }) => {
   await page.goto("/#model");
   await page.getByRole("button", { name: "OpenQASM", exact: true }).click();
-  await page.getByRole("button", { name: "Quantum", exact: true }).click();
+  await page.getByRole("button", { name: "Circuits", exact: true }).click();
   await page.getByRole("button", { name: "Compile current model →" }).click();
   await expect(
     page.getByRole("button", { name: "Download circuit" }),
@@ -68,7 +68,7 @@ test("Python panel keeps a single editor run action without simulator controls",
       .getByRole("button", { name: "Execution", exact: true }),
   ).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Model", exact: true }),
+    page.getByRole("button", { name: "Editor", exact: true }),
   ).toHaveAttribute("aria-current", "page");
   await expect(page.getByLabel("Quantum model code editor")).toBeVisible();
   await expect(page.getByLabel("Simulation method")).toHaveCount(0);

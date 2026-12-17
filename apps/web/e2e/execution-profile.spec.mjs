@@ -74,7 +74,7 @@ test("checked simulator profile records actual execution and the hardware catalo
   await expect(
     page.getByLabel("Recorded execution configuration"),
   ).toContainText("Actual");
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor).toHaveValue(draft);
 });
 

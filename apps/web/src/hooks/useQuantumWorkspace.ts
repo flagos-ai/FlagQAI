@@ -103,7 +103,7 @@ export function useQuantumWorkspace() {
         dispatch({
           type: "error",
           source,
-          message: "Use Run Python in Model to execute this file.",
+          message: "Use Run Python in Editor to execute this file.",
         });
         return;
       }

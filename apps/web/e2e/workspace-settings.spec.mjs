@@ -22,7 +22,7 @@ test("preferences persist and switching language preserves the editor", async ({
   await expect(
     page.getByRole("textbox", { name: "量子模型代码编辑器" }),
   ).toHaveValue(draft);
-  await expect(button("模型")).toHaveAttribute("aria-current", "page");
+  await expect(button("编辑器")).toHaveAttribute("aria-current", "page");
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
   await expect(page.locator(".fq-welcome")).toHaveCount(0);

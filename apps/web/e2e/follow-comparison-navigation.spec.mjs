@@ -132,7 +132,7 @@ for name, circuit in (
 
   await page.getByRole("button", { name: "Jobs", exact: true }).click();
   await expect(comparison).toBeVisible();
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   const edited = source + "# My notes on this Agent version\n";
   await editor.fill(edited);
   await expect

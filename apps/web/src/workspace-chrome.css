@@ -726,3 +726,10 @@
     padding: 0;
   }
 }
+
+.fq-workspace .fq-nav .fq-rail-divider {
+  flex: none;
+  height: 1px;
+  margin: 5px 12px;
+  background: var(--rule);
+}

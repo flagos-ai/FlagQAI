@@ -769,7 +769,7 @@ export function SynthesisStudio({
                 <button
                   disabled={pending}
                   className="fq-studio-copy"
-                  title="Open full script in Model"
+                  title="Open full script in Editor"
                   aria-label={cn ? "编辑副本" : "Edit a copy"}
                   onClick={() =>
                     dispatch({

@@ -478,7 +478,7 @@ export function PythonConsole({
                         : python.previews[reference.id]?.status === "failed"
                           ? "Preview failed"
                           : python.previews[reference.id]?.status === "loaded"
-                            ? "Loaded in Quantum"
+                            ? "Loaded in Circuits"
                             : "Saved · preview pending"}
                     </small>
                   </span>

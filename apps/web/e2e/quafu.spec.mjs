@@ -174,6 +174,6 @@ test("QUAFU history in Jobs is opt-in, account scoped and read-only", async ({
     { action: "connect", account: "one" },
     { action: "status", account: "one", owner: "owner1", job: "q-123" },
   ]);
-  await button("Circuits").click();
+  await button("Circuit jobs").click();
   await expect(page.getByLabel("Search jobs")).toBeVisible();
 });

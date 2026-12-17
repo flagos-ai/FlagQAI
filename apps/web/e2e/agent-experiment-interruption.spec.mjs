@@ -50,7 +50,7 @@ test("an interrupted Agent turn keeps its saved comparison available on demand",
     .getByRole("button", { name: "Compare results", exact: true })
     .click();
   await expect(comparison).toBeVisible();
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await page
     .getByRole("button", { name: "Show model library", exact: true })
     .click();

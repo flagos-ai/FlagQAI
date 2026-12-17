@@ -55,7 +55,7 @@ test("choosing an execution circuit preserves draft, undo, archived records and 
   const draft = workspaceReducer(next, { type: "execution-circuit", id: null });
   assert.equal(draft.execution, null);
   assert.equal(draft.source, state.source);
-  assert.match(executionSourceBlockedReason(draft), /Run Python in Model/);
+  assert.match(executionSourceBlockedReason(draft), /Run Python in Editor/);
 });
 test("missing circuit IDs and selection during submission cannot change execution source", () => {
   const state = fixture();

@@ -52,8 +52,8 @@ test("only successful page-only changes move into the compact navigation history
   );
   assert.deepEqual(grouped.recent, actions.slice(1));
   assert.deepEqual(grouped.earlier, []);
-  assert.equal(workspacePageLabel("program"), "Quantum");
-  assert.equal(workspacePageLabel("jobs"), "Results");
+  assert.equal(workspacePageLabel("program"), "Circuits");
+  assert.equal(workspacePageLabel("jobs"), "Jobs");
   assert.equal(workspacePageLabel("unrecognized"), "Workbench");
 });
 

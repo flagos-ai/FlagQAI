@@ -184,7 +184,7 @@ export function SynthesisPage({
         </span>
         <div className="push" />
         <button onClick={openModel}>
-          {python ? "Open Python in Model" : "Edit model"}
+          {tr(python ? "Open Python in Editor" : "Open Editor")}
         </button>
         {pending && run && active ? (
           <button disabled={py.stopping} onClick={() => void py.cancel()}>

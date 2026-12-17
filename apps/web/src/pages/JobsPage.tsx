@@ -117,7 +117,7 @@ export function JobsPage({
             className="primary"
             onClick={() => dispatch({ type: "navigate", page: "model" })}
           >
-            {tr("Open Model →")}
+            {tr("Open Editor →")}
           </button>
           <button onClick={openExperiments}>
             <UIIcon name="folder" size={15} />
@@ -795,7 +795,7 @@ function JobResults({
                 <div>
                   <h2>{tr("Recorded circuit")}</h2>
                   <button onClick={openCircuit}>
-                    {tr("Open in Quantum →")}
+                    {tr("Open in Circuits →")}
                   </button>
                 </div>
                 <p>
@@ -836,7 +836,7 @@ function JobResults({
                       })
                     }
                   >
-                    Open source in Model ↗
+                    {tr("Open source in Editor ↗")}
                   </button>
                 }
               />

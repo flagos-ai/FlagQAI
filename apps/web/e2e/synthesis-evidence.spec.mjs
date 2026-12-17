@@ -147,7 +147,7 @@ test("synthesis reports show recorded constraints, named outputs and actual reso
       results.getByText("No non-empty counts batch saved."),
     ).toHaveCount(0);
     const jobsBefore = (await get(page, "/api/jobs")).map(({ id }) => id);
-    await page.getByRole("button", { name: "Quantum", exact: true }).click();
+    await page.getByRole("button", { name: "Circuits", exact: true }).click();
     await page
       .getByRole("button", {
         name: `Open quantum program ${archive.program.name}`,

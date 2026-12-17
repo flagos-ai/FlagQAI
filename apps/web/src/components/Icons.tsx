@@ -22,8 +22,8 @@ export function Icon({ name }: { name: string }) {
     ),
     model: (
       <>
-        <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z" />
-        <path d="M14 3v6h6M8 13h8m-8 4h5" />
+        <rect x="2" y="4" width="20" height="16" rx="2" />
+        <path d="m9 9-3 3 3 3m6-6 3 3-3 3m-2-7-2 8" />
       </>
     ),
     synthesis: (
@@ -31,9 +31,11 @@ export function Icon({ name }: { name: string }) {
     ),
     program: (
       <>
-        <ellipse cx="12" cy="12" rx="11.5" ry="4.5" transform="rotate(45 12 12)" />
-        <ellipse cx="12" cy="12" rx="11.5" ry="4.5" transform="rotate(-45 12 12)" />
-        <circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" />
+        <path d="M2 7h3m6 0h11M2 17h12m6 0h2M17 7v13" />
+        <rect x="5" y="4" width="6" height="6" rx="1" />
+        <circle cx="17" cy="7" r="1.6" fill="currentColor" />
+        <circle cx="17" cy="17" r="3" />
+        <path d="M14 17h6" />
       </>
     ),
     execution: (

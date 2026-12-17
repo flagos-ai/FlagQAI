@@ -171,7 +171,7 @@ for (const [name, states] of [
       results.getByRole("link", { name: "Download original .fqx ↓" }),
     ).toHaveAttribute("href", `/api/experiments/${record.id}/file`);
     if (name === "X State") {
-      await page.getByRole("button", { name: "Model", exact: true }).click();
+      await page.getByRole("button", { name: "Editor", exact: true }).click();
       await expect(editor(page)).toHaveValue(/# Try: Remove circuit\.x\(0\)/);
       const variation = await runPython(
         page,
@@ -231,7 +231,7 @@ test("refresh and navigation retain a selected historical result and newer draft
   await expect(
     page.getByRole("link", { name: "Download original .fqx ↓" }),
   ).toHaveAttribute("href", `/api/experiments/${reference.id}/file`);
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor(page)).toHaveValue(draft);
   await expect(page.getByLabel("Python run history")).toHaveValue(first.id);
 });
@@ -568,7 +568,7 @@ Path("invalid.fqx").write_bytes(b"invalid archive")
   await expect(
     page
       .getByRole("group", { name: "nested/bell.fqx", exact: true })
-      .getByText(/Loaded in Quantum/),
+      .getByText(/Loaded in Circuits/),
   ).toBeVisible();
   const recovered = await get(page, "/api/python/runs/" + run.id);
   expect(recovered.collection_status).toBe("partial");
@@ -791,7 +791,7 @@ test("scripted Agent streams tools, survives lost receipt + refresh, and protect
   await workSummary.click();
   await expect(page.locator(".fq-cli-tool").first()).toBeVisible();
   expect((await get(page, controlURL)).submissionCount).toBe(before + 1);
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor(page)).toHaveValue(draft);
   await expect(input).toHaveValue("Keep this newer unsent chat draft.");
   await page
@@ -966,7 +966,7 @@ test("project files, native Agent edits, draft review and multi-file SDK snapsho
   ).toBeVisible();
   await page.reload();
   await expect(page).toHaveURL(/#program$/);
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor(page)).toHaveValue(local);
   await page
     .getByRole("button", {
@@ -1393,8 +1393,8 @@ test("workspace restores file view and folds; keyboard file search and save-and-
   await expect.poll(view).toEqual(position);
   await expect(tabs).toHaveText(order);
   await expect(folder).not.toHaveAttribute("open");
-  await page.getByRole("button", { name: "Quantum", exact: true }).click();
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Circuits", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect.poll(view).toEqual(position);
   await page
     .getByRole("button", { name: "Switch to helper.py", exact: true })
@@ -1858,7 +1858,7 @@ test("failed run → Agent repair → review and undo → changed SDK result rem
   await expect(
     page.getByRole("link", { name: "Download original .fqx ↓" }),
   ).toHaveAttribute("href", `/api/experiments/${original.id}/file`);
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor(page)).toHaveValue(draft);
   await page
     .getByRole("button", { name: "Review changes", exact: true })
@@ -1911,7 +1911,7 @@ test("failed run → Agent repair → review and undo → changed SDK result rem
     await expect(recoveredResult.getByRole("table")).toContainText(
       count.toLocaleString("en-US"),
     );
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor(page)).toHaveValue(changed);
   await page.getByLabel("Python run history").selectOption(failed.id);
   await expect(
@@ -2202,7 +2202,7 @@ test("Follow Agent from Execution handles the first action batch, cold archive f
       page.getByRole("status", { name: "Connected", exact: true }),
     ).toBeVisible();
     await follow.click();
-    await page.getByRole("button", { name: "Model", exact: true }).click();
+    await page.getByRole("button", { name: "Editor", exact: true }).click();
     await page.getByRole("button", { name: "Run configuration", exact: true }).click();
     await input.fill("follow acceptance");
     await page
@@ -2221,7 +2221,7 @@ test("Follow Agent from Execution handles the first action batch, cold archive f
     await page
       .getByRole("button", { name: "Show model library", exact: true })
       .click();
-    await page.getByRole("button", { name: "Model", exact: true }).click();
+    await page.getByRole("button", { name: "Editor", exact: true }).click();
     await expect(
       page.getByRole("button", {
         name: /Draft · Python Bell pair/,
@@ -2560,7 +2560,7 @@ test("comparison task opens a durable side-by-side experiment with real gate and
   await expect(
     page.getByRole("combobox", { name: "Python run history", exact: true }),
   ).toHaveValue(a.program.origin.run_id);
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await page
     .getByRole("button", { name: "Show model library", exact: true })
     .click();
@@ -2810,7 +2810,7 @@ test("Jobs prioritizes results, filters history and compares only explicitly sel
     path: testInfo.outputPath("jobs-results.png"),
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor(page)).toHaveValue(draft);
 });
 
@@ -2981,7 +2981,7 @@ fq.save("jobs_many_states.fqx", result.plan, result=result)
     page.getByText("No matching jobs. Try another search or status."),
   ).toBeVisible();
   await expect(results.getByRole("table")).toContainText("111111");
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   const variantRun = await runPython(
     page,
     run.source
@@ -3066,7 +3066,7 @@ fq.save("jobs_many_states.fqx", result.plan, result=result)
   await expect(
     findings.getByLabel("Sort compared states", { exact: true }),
   ).toHaveValue("change");
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor(page)).toHaveValue(draft);
 });
 
@@ -3332,7 +3332,7 @@ for i in range(600):
     await results.getByRole("button", { name: "Table", exact: true }).click();
     await results.getByRole("button", { name: "Counts", exact: true }).click();
     await results.getByLabel("Sort measurement states").selectOption("state");
-    await page.getByRole("button", { name: "Model", exact: true }).click();
+    await page.getByRole("button", { name: "Editor", exact: true }).click();
     await expect(editor(page)).toHaveValue(slow);
     await page.getByRole("button", { name: "Jobs", exact: true }).click();
     await expect(
@@ -3649,7 +3649,7 @@ fq.save("${filename}", result.plan, result=result)
     await expect(
       page.getByRole("link", { name: "Download original .fqx ↓" }),
     ).toHaveAttribute("href", `/api/experiments/${record.id}/file`);
-    await page.getByRole("button", { name: "Model", exact: true }).click();
+    await page.getByRole("button", { name: "Editor", exact: true }).click();
     await expect(editor(page)).toHaveValue(source);
     records.push(record);
   }
@@ -3678,7 +3678,7 @@ fq.save("${filename}", result.plan, result=result)
     path: testInfo.outputPath("parameterized-bell-comparison.png"),
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor(page)).toHaveValue(draft);
 });
 
@@ -4152,7 +4152,7 @@ fq.save("viewport.fqx", result.plan, result=result)
   await expect(gateSearch).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(reference).toHaveCount(0);
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor(page)).toHaveValue(draft);
 });
 
@@ -4496,13 +4496,13 @@ test("Execution separates common settings from advanced options without losing s
     Object.values(job.result.counts).reduce((sum, count) => sum + count, 0),
   ).toBe(64);
   expect(Object.keys(job.result.counts).sort()).toEqual(["00", "11"]);
-  await page.getByRole("button", { name: "Quantum", exact: true }).click();
+  await page.getByRole("button", { name: "Circuits", exact: true }).click();
   await page.getByRole("button", { name: "Run again", exact: true }).click();
   await expect(page).toHaveURL(/#program$/);
   await execution.getByRole("button", { name: "Close run configuration", exact: true }).click();
   await expect(page).toHaveURL(/#program$/);
   await expect(execution).toHaveCount(0);
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor(page)).toHaveValue(draft);
 });
 
@@ -4576,7 +4576,7 @@ test("Synthesis shows source-bound compilation status and reusable results witho
     .getByRole("button", { name: "Select Source check", exact: true })
     .press("Enter");
   await expect(page.locator(".fq-node-details")).toContainText("Lines 6–7");
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(panel).toBeVisible();
   const resize = page.getByRole("separator", {
     name: "Resize compilation results",
@@ -4777,9 +4777,9 @@ test("Quantum compact list preserves explicit information-panel choices and manu
     path: testInfo.outputPath("compact-quantum-list-narrow.png"),
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor(page)).toHaveValue(draft);
-  await page.getByRole("button", { name: "Quantum", exact: true }).click();
+  await page.getByRole("button", { name: "Circuits", exact: true }).click();
   await expect(panel).toBeHidden();
 });
 
@@ -4895,7 +4895,7 @@ test("Execution backend uses service metadata and preserves folded limits and ma
     path: testInfo.outputPath("compact-execution-backend-narrow.png"),
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor(page)).toHaveValue(original);
 });
 
@@ -4977,7 +4977,7 @@ test("QAOA Max-Cut reference: scripted Agent orchestration, real optimization, c
       exact: true,
     }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor(page)).toHaveValue(draft);
   const failedAttempt = (await get(page, "/api/python/runs")).find(
     (item) => !previousRuns.has(item.id) && item.status === "failed",
@@ -5149,7 +5149,7 @@ test("QAOA Max-Cut reference: scripted Agent orchestration, real optimization, c
     path: testInfo.outputPath("qaoa-exact-replay.png"),
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor(page)).toHaveValue(draft);
   if ((await agent.getAttribute("aria-expanded")) === "true")
     await agent.click();
@@ -5286,7 +5286,7 @@ test("QAOA Max-Cut reference: scripted Agent orchestration, real optimization, c
         .getByRole("region", { name: "Experiment progress", exact: true })
         .last(),
     ).toContainText("Earlier run issues · 1");
-    await page.getByRole("button", { name: "Model", exact: true }).click();
+    await page.getByRole("button", { name: "Editor", exact: true }).click();
     await expect(editor(page)).toHaveValue(draft);
     const latestOutcome = page
       .getByRole("region", { name: "QAOA outcome", exact: true })
@@ -5791,7 +5791,7 @@ test("QAOA Max-Cut reference: scripted Agent orchestration, real optimization, c
         exact: true,
       }),
     ).toHaveValue(variantID);
-    await page.getByRole("button", { name: "Model", exact: true }).click();
+    await page.getByRole("button", { name: "Editor", exact: true }).click();
     await expect(editor(page)).toHaveValue(draft);
     await version.scrollIntoViewIfNeeded();
     await page.screenshot({
@@ -6058,7 +6058,7 @@ test("reviewed OpenQASM compilation uses the accepted snapshot instead of the pr
     .first()
     .click();
   await expect(page).toHaveURL(/#program$/, { timeout: 90000 });
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor(page)).toHaveValue(proposal);
   const programs = await page.evaluate(
     () => JSON.parse(localStorage.getItem("fq-react-workspace-v1")).programs,
@@ -6264,7 +6264,7 @@ async function maxcutUserJourney(page, testInfo, weighted) {
   await expect(
     page.getByRole("combobox", { name: "Variant experiment", exact: true }),
   ).toHaveValue(reviewedOptimized.id);
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor(page)).toHaveValue(local);
   await outcome.click();
   const verification = research.getByRole("region", {

@@ -40,8 +40,8 @@ export function JobSources({
           >
             {
               (chinese
-                ? ["电路", "Python", "真机"]
-                : ["Circuits", "Python", "Real QPU"])[i]
+                ? ["电路任务", "Python", "真机"]
+                : ["Circuit jobs", "Python", "Real QPU"])[i]
             }
           </button>
         ))}

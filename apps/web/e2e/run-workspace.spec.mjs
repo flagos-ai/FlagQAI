@@ -33,7 +33,7 @@ test("review a local job, group history and prepare a rerun without editing or s
   await label("Search jobs").fill("Pauli");
   await expect(button("Open job Pauli X · validation")).toBeVisible();
   await page.screenshot({ path: info.outputPath("results.png") });
-  await button("Model").click();
+  await button("Editor").click();
   await editor.fill(code + "// unsaved change");
   await button("Jobs").click();
   await expect(label("Group jobs by")).toHaveValue("source");
@@ -56,7 +56,7 @@ test("review a local job, group history and prepare a rerun without editing or s
   await button("Close run configuration").click();
   await expect(page).toHaveURL(/#jobs$/);
   await expect(button("Review & rerun")).toBeVisible();
-  await button("Model").click();
+  await button("Editor").click();
   await expect(editor).toHaveValue(code + "// unsaved change");
   expect((await jobs()).length).toBe(before + 1);
 });

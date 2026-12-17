@@ -1,3 +1,4 @@
+import { destinations } from "./navigation.ts";
 import type { PlatformAction } from "../api/platform.ts";
 
 /** De-emphasize only confirmed page changes, never failed or substantive work. */
@@ -33,12 +34,6 @@ export function workspaceActivityGroups(actions: PlatformAction[]) {
 }
 
 export function workspacePageLabel(page: string | undefined) {
-  const labels: Record<string, string> = {
-    model: "Model",
-    synthesis: "Synthesis",
-    program: "Quantum",
-    execution: "Model · Run configuration",
-    jobs: "Results",
-  };
-  return (page && labels[page]) || "Workbench";
+  if (page === "execution") return "Editor · Run configuration";
+  return destinations.find((item) => item.page === page)?.label ?? "Workbench";
 }

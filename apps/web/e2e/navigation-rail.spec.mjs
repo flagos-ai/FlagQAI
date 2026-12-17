@@ -29,9 +29,9 @@ test("navigation stays reachable in short viewports and preserves drafts", async
     await page.setViewportSize({ width, height });
     for (const [label, hash] of [
       ["Synthesis", "synthesis"],
-      ["Quantum", "program"],
+      ["Circuits", "program"],
       ["Jobs", "jobs"],
-      ["Model", "model"],
+      ["Editor", "model"],
     ]) {
       const button = rail.getByRole("button", { name: label, exact: true });
       await button.focus();
@@ -50,7 +50,7 @@ test("navigation stays reachable in short viewports and preserves drafts", async
     });
     await expect(dialog).toBeVisible();
     await dialog.press("Escape");
-    await rail.getByRole("button", { name: "Model", exact: true }).click();
+    await rail.getByRole("button", { name: "Editor", exact: true }).click();
     await page.screenshot({
       path: testInfo.outputPath(`navigation-${width}-${height}.png`),
       fullPage: true,
@@ -64,4 +64,38 @@ test("navigation stays reachable in short viewports and preserves drafts", async
   await page.reload();
   await expect(editor).toHaveValue(draft);
   await expect(chat).toHaveValue("Keep this unsent research question.");
+});
+
+test("navigation uses workflow order and finds legacy destinations in the palette", async ({
+  page,
+}) => {
+  await page.goto("/#model");
+  const rail = page.getByRole("navigation", { name: "Research workspace" });
+  await expect(rail.locator("button span")).toHaveText([
+    "Editor",
+    "Synthesis",
+    "Circuits",
+    "Jobs",
+    "Experiments",
+    "Agent",
+    "Workspace",
+    "Learn more",
+  ]);
+  await rail.getByRole("button", { name: "Collapse navigation" }).click();
+  for (const [query, label, hash] of [
+    ["Go to Quantum", "Circuits", "program"],
+    ["Go to Model", "Editor", "model"],
+    ["Go to Jobs", "Jobs", "jobs"],
+  ]) {
+    await page.keyboard.press("Control+k");
+    await page.getByRole("combobox", { name: "Search commands" }).fill(query);
+    await page.getByRole("option", { name: "Go to " + label }).click();
+    await expect(page).toHaveURL(new RegExp("#" + hash + "$"));
+    await expect(
+      rail.getByRole("button", { name: label, exact: true }),
+    ).toHaveAttribute("aria-current", "page");
+    await expect(
+      rail.getByRole("button", { name: "Expand navigation" }),
+    ).toBeVisible();
+  }
 });

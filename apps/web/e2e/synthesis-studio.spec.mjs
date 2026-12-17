@@ -237,7 +237,7 @@ test("synthesis studio saves SDK plans and preserves the editor", async ({
     "hello synthesis",
     { timeout: 25000 },
   );
-  await btn("Open Python in Model").click();
+  await btn("Open Python in Editor").click();
   await expect(editor).toHaveValue(draft);
 });
 
@@ -813,6 +813,6 @@ test("Synthesis handoff opens the saved output without replacing the draft or su
   await expect(page.locator(".ex-inspector")).toHaveCount(0);
   await expect(setup).toBeDisabled();
   expect(await jobs()).toEqual(before);
-  await button("Model").click();
+  await button("Editor").click();
   await expect(editor).toHaveValue(draft);
 });

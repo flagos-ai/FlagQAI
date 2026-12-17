@@ -67,17 +67,23 @@ explicit local runtime:
 
 ### Edit, compile and inspect
 
-Model keeps Python, OpenQASM and Notebook authoring in one workspace. OpenQASM
+The main navigation has five destinations. **Editor** (`#model`) is for authoring,
+**Synthesis** (`#synthesis`) for building and optimizing circuits, **Circuits**
+(`#program`) for inspecting saved circuits, and **Jobs** (`#jobs`) for run history.
+**Experiments** opens studies and the research queue over your current page.
+The command palette also recognizes the earlier Model and Quantum names.
+
+Editor keeps Python, OpenQASM and Notebook authoring in one workspace. OpenQASM
 Compile completes beside the editor in **Circuits & resources**. Python retains
 **Run Python**; edit synthesis constraints in the actual SDK calls and save the
 generated circuit with `fq.save` to inspect its resources. The results header
 retains run history, while saved versions remain distinguishable from edited code.
-Use **View circuit** for the full Quantum view or select two saved archives for
+Use **View circuit** for the full Circuits view or select two saved archives for
 comparison. Output and circuit resources remember their heights independently.
 
 Constraint verification, compiler optimization and harmonic-grid examples are in
 **Templates**. The original upstream file tree stays in **Examples**. The
-`#synthesis` route opens Studio. Select **Circuits & resources** in Model to
+`#synthesis` route opens Studio. Select **Circuits & resources** in Editor to
 inspect the current run without leaving the editor. Notebook continues to display its
 own cell outputs and preserves independent drafts when switching views.
 
@@ -135,7 +141,7 @@ for deployments that already manage the native service themselves.
 
 ## Architecture
 
-- `src/pages`: Model, circuit visualization, execution and measurement results.
+- `src/pages`: Editor, circuit visualization, execution and measurement results.
 - `src/components`: focused React rendering, resize controls, libraries and Agent panel.
 - `src/hooks`: application operations, panel size and lifecycle-managed refresh.
 - `src/state`: typed reducer, browser-storage compatibility, templates and exports.
@@ -218,14 +224,14 @@ development fixture, never a production fallback or an Agent response generator.
 The script requires an existing CLI build for the shared projector; stop it after
 testing. Production always uses the configured native backend.
 
-For the Python-to-Quantum acceptance, set `FQ_TEST_PYTHON=1` and configure
+For the Python-to-Circuits acceptance, set `FQ_TEST_PYTHON=1` and configure
 `FQ_COMPUTE_TRANSPORT=local`, `FQ_LOCAL_PYTHON` and `FQ_EXPERIMENT_PYTHON` to an
 existing environment with FlagQuantum and PyTorch. Use isolated ports through
 `FQ_TEST_PORT` and `FQ_TEST_AGENT_PORT`. Select Python, connect to **Scripted
 protocol test**, enable **Follow Agent**, and send a task. This fixture writes a
 fixed three-qubit GHZ script through the linked file, runs the real SDK via the
 native command adapter, saves `acceptance.fqx`, checks its execution identity and
-opens Quantum. A second task adds X on qubit 2 while keeping the filename. Its
+opens Circuits. A second task adds X on qubit 2 while keeping the filename. Its
 counts must change from `000`/`111` to `001`/`110`. The text does not control a
 model: generation is scripted, computation is real, and no model is called.
 Typing in the editor after **Editor linked** and before the file update exercises
@@ -236,9 +242,9 @@ On refresh or reconnection, historical actions restore their cards and resources
 without replaying navigation. Newly arriving actions can still follow normally.
 The selected page, archived circuit and unsaved draft remain intact.
 
-### Live Agent edits in the Model editor
+### Live Agent edits in the editor
 
-Choose **Share with Agent** in Model to create a new dedicated OpenQASM file under
+Choose **Share with Agent** in Editor to create a new dedicated OpenQASM file under
 `.flagqai/quantum-workspace/models/`. This explicit action initializes a fresh file
 from the current editor; it never overwrites an existing file. The linked relative
 path accompanies model context on subsequent Agent messages when the attachment is
@@ -375,7 +381,7 @@ slash command is not submitted as a paid model prompt. Paths, prose containing a
 slash and multiline input retain ordinary message behavior.
 
 `/new` opens a fresh native session using the selected backend without deleting
-the previous session or changing the Model editor. The command clears only after
+the previous session or changing the editor. The command clears only after
 creation succeeds; errors retain its input. `/resume` opens a searchable native
 history picker, also available from History. The picker refreshes on open, scopes
 results to the workspace, sorts by recent activity and shows title, backend, model,
@@ -444,7 +450,7 @@ chip holds a bounded snapshot from the time it was attached, so later editor
 changes do not silently change the pending attachment. Up to four snapshots can
 be staged and persisted alongside the local prompt draft.
 
-Select text in the Model editor and choose **Send selection to Agent** from the
+Select text in the editor and choose **Send selection to Agent** from the
 editor header or selection context menu. This opens the Agent and stages only
 the selected lines, with line numbers. It never sends a prompt or changes code.
 Existing prompt text and other staged snapshots remain intact.
@@ -488,7 +494,7 @@ checks apply to the bridge as to the existing local API. The command adapter doe
 not bypass the native shell tool's permissions.
 
 Artifacts appear beneath their originating question with **Open circuit** and
-**View results** actions. Program imports and job polling do not replace the Model
+**View results** actions. Program imports and job polling do not replace the editor
 draft or navigate away. **Follow Agent** is off by default. When enabled, it follows
 new Agent navigation events; opening a newly created model retains the previous
 draft as a recoverable model. Existing shared-file synchronization still routes
@@ -508,7 +514,7 @@ execution and result queries. It never calls an LLM or a quantum provider.
 
 ### Python models and execution
 
-Model now has OpenQASM and Python tabs. Each language retains its own unsaved
+Editor has OpenQASM and Python tabs. Each language retains its own unsaved
 source, shared file and undo stack. Upload/download and saved models preserve
 `.py` versus `.qasm`; Python attachments are explicitly labeled for the Agent.
 The existing shared-file compare/review flow applies to Python too.
@@ -583,7 +589,7 @@ draft as a recoverable model in the model library.
 
 ### Import a saved FlagQuantum experiment
 
-Model's **Import model or experiment** and Quantum's **Upload Quantum Program**
+The **Import model or experiment** action in Editor and **Upload Quantum Program** in Circuits
 accept `.fqx` files. These are the official FlagQuantum Experiment archives from
 `fq.save` / `fq.load` (SDK PR #960), not Python scripts or JSON renamed to `.fqx`.
 
@@ -616,8 +622,8 @@ execution time or use the currently configured backend as their source.
 Imports persist next to the existing database in `experiments/` and
 `*.experiments.sqlite3`. `GET /api/experiments` restores their snapshots after a
 refresh; their saved jobs join the existing local result history. Import opens
-the Quantum snapshot without replacing source, undo history, shared-file links
-or either language's draft. **Open source in Model** is an explicit separate
+the saved circuit snapshot without replacing source, undo history, shared-file links
+or either language's draft. **Open source in Editor** is an explicit separate
 action using the existing draft-backup flow. The source shown there is an
 OpenQASM export; `.fqx` does not contain the original Python script.
 
@@ -666,7 +672,7 @@ SSH Python task interpreter. The OpenQASM compute adapter remains unchanged.
 The task interpreter must have a FlagQuantum release with `save/load` support;
 its actual SDK version and support are reported by each task after importing the
 SDK. Existing saved drafts are not rewritten; **Load save/load example** creates
-the updated built-in example through the existing draft-preserving Model action.
+the updated built-in example through the existing draft-preserving Editor action.
 Legacy scripts using the injected `flagquantum_web.publish` still work, but new
 examples use only the official SDK API.
 
@@ -768,7 +774,7 @@ A corrupt archive may continue to fail on retry; its original download remains
 available. Configure the host's SDK interpreter separately when parsing requires
 an environment repair; retry does not install packages or change runtimes.
 
-Quantum and saved Results show the file hash, run ID and task-relative path.
+Circuits and saved results show the file hash, run ID and task-relative path.
 Different files with the same basename remain separate artifacts. Source version
 labels indicate when the current editor has changed since that execution.
 
@@ -819,11 +825,11 @@ a failure must be investigated instead of being hidden by a second attempt.
 
 ### Local project workspace
 
-Open **Project** in the Model editor header, then open or create a folder beneath
+Open **Project** in the editor header, then open or create a folder beneath
 `FQ_AGENT_CWD`. Absolute paths inside that root and root-relative paths are
 supported. The native Agent keeps its existing workspace and permission system.
 The explorer opens `.py` and `.qasm` files in separate tabs; `.fqx` files are
-imported read-only into Quantum. Recent outputs link to their recorded circuit.
+imported read-only into Circuits. Recent outputs link to their recorded circuit.
 
 Each tab retains its draft and selected Python run. Closing a tab retains its
 cached draft; reopening and refreshing restore it. **Save** and **Save all** write
@@ -834,7 +840,7 @@ Replaced disk versions are retained beside the database in `project-file-version
 Run Python freezes the active entry and saved Python/OpenQASM dependencies in a
 fresh temporary directory. An unsaved entry is included; unsaved dependency tabs
 must be saved first. Archives are collected only from this new run directory.
-Quantum and Jobs show project, entry, snapshot hash and per-file hashes; later
+Circuits and Jobs show project, entry, snapshot hash and per-file hashes; later
 edits do not rewrite historical results.
 
 The Agent uses `project.inspect --project-id ID` and
@@ -923,10 +929,10 @@ hierarchy is manually changed or its mode switches.
 
 Use **Jobs** to inspect individual runs. Choose a source in the left sidebar.
 
-- **Circuits** shows simulator jobs and saved circuit results. Use **Review & rerun**
+- **Circuit jobs** shows simulator jobs and saved circuit results. Use **Review & rerun**
   to review the original source, shots and seed before submitting a new job.
 - **Python** searches runs by name or ID and filters by status. Inspect the source
-  snapshot and logs, open a saved circuit in Quantum, or view its recorded result.
+  snapshot and logs, open a saved circuit in Circuits, or view its recorded result.
 - **Real QPU** shows QUAFU receipts. Select **Load accounts**, choose the saved
   account, then select **Load QUAFU history** to verify the account with QUAFU.
   Choose a receipt or enter an ID and select **Check status & results**.
@@ -938,7 +944,7 @@ discarding an unfinished study form.
 
 ### Experiment comparison
 
-**Jobs → Circuits** offers **Compare experiments** for two saved `.fqx` results. The comparison
+**Jobs → Circuit jobs** offers **Compare experiments** for two saved `.fqx` results. The comparison
 keeps both circuits, recorded counts, measurement/batch selection and provenance
 in one view. Gate sequence differences include operands and parameters (bounded
 to 200 operations); previews show up to 16 operations and six qubits. Counts use
@@ -1103,7 +1109,7 @@ plan, then attaches the actual result when that product or its plan is passed to
 Original example source files are unchanged. Ordinary Python tasks do not import
 the SDK merely to enable this observation.
 
-The Model resource pane labels these archives **Auto-collected**, with **Circuit
+The editor resource pane labels these archives **Auto-collected**, with **Circuit
 only** or **Recorded result**. Successful explicit `fq.save` archives of the same
 object take precedence when they retain the available result; otherwise the
 automatic copy remains. Capture errors are separate from Python exit status.
@@ -1212,7 +1218,7 @@ python -m pip install -r packages/quantum-workspace/quafu-requirements.txt
    secret beginning with `qf_` and leave the endpoint blank. A previous QUAFU
    Bearer record containing a valid API key in its token field also works.
    Browser vault, temporary and environment-only records cannot submit.
-2. In **Model**, open **Run setup → Real QPU** next to Run Python or Compile. Select
+2. In **Editor**, open **Run setup → Real QPU** next to Run Python or Compile. Select
    superconducting hardware and QUAFU. Load accounts, choose one and check
    devices and quota. This contacts quafu.com.cn from the local host, even if
    simulator compute uses SSH. The queue and daily task limits are snapshots.

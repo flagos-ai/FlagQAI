@@ -1,3 +1,4 @@
+import { destinations } from "./state/navigation";
 import { RunConfiguration } from "./components/RunConfiguration";
 import {TurnChanges} from "./components/TurnChanges";
 import { ProjectTaskPanel } from "./components/ProjectTaskPanel";
@@ -365,12 +366,6 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
   const programUpload = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
   const importingRef = useRef(false);
-  const pages: [Page, string][] = [
-    ["model", "Model"],
-    ["synthesis", "Synthesis"],
-    ["program", "Quantum"],
-    ["jobs", "Jobs"],
-  ];
   useEffect(() => {
     const escape = (e: KeyboardEvent) => {
       if (sshActive) return;
@@ -423,6 +418,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     }
   };
   const returnLocal = () => !sshActive || parkSSH.current?.();
+  const openExperiments = () => { if (returnLocal()) setExperiments("Studies"); };
   const navigate = (page: Page) => {
     if (page !== "model" && !returnLocal()) return;
     setExpanded(false);
@@ -721,10 +717,11 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
         <Commands
           close={() => setPalette(false)}
           items={[
-            ...pages.map(([page, label]): [string, () => void] => [
+            ...destinations.map(({page, label}): [string, () => void] => [
               "Go to " + label,
               () => navigate(page),
             ]),
+            ["Go to Experiments", openExperiments],
             [
               "Find file",
               () => {
@@ -773,8 +770,6 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
                 study.setOpen(true);
               },
             ],
-            ["Experiments", () => setExperiments("Studies")],
-            ["Research Center", () => setExperiments("Studies")],
             ["Research queue", () => setExperiments("Queue")],
             [parked ? restoreLabel : tr("Open remote folder"), () => openRemote("")],
             ["Workspace settings", () => setSettings(true)],
@@ -910,20 +905,10 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
           >
             <UIIcon name="collapse" className={slim ? "fq-flip" : ""} />
           </button>
-          <button
-            aria-label="FlagQAI Agent"
-            title="Agent"
-            aria-expanded={showAgent}
-            className={showAgent ? "active" : ""}
-            onClick={() => sshActive ? setRemoteReview(!remoteReview) : dispatch({ type: "agent", open: !state.agentOpen })}
-          >
-            <Icon name="agent" />
-            <span>Agent</span>
-          </button>
-          {pages.map(([page, label]) => (
+          {destinations.map(({page, label, hint}) => (
             <button
               key={page}
-              title={tr(label)}
+              title={tr(label) + " · " + tr(hint)}
               aria-label={tr(label)}
               aria-current={(state.page === page || (executing && page === "model")) ? "page" : undefined}
               className={(state.page === page || (executing && page === "model")) ? "active" : ""}
@@ -934,21 +919,26 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
             </button>
           ))}
           <button
-            title={tr("Experiments")}
+            title={tr("Experiments") + " · " + tr("Plan studies and compare results")}
+            aria-haspopup="dialog"
+            aria-expanded={!!experiments}
             aria-label={tr("Experiments")}
-            onClick={() => { if (returnLocal()) setExperiments("Studies"); }}
+            onClick={openExperiments}
           >
             <Icon name="experiments" />
             <span>{tr("Experiments")}</span>
           </button>
           <div className="push" />
+          <div className="fq-rail-divider" aria-hidden="true" />
           <button
-            aria-label={tr("Learn more")}
-            title={tr("Learn more")}
-            onClick={() => { if (returnLocal()) openGuide(); }}
+            aria-label="FlagQAI Agent"
+            title="Agent"
+            aria-expanded={showAgent}
+            className={showAgent ? "active" : ""}
+            onClick={() => sshActive ? setRemoteReview(!remoteReview) : dispatch({ type: "agent", open: !state.agentOpen })}
           >
-            <Icon name="guide" />
-            <span>{tr("Learn more")}</span>
+            <Icon name="agent" />
+            <span>Agent</span>
           </button>
           <button
             aria-label={tr("Workspace")}
@@ -963,6 +953,14 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
           >
             <Icon name="workspace" />
             <span>{tr("Workspace")}</span>
+          </button>
+          <button
+            aria-label={tr("Learn more")}
+            title={tr("Learn more")}
+            onClick={() => { if (returnLocal()) openGuide(); }}
+          >
+            <Icon name="guide" />
+            <span>{tr("Learn more")}</span>
           </button>
         </nav>
         <aside ref={treeHost} className="fq-sidebar">{!synthInput && sidebar()}</aside>

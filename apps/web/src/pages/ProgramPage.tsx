@@ -217,8 +217,8 @@ export function ProgramPage({
             <p>
               {state.language === "python"
                 ? chinese
-                  ? "在模型编辑器运行 Python 并保存电路，或导入 OpenQASM 和 .fqx 文件。"
-                  : "Run Python in Model and save a circuit, or import an OpenQASM or .fqx file."
+                  ? "在编辑器运行 Python 并保存电路，或导入 OpenQASM 和 .fqx 文件。"
+                  : "Run Python in Editor and save a circuit, or import an OpenQASM or .fqx file."
                 : chinese
                   ? "编译当前 OpenQASM 模型，或导入已有电路。"
                   : "Compile the current OpenQASM model or import a saved circuit."}
@@ -230,7 +230,7 @@ export function ProgramPage({
                   onClick={() => dispatch({ type: "navigate", page: "model" })}
                 >
                   <UIIcon name="code" size={15} />
-                  {chinese ? "在模型中打开 Python" : "Open Python in Model"}
+                  {tr("Open Python in Editor")}
                 </button>
               ) : (
                 <button
@@ -359,7 +359,7 @@ export function ProgramPage({
                         })
                       }
                     >
-                      Open source in Model ↗
+                      {tr("Open source in Editor ↗")}
                     </button>
                     <button
                       className="link"

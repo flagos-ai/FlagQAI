@@ -125,7 +125,7 @@ print(result.counts)
           name: "Interactive hierarchical quantum circuit",
         }),
       ).toBeVisible();
-    await button("Model").click();
+    await button("Editor").click();
     await expect(draft).toHaveValue("# Keep my work");
   }
 });
