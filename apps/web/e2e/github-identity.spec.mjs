@@ -58,11 +58,28 @@ test("two GitHub logins require a choice and the selected account is confirmed b
     await agent.click();
   const switcher = button("GitHub account");
   await expect(switcher).toContainText("Connect GitHub");
-  await switcher.click();
+  await page.setViewportSize({ width: 458, height: 800 });
+  const toolbar = button("GitHub accounts");
+  await expect(toolbar).toBeInViewport({ ratio: 1 });
+  await expect(button("Workspace settings")).toBeInViewport({ ratio: 1 });
+  await toolbar.click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await button("Check GitHub CLI accounts").click();
   await page.getByRole("button", { name: /@bob · GitHub CLI/ }).click();
   await expect(switcher).toContainText("@bob");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(toolbar).toContainText("@bob");
+  await agent.click();
+  await expect(switcher).toHaveCount(0);
+  await expect(toolbar).toHaveCount(0);
+  await agent.click();
+  await expect(toolbar).toContainText("@bob");
+  await toolbar.click();
+  await button("@alice · GitHub CLI").click();
+  await expect(switcher).toContainText("@alice");
+  await switcher.click();
+  await button("@bob · GitHub CLI").click();
+  await expect(toolbar).toContainText("@bob");
   await expect(switcher).toHaveAttribute("aria-expanded", "false");
   await switcher.click();
   await page.keyboard.press("Escape");
@@ -217,7 +234,9 @@ test("credential center reuses gh logins, selects an SSH fingerprint and routes 
   expect(calls.at(-1)).toEqual({ action: "push", ticket: "review" });
 });
 
-test("no GitHub switcher without a local repository", async ({ page }) => {
+test("toolbar manages accounts without a repository while the composer stays clean", async ({
+  page,
+}) => {
   await page.goto("/#model");
   const agent = page.getByRole("button", {
     name: "FlagQAI Agent",
@@ -231,4 +250,197 @@ test("no GitHub switcher without a local repository", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "GitHub account", exact: true }),
   ).toHaveCount(0);
+  const toolbar = page.getByRole("button", {
+    name: "GitHub accounts",
+    exact: true,
+  });
+  await page.setViewportSize({ width: 370, height: 800 });
+  await expect(toolbar).toHaveText("GitHub accounts");
+  await expect(toolbar).toBeInViewport({ ratio: 1 });
+  await expect(
+    page.getByRole("button", { name: "Workspace actions" }),
+  ).toBeInViewport({ ratio: 1 });
+  expect(
+    await toolbar
+      .locator("span")
+      .evaluate((el) => el.scrollWidth <= el.clientWidth),
+  ).toBe(true);
+  await toolbar.click();
+  await expect(page.getByText(/Default GitHub account/)).toBeVisible();
+  await page.getByRole("button", { name: "Add or manage accounts" }).click();
+  await expect(
+    page.getByRole("dialog").getByLabel("Filter by category"),
+  ).toHaveValue("git");
+  await page.getByRole("button", { name: "Close credentials" }).click();
+  await agent.click();
+  await expect(toolbar).toHaveCount(0);
+});
+
+test("browser default persists and a repository override can be cleared", async ({
+  page,
+  request,
+}) => {
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const toolbar = button("GitHub accounts");
+  const accounts = ["alice", "bob"].map((login) => ({
+    id: "gh:" + login,
+    name: "GitHub CLI",
+    login,
+  }));
+  const project = await (
+    await request.post("/api/projects", { data: { path: "." } })
+  ).json();
+  const actions = [];
+  await page.route("**/api/github", (route) => {
+    const { action } = route.request().postDataJSON();
+    actions.push(action);
+    return route.fulfill({
+      json: {
+        accounts: { accounts: [] },
+        discover: { accounts },
+        context: {
+          project: project.id,
+          repo: "lab/demo",
+          branch: "feature/ui",
+          sha: "a".repeat(40),
+          author: "Author",
+        },
+      }[action],
+    });
+  });
+  const openAgent = async () => {
+    const agent = button("FlagQAI Agent");
+    if ((await agent.getAttribute("aria-expanded")) === "false")
+      await agent.click();
+  };
+  await page.goto("/#model");
+  await openAgent();
+  await toolbar.click();
+  await button("Check GitHub CLI accounts").click();
+  await button("@alice · GitHub CLI").click();
+  await expect(toolbar).toContainText("@alice");
+  await page.reload();
+  await openAgent();
+  await expect(toolbar).toContainText("@alice");
+  await toolbar.click();
+  await expect(button("@alice · GitHub CLI")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await button("@bob · GitHub CLI").click();
+  await expect(toolbar).toContainText("@bob");
+  await page.evaluate(
+    (project) =>
+      localStorage.setItem(
+        "fq-react-workspace-v1",
+        JSON.stringify({
+          project,
+          source: "x = 1",
+          language: "python",
+          name: "Scratch",
+        }),
+      ),
+    project,
+  );
+  await page.reload();
+  await openAgent();
+  await expect(toolbar).toContainText("@bob");
+  await toolbar.click();
+  await button("@alice · GitHub CLI").click();
+  await toolbar.click();
+  await button("Set @alice as repository default").click();
+  await page.reload();
+  await openAgent();
+  await expect(toolbar).toContainText("@alice");
+  await toolbar.click();
+  await button("Clear repository default · @alice").click();
+  await expect(toolbar).toContainText("@bob");
+  expect(
+    actions.every((a) => ["accounts", "discover", "context"].includes(a)),
+  ).toBe(true);
+});
+
+test("GitHub stays next to the Agent title and outside the workspace header", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const login = "engineering-workspace-administrator";
+    const profile = {
+      id: "gh:" + login,
+      login,
+      name: "GitHub CLI",
+    };
+    localStorage.setItem("fq.github.profiles.v1", JSON.stringify([profile]));
+    localStorage.setItem("fq.github.default.v1", JSON.stringify(profile));
+  });
+  await page.goto("/#model");
+  const header = page.locator(".fq-header");
+  const agent = page.getByRole("button", {
+    name: "FlagQAI Agent",
+    exact: true,
+  });
+  if ((await agent.getAttribute("aria-expanded")) === "false")
+    await agent.click();
+  await expect(
+    header.getByRole("button", { name: "GitHub accounts" }),
+  ).toHaveCount(0);
+  const identity = page.locator(".fq-agent-identity");
+  await expect(
+    identity.getByRole("button", { name: "GitHub accounts" }),
+  ).toContainText("@engineering-workspace-administrator");
+  for (const width of [
+    1498, 1250, 1181, 1100, 1041, 960, 861, 800, 720, 520, 458, 370,
+  ]) {
+    await page.setViewportSize({ width, height: 850 });
+    await expect
+      .poll(
+        () =>
+          identity.evaluate((el) => {
+            const title = el
+              .querySelector(":scope > span")
+              .getBoundingClientRect();
+            const account = el.querySelector("button").getBoundingClientRect();
+            const panel = el.parentElement.getBoundingClientRect();
+            return (
+              account.width >= 64 &&
+              account.left >= title.right &&
+              account.right <= panel.right &&
+              account.top <= title.bottom &&
+              account.bottom >= title.top
+            );
+          }),
+        {
+          message: "Account fits beside title at " + width + "px",
+          timeout: 1800,
+        },
+      )
+      .toBe(true);
+    await expect
+      .poll(
+        () =>
+          header.evaluate((root) => {
+            const items = [
+              ...root.querySelectorAll(
+                ":scope > a, .fq-header-tools button, .fq-header-tools summary, .fq-header-partners",
+              ),
+            ]
+              .map((el) => el.getBoundingClientRect())
+              .filter(
+                (r) =>
+                  r.width &&
+                  r.height &&
+                  r.top < root.getBoundingClientRect().bottom,
+              )
+              .sort((a, b) => a.x - b.x);
+            return items.every(
+              (r, i) =>
+                r.left >= 0 &&
+                r.right <= innerWidth &&
+                (!i || r.left >= items[i - 1].right - 0.5),
+            );
+          }),
+        { message: "Header fits at " + width + "px", timeout: 1800 },
+      )
+      .toBe(true);
+  }
 });

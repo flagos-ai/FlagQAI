@@ -1184,6 +1184,14 @@ revoke an issued token or delete previously downloaded files.
 
 ### GitHub accounts, routing, pushes and draft pull requests
 
+Before opening a repository, choose a CLI login or PAT under **GitHub accounts**
+beside **FlagQAI** in the Agent header to set the default for this browser origin. **Clear default account**
+removes that preference. With a repository open, select an account, reopen the
+menu and choose **Set @login as repository default** to keep it for that repository.
+More specific branch, project, chat and PR rules still take precedence.
+For a supported repository, the same button lets you choose the next PR account
+while the Agent panel is open. The composer mirrors that selection. Closing the panel hides the switcher. Account management remains available in **Workspace settings → Credentials**.
+
 Open a local project whose Git origin is a GitHub.com repository. The repository
 and Git metadata must be inside the configured Agent workspace. In the Agent
 composer, the GitHub switcher appears only for a recognized repository

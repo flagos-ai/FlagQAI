@@ -777,28 +777,6 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
         )}
         <div className="fq-header-tools" ref={toolsHost}>
           {!sshActive && <>
-          <button
-            className="fq-command-launch"
-            aria-label={tr("Command palette")}
-            title={tr("Command palette (⌘K / Ctrl+K)")}
-            onClick={() => setPalette(true)}
-          >
-            <UIIcon name="search" size={14} />
-            <span>{tr("Commands")}</span>
-            <kbd>{navigator.platform.includes("Mac") ? "⌘" : "Ctrl "}K</kbd>
-          </button>
-          {editorSync.reviews.available && (
-            <button
-              className="fq-disk-launch"
-              title="Review disk changes and version history"
-              onClick={() => editorSync.reviews.show()}
-            >
-              {tr("Changes")}
-              {editorSync.reviews.changes.length > 0 && (
-                <b>{editorSync.reviews.changes.length}</b>
-              )}
-            </button>
-          )}
           {panels && (
             <div className="fq-panel-switches">
               <button aria-label={sideLabel} aria-pressed={!explorerHidden}
@@ -814,6 +792,30 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
               )}
             </div>
           )}
+          {editorSync.reviews.available && (
+            <button
+              className="fq-disk-launch"
+              title="Review disk changes and version history"
+              onClick={() => editorSync.reviews.show()}
+            >
+              {tr("Changes")}
+              {editorSync.reviews.changes.length > 0 && (
+                <b>{editorSync.reviews.changes.length}</b>
+              )}
+            </button>
+          )}
+          <div className="fq-command-slot">
+            <button
+              className="fq-command-launch"
+              aria-label={tr("Command palette")}
+              title={tr("Command palette (⌘K / Ctrl+K)")}
+              onClick={() => setPalette(true)}
+            >
+              <UIIcon name="search" size={14} />
+              <span>{tr("Commands")}</span>
+              <kbd>{navigator.platform.includes("Mac") ? "⌘" : "Ctrl "}K</kbd>
+            </button>
+          </div>
           {!parked && <button className="fq-theme-button fq-ssh-launch"
             aria-label={cn ? "远程开发" : "Remote development"}
             title={cn ? "远程开发 · 打开 SSH 工作区" : "Remote development · Open SSH workspace"}
