@@ -37,7 +37,7 @@ export function workspacePageLabel(page: string | undefined) {
     model: "Model",
     synthesis: "Synthesis",
     program: "Quantum",
-    execution: "Execution",
+    execution: "Model · Run configuration",
     jobs: "Results",
   };
   return (page && labels[page]) || "Workbench";

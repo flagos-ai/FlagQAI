@@ -56,12 +56,21 @@ test("OpenQASM draft can be compiled directly from Quantum", async ({
   ).toBeEnabled();
 });
 
-test("Execution explains why a Python draft cannot run here and opens the editor", async ({
+test("Execution explains why a Python draft cannot run here and keeps the editor mounted", async ({
   page,
 }) => {
   await page.goto("/#execution");
   const message = page.locator(".fq-run-guidance");
   await expect(message).toContainText("Run Python");
-  await message.getByRole("button", { name: "Open Model" }).click();
+  await expect(
+    page
+      .getByRole("navigation")
+      .getByRole("button", { name: "Execution", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Model", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(page.getByLabel("Quantum model code editor")).toBeVisible();
+  await page.getByRole("button", { name: "Close run configuration" }).click();
   await expect(page).toHaveURL(/#model$/);
 });

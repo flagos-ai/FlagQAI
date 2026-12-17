@@ -18,7 +18,7 @@ test("checked simulator profile records actual execution and the hardware catalo
   };
   const old = await get("/api/execution-profile");
   const oldJobs = new Set((await get("/api/jobs")).map(({ id }) => id));
-  await page.getByRole("button", { name: "Execution", exact: true }).click();
+  await page.getByRole("button", { name: "Run configuration", exact: true }).click();
   const profile = page.getByRole("region", {
     name: "Execution target and simulator settings",
   });

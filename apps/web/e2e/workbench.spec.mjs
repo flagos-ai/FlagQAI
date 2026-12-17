@@ -2153,7 +2153,7 @@ test("Follow Agent from Execution handles the first action batch, cold archive f
     const follow = page.getByRole("switch", { name: /Follow Agent/ });
     if ((await follow.getAttribute("aria-checked")) !== "true")
       await follow.click();
-    await page.getByRole("button", { name: "Execution", exact: true }).click();
+    await page.getByRole("button", { name: "Run configuration", exact: true }).click();
     const input = page.getByRole("textbox", {
       name: "Message FlagQAI",
       exact: true,
@@ -2202,7 +2202,8 @@ test("Follow Agent from Execution handles the first action batch, cold archive f
       page.getByRole("status", { name: "Connected", exact: true }),
     ).toBeVisible();
     await follow.click();
-    await page.getByRole("button", { name: "Execution", exact: true }).click();
+    await page.getByRole("button", { name: "Model", exact: true }).click();
+    await page.getByRole("button", { name: "Run configuration", exact: true }).click();
     await input.fill("follow acceptance");
     await page
       .getByRole("button", { name: "Send message", exact: true })
@@ -2253,7 +2254,7 @@ test("comparison task opens a durable side-by-side experiment with real gate and
   const follow = page.getByRole("switch", { name: /Follow Agent/ });
   if ((await follow.getAttribute("aria-checked")) !== "true")
     await follow.click();
-  await page.getByRole("button", { name: "Execution", exact: true }).click();
+  await page.getByRole("button", { name: "Run configuration", exact: true }).click();
   await page
     .getByRole("textbox", { name: "Message FlagQAI", exact: true })
     .fill("comparison acceptance");
@@ -4510,7 +4511,7 @@ test("Execution separates common settings from advanced options without losing s
     "Run Python in Model",
   );
   await execution
-    .getByRole("button", { name: "Open Model", exact: true })
+    .getByRole("button", { name: "Close run configuration", exact: true })
     .click();
   await expect(editor(page)).toHaveValue(draft);
 });
@@ -4798,7 +4799,7 @@ test("Execution backend uses service metadata and preserves folded limits and ma
   await page.getByRole("button", { name: "OpenQASM", exact: true }).click();
   const original = await editor(page).inputValue();
   const actual = await get(page, "/api/health");
-  await page.getByRole("button", { name: "Execution", exact: true }).click();
+  await page.getByRole("button", { name: "Run configuration", exact: true }).click();
   const backend = page.getByRole("region", {
     name: "Compute backend",
     exact: true,

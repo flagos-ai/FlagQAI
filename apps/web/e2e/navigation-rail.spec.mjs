@@ -30,7 +30,6 @@ test("navigation stays reachable in short viewports and preserves drafts", async
     for (const [label, hash] of [
       ["Synthesis", "synthesis"],
       ["Quantum", "program"],
-      ["Execution", "execution"],
       ["Jobs", "jobs"],
       ["Model", "model"],
     ]) {

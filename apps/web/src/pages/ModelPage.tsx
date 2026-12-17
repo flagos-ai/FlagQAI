@@ -1,3 +1,5 @@
+import { RunConfiguration } from "../components/RunConfiguration";
+import type { useComputeBackend } from "../hooks/useComputeBackend";
 import { useLocale } from "../components/Locale";
 import { repairGoal } from "../state/repair-loop";
 import { usePythonTools } from "../hooks/usePythonTools";
@@ -83,6 +85,8 @@ import type { PythonRun } from "../api/python-runs";
 import type { PlatformBridge } from "../hooks/usePlatformBridge";
 import type { ResearchTurn } from "../state/research-record";
 export function ModelPage({
+  backend,
+  runCircuit,
   sourceIndex,
   agent,
   focus,
@@ -115,6 +119,8 @@ export function ModelPage({
   research,
   compilingSource,
 }: {
+  backend: ReturnType<typeof useComputeBackend>;
+  runCircuit: () => void;
   sourceIndex: import("../hooks/useProjectIndex").SourceIndex;
   agent: AgentConversation;
   focus: boolean;
@@ -152,7 +158,7 @@ export function ModelPage({
   dispatch: React.Dispatch<WorkspaceAction>;
   compile: (source?: string, name?: string) => Promise<void>;
 }) {
-  const { t: tr } = useLocale();
+  const { t: tr, chinese } = useLocale();
   const notebookId =
     (/^import:[a-f0-9]{32}$/.test(notebookEditor.id || "")
       ? notebookEditor.id
@@ -271,6 +277,12 @@ export function ModelPage({
     };
   }, [contextMenu]);
   const stacked = useStackedPanels();
+  const runOpen = state.page === "execution";
+  const [runWidth, resizeRun] = usePanelSize("execution", 320, 288, 480);
+  const setRunOpen = (open: boolean) => {
+    if (open) setConfiguration(false);
+    dispatch({ type: "navigate", page: open ? "execution" : "model" });
+  };
   const editor = useRef<HTMLTextAreaElement>(null),
     highlight = useRef<HTMLPreElement>(null),
     [scroll, setScroll] = useState({ top: 0, left: 0 }),
@@ -1072,10 +1084,11 @@ export function ModelPage({
   }, []);
   return (
     <div
+      data-run-panel={runOpen || undefined}
       className={"fq-model-workspace " + (focus ? "focused" : "")}
       style={{
         gridTemplateColumns:
-          configuration && !focus && !notebookEditor.active
+          runOpen ? `minmax(0,1fr) 6px ${runWidth}px` : configuration && !focus && !notebookEditor.active
             ? `minmax(0,1fr) 6px ${settingsWidth}px`
             : "minmax(0,1fr)",
       }}
@@ -1121,9 +1134,10 @@ export function ModelPage({
             </button>
             <button
               aria-pressed={notebookEditor.active}
-              onClick={() =>
-                onNotebookEditorChange({ active: true, id: notebookId })
-              }
+              onClick={() => {
+                if (runOpen) setRunOpen(false);
+                onNotebookEditorChange({ active: true, id: notebookId });
+              }}
             >
               {tr("Notebook")}
             </button>
@@ -1195,8 +1209,11 @@ export function ModelPage({
                   title={
                     isPython ? tr("Python environment") : tr("Synthesis configuration")
                   }
-                  aria-expanded={configuration}
-                  onClick={() => setConfiguration(!configuration)}
+                  aria-expanded={configuration && !runOpen}
+                  onClick={() => {
+                    if (runOpen) setRunOpen(false);
+                    setConfiguration(runOpen || !configuration);
+                  }}
                 >
                   <UIIcon name="settings" size={14} />
                   <span className="fq-model-command-label">
@@ -1264,6 +1281,16 @@ export function ModelPage({
                   : state.busy
                     ? tr("Compiling…")
                     : tr("Compile")}
+              </button>
+              <button
+                className="fq-run-config-toggle"
+                aria-label={chinese ? "运行配置" : "Run configuration"}
+                aria-expanded={runOpen}
+                title={chinese ? "运行配置 · 模拟器与真机" : "Run configuration · Simulator and Real QPU"}
+                onClick={() => setRunOpen(!runOpen)}
+              >
+                <UIIcon name="server" size={15} />
+                <span className="fq-model-command-label">{chinese ? "运行配置" : "Run setup"}</span>
               </button>
             </div>
           )}
@@ -2364,7 +2391,13 @@ export function ModelPage({
           </>
         )}
       </section>
-      {configuration && !focus && !notebookEditor.active && (
+      {runOpen && (
+        <>
+          <Separator label="Resize configuration" reverse value={runWidth} onChange={resizeRun} min={288} max={480} initial={320} />
+          <RunConfiguration backend={backend} state={state} dispatch={dispatch} run={runCircuit} close={() => setRunOpen(false)} />
+        </>
+      )}
+      {!runOpen && configuration && !focus && !notebookEditor.active && (
         <>
           <Separator
             label="Resize synthesis configuration"

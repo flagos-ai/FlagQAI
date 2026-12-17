@@ -98,7 +98,7 @@ test("navigation width follows the user across Execution and other pages", async
     await expect(nav).toHaveCSS("width", compact ? "54px" : "92px");
   };
   await button("Collapse navigation").click();
-  for (const name of ["Model", "Jobs", "Execution"]) {
+  for (const name of ["Model", "Jobs", "Model"]) {
     await button(name).click();
     await expect(button(name)).toHaveAttribute("aria-current", "page");
     await checkWidth(true);
@@ -107,7 +107,9 @@ test("navigation width follows the user across Execution and other pages", async
   await checkWidth(true);
   await button("Model").click();
   await button("Expand navigation").click();
-  await button("Execution").click();
+  await page
+    .getByRole("button", { name: "Run configuration", exact: true })
+    .click();
   await checkWidth(false);
   await page.reload();
   await checkWidth(false);

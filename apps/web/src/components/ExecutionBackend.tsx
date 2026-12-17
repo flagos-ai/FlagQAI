@@ -26,7 +26,7 @@ export function ExecutionBackend({
   return (
     <>
       <div className="fq-pane-title">
-        {tr("Configuration")}
+        {backend.targetPreview === "hardware" ? tr("Provider") : tr("Backend")}
         {backend.targetPreview === "simulator" && (
           <button
             className="fq-control-icon"

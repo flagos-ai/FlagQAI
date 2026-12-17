@@ -245,8 +245,8 @@ export function QuickStart({
         ))}
         <p>
           {cn
-            ? "OpenQASM 流程：编辑模型 → 综合编译 → 检查电路 → 执行 → 任务结果。"
-            : "OpenQASM workflow · Model → Synthesis → Quantum → Execution → Jobs."}
+            ? "OpenQASM 流程：编辑模型 → 综合编译 → 检查电路 → 建模页运行配置 → 任务结果。"
+            : "OpenQASM workflow · Model → Synthesis → Quantum → Model run configuration → Jobs."}
         </p>
       </div>
     </Modal>

@@ -1195,15 +1195,16 @@ python -m pip install -r packages/quantum-workspace/quafu-requirements.txt
    secret beginning with `qf_` and leave the endpoint blank. A previous QUAFU
    Bearer record containing a valid API key in its token field also works.
    Browser vault, temporary and environment-only records cannot submit.
-2. Open **Execution → Real QPU** and select
+2. In **Model**, open **Run setup → Real QPU** next to Run Python or Compile. Select
    superconducting hardware and QUAFU. Load accounts, choose one and check
    devices and quota. This contacts quafu.com.cn from the local host, even if
    simulator compute uses SSH. The queue and daily task limits are snapshots.
 3. Select an online physical chip and 1,024–8,192 shots in steps of 1,024.
    Use the current OpenQASM 2.0 draft or paste a measured circuit (ASCII, up
    to 64 KiB). Only the standard qelib1.inc include is supported. Verify the
-   actual source, public account ID and target. The hardware form is independent
-   of the simulator circuit selector and shot presets.
+   actual source, public account ID and target. Both targets use the same circuit
+   selector. Selecting a saved circuit preserves the editor draft.
+   Hardware shot presets are independent. Changing the source invalidates the review.
 4. **Review hardware job** obtains a one-use confirmation valid for three
    minutes. **Confirm submission** sends the displayed source, including
    comments, for server-side compilation and execution. Hardware use consumes

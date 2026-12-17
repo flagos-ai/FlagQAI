@@ -118,7 +118,7 @@ for name, circuit in (
   await expect(page).toHaveURL(/#model$/);
   await expect(editor).toHaveValue(source);
 
-  await page.getByRole("button", { name: "Execution", exact: true }).click();
+  await page.getByRole("button", { name: "Run configuration", exact: true }).click();
   await expect.poll(() => context?.page).toBe("execution");
   const next = await agentAction("python.run", {
     name: "Follow from Execution",

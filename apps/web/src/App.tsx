@@ -50,7 +50,6 @@ import { AgentPanel } from "./components/AgentPanel";
 import { Separator } from "./components/Separator";
 import { ModelPage } from "./pages/ModelPage";
 import { ProgramPage } from "./pages/ProgramPage";
-import { ExecutionPage } from "./pages/ExecutionPage";
 import { useSynthesisStudio } from "./hooks/useSynthesisStudio";
 import { SynthesisPanel } from "./components/SynthesisPanel";
 import { SynthesisPage } from "./pages/SynthesisPage";
@@ -228,7 +227,10 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     window.addEventListener("hashchange", legacy);
     return () => window.removeEventListener("hashchange", legacy);
   }, []);
-  const openNotebook = (id: string) => setNotebookEditor({ active: true, id });
+  const openNotebook = (id: string) => {
+    if (state.page === "execution") dispatch({ type: "navigate", page: "model" });
+    setNotebookEditor({ active: true, id });
+  };
   const openProjectFile = async (path: string, preview = false) => {
     setTaskHidden(true);
     const opened = await projectWorkspace.openFile(path, preview);
@@ -247,7 +249,12 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     navigate("model");
   };
   const [libraryRequest, setLibraryRequest] = useState<{ tab: "project" | "models" }>();
+  // Keep #execution as a deep link into the model editor's run panel.
   const executing = state.page === "execution";
+  const modeling = state.page === "model" || executing;
+  useEffect(() => {
+    if (executing) setNotebookEditor(v => v.active ? { ...v, active: false } : v);
+  }, [executing]);
   const [slim, setSlim] = usePreference("fq-nav-compact");
   const [left, setLeft] = usePreference("fq-agent-left");
   const [editorFocus, setEditorFocus] = useState(false);
@@ -272,7 +279,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     setLibraryRequest({ tab: "project" });
   };
   const showAgent = sshActive ? remoteReview : state.agentOpen;
-  const panels = sshActive || state.page === "model" && !editorFocus && !(expanded && state.agentOpen);
+  const panels = sshActive || modeling && !editorFocus && !(expanded && state.agentOpen);
   const panelOpen = !panelCollapsed || study.open;
   const mod = navigator.platform.includes("Mac") ? "⌘" : "Ctrl+";
   const sideLabel = cn ? "项目侧栏" : "Project sidebar";
@@ -340,7 +347,6 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     ["model", "Model"],
     ["synthesis", "Synthesis"],
     ["program", "Quantum"],
-    ["execution", "Execution"],
     ["jobs", "Jobs"],
   ];
   useEffect(() => {
@@ -437,7 +443,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
         </>
       }
       notebook={activeNotebook}
-      editorVisible={state.page === "model" && !notebookEditor.active}
+      editorVisible={modeling && !notebookEditor.active}
       runFailure={
         state.language === "python" && python.run?.source === state.source
           ? pythonFailure(python.run)
@@ -454,7 +460,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
       onAttachmentConsumed={() => setPendingAttachment(undefined)}
       project={state.project}
       references={[
-        ...(range && state.page === "model" && range.end <= state.source.length
+        ...(range && modeling && range.end <= state.source.length
           ? [
               {
                 id: "selection",
@@ -534,7 +540,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     />
   );
   const sidebar = () => {
-    if (state.page === "model")
+    if (modeling)
       return (
         <ModelLibrary
           activeExample={
@@ -858,7 +864,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
       <div
         className={
           "fq-app" +
-          ((executing || synthInput || (state.page === "model" && explorerHidden)) ? " explorer-hidden" : "") +
+          ((synthInput || (modeling && explorerHidden)) ? " explorer-hidden" : "") +
           (sshActive ? " ssh-active" : "") +
           (showAgent ? " with-agent" : "") +
           (slim ? " slim" : "") +
@@ -897,8 +903,8 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
               key={page}
               title={tr(label)}
               aria-label={tr(label)}
-              aria-current={state.page === page ? "page" : undefined}
-              className={state.page === page ? "active" : ""}
+              aria-current={(state.page === page || (executing && page === "model")) ? "page" : undefined}
+              className={(state.page === page || (executing && page === "model")) ? "active" : ""}
               onClick={() => navigate(page)}
             >
               <Icon name={page} />
@@ -990,8 +996,10 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
               />
             </div>
           )}
-          {state.page === "model" && (
+          {modeling && (
             <ModelPage
+              backend={backend}
+              runCircuit={() => void run()}
               sourceIndex={sourceIndex}
               onSelection={setRange}
               agent={agent}
@@ -1101,15 +1109,6 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
               state={state}
               dispatch={dispatch}
               compile={() => void compile()}
-            />
-          )}
-          {state.page === "execution" && (
-            <ExecutionPage
-              backend={backend}
-              state={state}
-              dispatch={dispatch}
-              run={() => void run()}
-              runBlockedReason={backend.runBlockedReason}
             />
           )}
           {state.page === "jobs" && (

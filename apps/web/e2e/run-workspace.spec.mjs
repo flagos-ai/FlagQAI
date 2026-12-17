@@ -10,7 +10,7 @@ test("review a local job, group history and prepare a rerun without editing or s
   const code =
     'OPENQASM 2.0;\ninclude "qelib1.inc";\nqreg q[2];\ncreg c[2];\nx q[0];\nmeasure q[0] -> c[0];\nmeasure q[1] -> c[1];\n';
   await editor.fill(code);
-  await button("Execution").click();
+  await button("Run configuration").click();
   await button("128").click();
   await expect(label("Num Shots")).toHaveValue("128");
   await label("Job Name").fill("Pauli X · validation");

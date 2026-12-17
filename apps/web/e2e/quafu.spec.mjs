@@ -49,26 +49,22 @@ test("QUAFU review binds the selected account and requires a separate confirmati
   await page
     .getByRole("textbox", { name: "Quantum model code editor" })
     .fill(qasm);
-  await button("Execution").click();
+  await button("Run configuration").click();
   await button("Real QPU").click();
   await expect(button("Run")).toHaveCount(0);
   expect(calls).toEqual([]);
   const panel = page.getByRole("region", { name: "QUAFU" });
-  const source = panel.getByLabel("QUAFU OpenQASM");
+  const source = page.getByLabel("Quantum model code editor");
   await expect(source).toHaveValue(qasm);
   await source.fill("");
   await button("Load Bell example").click();
-  await expect(
-    panel.getByRole("img", { name: "Bell pair circuit" }),
-  ).toBeVisible();
-  await button("Toggle configuration").click();
+  await expect(source).toHaveValue(/cx q\[0\], q\[1\]/);
+  await button("Close run configuration").click();
   await expect(button("Load accounts")).toBeHidden();
-  await button("Toggle configuration").click();
+  await button("Run configuration").click();
   await expect(button("Load accounts")).toBeVisible();
   const viewport = page.viewportSize();
   await page.setViewportSize({ width: 720, height: 800 });
-  const box = await panel.boundingBox();
-  expect(box.width).toBeGreaterThan(600);
   expect(
     await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
   ).toBe(true);
@@ -77,7 +73,7 @@ test("QUAFU review binds the selected account and requires a separate confirmati
   await expect(panel).toHaveCount(0);
   await button("Real QPU").click();
   await expect(source).toHaveValue(/cx q\[0\], q\[1\]/);
-  await button("Use model source").click();
+  await source.fill(qasm);
   expect(calls).toEqual([]);
   await button("Load accounts").click();
   await panel
@@ -89,7 +85,14 @@ test("QUAFU review binds the selected account and requires a separate confirmati
   await panel.getByRole("combobox", { name: "Shots" }).selectOption("2048");
   await expect(source).toHaveValue(qasm);
   await button("Review hardware job").click();
-  await expect(source).not.toBeEditable();
+  await expect(panel.getByLabel("Reviewed OpenQASM")).toHaveText(qasm);
+  await source.fill(qasm + "\n// changed");
+  await expect(
+    panel.getByRole("button", { name: /Confirm submission/ }),
+  ).toHaveCount(0);
+  await source.fill(qasm);
+  await button("Review hardware job").click();
+  await expect(panel.getByLabel("Reviewed OpenQASM")).toHaveText(qasm);
   expect(calls.at(-1)).toEqual({
     action: "review",
     account: "2",
