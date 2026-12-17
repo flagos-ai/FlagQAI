@@ -893,13 +893,14 @@
     }
     & .fq-synth-intro {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 14px;
     }
     & .fq-synth-name {
       margin: 0;
       flex: 1;
-      min-width: 0;
+      min-width: 165px;
     }
     & .fq-synth-name h1 {
       font-size: 17px;

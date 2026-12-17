@@ -775,6 +775,20 @@ test("Synthesis handoff opens the saved output without replacing the draft or su
     .locator(".fq-synth-config")
     .getByRole("button", { name: /Fourier transform/ })
     .click();
+  await button("Toggle constraints").click();
+  await page
+    .locator(".fq-build-settings")
+    .getByLabel("Register size")
+    .selectOption("5");
+  await button("Toggle constraints").click();
+  const setup = page
+    .locator(".fq-synth-actions")
+    .getByRole("button", { name: "Run setup" });
+  await expect(setup).toBeInViewport({ ratio: 1 });
+  await expect(setup).toBeDisabled();
+  await page.setViewportSize({ width: 850, height: 720 });
+  await expect(setup).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 1440, height: 960 });
   await button("Synthesize circuit").click();
   await expect(button("Run setup")).toBeEnabled({ timeout: 35000 });
   const jobs = async () =>
@@ -783,7 +797,7 @@ test("Synthesis handoff opens the saved output without replacing the draft or su
   await button("Run setup").click();
   await expect(page).toHaveURL(/#execution$/);
   await expect(page.getByLabel("Execution circuit")).not.toHaveValue("");
-  await expect(page.getByLabel("Execution source")).toContainText("4 qubits");
+  await expect(page.getByLabel("Execution source")).toContainText("5 qubits");
   await expect(editor).toHaveValue(draft);
   await expect(button("Run simulation")).toBeEnabled({ timeout: 20000 });
   await page
