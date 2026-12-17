@@ -1,3 +1,6 @@
+import { useLocale } from "../components/Locale";
+import { ResultsStudio } from "../components/ResultsStudio";
+import { amplitudes, probabilityPlot } from "../state/studio";
 import { SynthesisEvidenceCard } from "../components/SynthesisEvidence";
 import { ResearchRunDetails } from "../components/ResearchRunDetails";
 import { readExperiment } from "../api/experiments";
@@ -25,6 +28,7 @@ import type {
 } from "../contracts/quantum-workspace";
 import { download, jobMeasurementCSV } from "../state/exports";
 import {
+  leadingState,
   distributionRows,
   jobCounts,
   jobStatus,
@@ -34,7 +38,12 @@ type Props = {
   state: WorkspaceState;
   dispatch: React.Dispatch<WorkspaceAction>;
 };
-export function JobsPage({ state, dispatch }: Props) {
+export function JobsPage({
+  state,
+  dispatch,
+  openExperiments,
+}: Props & { openExperiments: () => void }) {
+  const { t: tr, chinese } = useLocale();
   const job =
     state.jobs.find((item) => item.id === state.selectedJobId) || state.jobs[0];
   if (state.comparison)
@@ -50,15 +59,48 @@ export function JobsPage({ state, dispatch }: Props) {
     );
   if (!job)
     return (
-      <div className="fq-empty">
-        <h2>Your results, in one place</h2>
-        <p>Run a model or import a saved experiment to explore its results.</p>
-        <button
-          className="primary"
-          onClick={() => dispatch({ type: "navigate", page: "model" })}
+      <div className="fq-empty fq-workspace-empty">
+        <svg
+          className="fq-circuit-glyph"
+          viewBox="0 0 128 54"
+          aria-hidden="true"
+          stroke="currentColor"
+          fill="none"
+          strokeWidth="1.7"
+          strokeLinejoin="round"
         >
-          Open Model →
-        </button>
+          <path d="M16 48h96" />
+          {[14, 32, 22, 42, 10].map((h, i) => (
+            <rect
+              key={i}
+              x={24 + i * 17}
+              y={48 - h}
+              width="11"
+              height={h}
+              rx="2"
+              fill="currentColor"
+              fillOpacity=".12"
+            />
+          ))}
+        </svg>
+        <h2>{tr("Your results, in one place")}</h2>
+        <p>
+          {chinese
+            ? "运行模型查看结果，或在实验中查找已保存的记录。"
+            : "Run a model to see its results or browse saved experiments."}
+        </p>
+        <div>
+          <button
+            className="primary"
+            onClick={() => dispatch({ type: "navigate", page: "model" })}
+          >
+            {tr("Open Model →")}
+          </button>
+          <button onClick={openExperiments}>
+            <UIIcon name="folder" size={15} />
+            {chinese ? "浏览实验" : "Browse experiments"}
+          </button>
+        </div>
       </div>
     );
   return (
@@ -70,6 +112,7 @@ function JobResults({
   state,
   dispatch,
 }: Props & { job: QuantumJob }) {
+  const { t: tr } = useLocale();
   const [upgraded, setUpgraded] = useState<QuantumJob>();
   const experiment = original.experiment;
   const legacySamples =
@@ -121,6 +164,10 @@ function JobResults({
     job.result && job.experiment
       ? { ...job.result, counts: recorded, shots: total, decoded: undefined }
       : job.result;
+  const vector = result
+    ? amplitudes(job.experiment?.state, result.qubits)
+    : undefined;
+  const leader = leadingState(recorded);
   const observedStates = Object.keys(recorded).length;
   const rows = distributionRows(recorded, sort, query);
   const filtering = !!query.trim();
@@ -165,7 +212,10 @@ function JobResults({
   const elapsed =
     job.experiment?.python_run?.elapsed_seconds ?? result?.elapsed_seconds;
   return (
-    <section className="fq-jobs fq-jobs-redesign" aria-label="Job results">
+    <section
+      className="fq-jobs fq-jobs-redesign"
+      aria-label={tr("Job results")}
+    >
       <div className="fq-job-content">
         <header className="fq-job-heading">
           <div className="fq-job-identity">
@@ -188,6 +238,33 @@ function JobResults({
               )}
             </div>
           </div>
+          {result && (total > 0 || vector) && (
+            <ResultsStudio
+              key={job.id + ":" + measurementIndex + ":" + batchIndex}
+              plot={probabilityPlot(job.name, recorded, vector)}
+            />
+          )}
+          {job.status === "completed" &&
+            result &&
+            !job.experiment &&
+            job.request.seed != null &&
+            job.request.source.trim() && (
+              <button
+                className="fq-run-again"
+                disabled={state.busy}
+                title="Review the circuit, shots and seed on the current backend before running"
+                onClick={() =>
+                  dispatch({
+                    type: "prepare-rerun",
+                    id: job.id,
+                    created: Date.now(),
+                  })
+                }
+              >
+                <UIIcon name="refresh" size={14} />
+                {tr("Review & rerun")}
+              </button>
+            )}
           <ExportMenu
             hasCounts={!!result && observedStates > 0 && total > 0}
             onJSON={() =>
@@ -213,14 +290,16 @@ function JobResults({
             aria-label="Recorded execution configuration"
           >
             <p>
-              <strong>Requested</strong> · {result.execution_requested.target} ·{" "}
+              <strong>{tr("Requested")}</strong> ·{" "}
+              {result.execution_requested.target} ·{" "}
               {result.execution_requested.method} ·{" "}
               {result.execution_requested.device} ·{" "}
               {result.execution_requested.scale}
             </p>
             {result.execution_actual && (
               <p>
-                <strong>Actual</strong> · {result.execution_actual.target} ·{" "}
+                <strong>{tr("Actual")}</strong> ·{" "}
+                {result.execution_actual.target} ·{" "}
                 {result.execution_actual.method} ·{" "}
                 {result.execution_actual.device || "device not reported by SDK"}{" "}
                 · {result.execution_actual.scale}
@@ -231,11 +310,11 @@ function JobResults({
         {result && (
           <dl className="fq-job-metrics">
             <div>
-              <dt>Qubits</dt>
+              <dt>{tr("Qubits")}</dt>
               <dd>{result.qubits}</dd>
             </div>
             <div>
-              <dt>{job.experiment ? "Recorded shots" : "Shots"}</dt>
+              <dt>{job.experiment ? tr("Recorded shots") : tr("Shots")}</dt>
               <dd>
                 {job.experiment && !measurement?.batches
                   ? "—"
@@ -243,25 +322,45 @@ function JobResults({
               </dd>
             </div>
             <div>
-              <dt>Observed states</dt>
+              <dt>{tr("Observed states")}</dt>
               <dd>
                 {job.experiment && !measurement?.batches
                   ? "—"
                   : observedStates.toLocaleString()}
               </dd>
             </div>
+            {leader && total > 0 && (
+              <div className="fq-leading-state">
+                <dt>{leader.ties > 1 ? "Tied for first" : tr("Top state")}</dt>
+                <dd
+                  title={
+                    leader.ties > 1
+                      ? `${leader.ties} states with ${leader.peak} counts each`
+                      : leader.state
+                  }
+                >
+                  {leader.ties > 1 ? `${leader.ties} states` : leader.state}
+                </dd>
+                <small>
+                  {((100 * leader.peak) / total).toLocaleString(undefined, {
+                    maximumSignificantDigits: 4,
+                  })}
+                  %{leader.ties > 1 ? " each" : ""}
+                </small>
+              </div>
+            )}
             {job.experiment?.measurements.length === 1 && measurement && (
               <div
                 className="fq-job-single-measurement"
                 aria-label="Saved measurement summary"
               >
-                <dt>Measurement</dt>
+                <dt>{tr("Measurement")}</dt>
                 <dd>{measurement.kind}</dd>
               </div>
             )}
             {elapsed != null && (
               <div>
-                <dt>{job.experiment ? "Python run" : "Execution"}</dt>
+                <dt>{job.experiment ? tr("Python run") : tr("Execution")}</dt>
                 <dd>
                   {elapsed.toFixed(2)}
                   <small> s</small>
@@ -279,10 +378,10 @@ function JobResults({
               onClick={() => setTab(item)}
             >
               {item === "results"
-                ? "Results"
+                ? tr("Results")
                 : item === "circuit"
-                  ? "Circuit"
-                  : "Code"}
+                  ? tr("Circuit")
+                  : tr("Code")}
             </button>
           ))}
         </nav>
@@ -291,7 +390,7 @@ function JobResults({
             <>
               {job.status === "failed" ? (
                 <div role="alert" className="fq-job-notice error">
-                  <h2>Execution failed</h2>
+                  <h2>{tr("Execution failed")}</h2>
                   <p>{job.error || "No error details were returned."}</p>
                   <p>The recorded code is available in Code for inspection.</p>
                 </div>
@@ -300,8 +399,8 @@ function JobResults({
                   <UIIcon name="clock" size={20} />
                   <h2>
                     {job.status === "queued"
-                      ? "Waiting to run"
-                      : "Execution in progress"}
+                      ? tr("Waiting to run")
+                      : tr("Execution in progress")}
                   </h2>
                   <p>
                     You can switch pages. The result will appear here when it is
@@ -316,7 +415,7 @@ function JobResults({
                       <div className="fq-job-measurements">
                         {job.experiment.measurements.length > 1 && (
                           <label>
-                            Measurement{" "}
+                            {tr("Measurement")}{" "}
                             <select
                               aria-label="Saved measurement"
                               value={measurementIndex}
@@ -362,10 +461,10 @@ function JobResults({
                   {observedStates > 0 && total > 0 ? (
                     <section
                       className="fq-job-distribution"
-                      aria-label="Measurement distribution"
+                      aria-label={tr("Measurement distribution")}
                     >
                       <div className="fq-job-distribution-heading fq-job-chart-controls">
-                        <h2>Measurement distribution</h2>
+                        <h2>{tr("Measurement distribution")}</h2>
                         <div
                           className="fq-job-segment"
                           aria-label="Distribution view"
@@ -376,7 +475,7 @@ function JobResults({
                               aria-pressed={view === item}
                               onClick={() => setView(item)}
                             >
-                              {item === "chart" ? "Chart" : "Table"}
+                              {item === "chart" ? tr("Chart") : tr("Table")}
                             </button>
                           ))}
                         </div>
@@ -388,13 +487,13 @@ function JobResults({
                             aria-pressed={!counts}
                             onClick={() => setCounts(false)}
                           >
-                            Probability
+                            {tr("Probability")}
                           </button>
                           <button
                             aria-pressed={counts}
                             onClick={() => setCounts(true)}
                           >
-                            Counts
+                            {tr("Counts")}
                           </button>
                         </div>
                         {(observedStates > 8 || query) && (
@@ -436,13 +535,13 @@ function JobResults({
                                 onClick={clearQuery}
                                 aria-label="Clear state search"
                               >
-                                Clear
+                                {tr("Clear")}
                               </button>
                             )}
                           </div>
                         )}
                         <label>
-                          Sort{" "}
+                          {tr("Sort")}{" "}
                           <select
                             aria-label="Sort measurement states"
                             value={sort}
@@ -451,8 +550,10 @@ function JobResults({
                               setPage(0);
                             }}
                           >
-                            <option value="probability">Probability</option>
-                            <option value="state">State</option>
+                            <option value="probability">
+                              {tr("Probability")}
+                            </option>
+                            <option value="state">{tr("State")}</option>
                           </select>
                         </label>
                       </div>
@@ -494,6 +595,17 @@ function JobResults({
                                     }}
                                     aria-label={`${bits}: ${count} shots, ${((count / total) * 100).toFixed(2)}%`}
                                   >
+                                    {entries.length <= 6 && (
+                                      <span
+                                        aria-hidden="true"
+                                        className="fq-bar-value"
+                                      >
+                                        {counts
+                                          ? count.toLocaleString()
+                                          : ((count / total) * 100).toFixed(2) +
+                                            "%"}
+                                      </span>
+                                    )}
                                     <span className="fq-job-bar-tip">
                                       {bits} · {count.toLocaleString()} shots ·{" "}
                                       {((count / total) * 100).toFixed(2)}%
@@ -521,9 +633,9 @@ function JobResults({
                             </caption>
                             <thead>
                               <tr>
-                                <th>State</th>
-                                <th>Counts</th>
-                                <th>Probability</th>
+                                <th>{tr("State")}</th>
+                                <th>{tr("Counts")}</th>
+                                <th>{tr("Probability")}</th>
                               </tr>
                             </thead>
                             <tbody>
@@ -559,13 +671,13 @@ function JobResults({
                               disabled={currentPage === 0}
                               onClick={() => setPage(currentPage - 1)}
                             >
-                              Previous
+                              {tr("Previous")}
                             </button>
                             <button
                               disabled={currentPage === lastPage}
                               onClick={() => setPage(currentPage + 1)}
                             >
-                              Next
+                              {tr("Next")}
                             </button>
                           </div>
                         )}
@@ -628,11 +740,11 @@ function JobResults({
                         <table>
                           <thead>
                             <tr>
-                              <th>State</th>
+                              <th>{tr("State")}</th>
                               {result.registers!.map((r) => (
                                 <th key={r.name}>{r.name}</th>
                               ))}
-                              <th>Counts</th>
+                              <th>{tr("Counts")}</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -658,8 +770,10 @@ function JobResults({
             (program ? (
               <section className="fq-job-circuit">
                 <div>
-                  <h2>Recorded circuit</h2>
-                  <button onClick={openCircuit}>Open in Quantum →</button>
+                  <h2>{tr("Recorded circuit")}</h2>
+                  <button onClick={openCircuit}>
+                    {tr("Open in Quantum →")}
+                  </button>
                 </div>
                 <p>
                   {program.compiled.qubits} qubits · depth{" "}
@@ -679,7 +793,7 @@ function JobResults({
           {tab === "code" && (
             <section className="fq-job-code">
               <SourceVersion
-                label="Recorded source"
+                label={tr("Recorded source")}
                 source={source}
                 language={language}
                 currentSource={state.source}
@@ -705,9 +819,9 @@ function JobResults({
               />
               {job.origin && (
                 <details className="fq-job-details">
-                  <summary>Generated OpenQASM</summary>
+                  <summary>{tr("Generated OpenQASM")}</summary>
                   <CodeExample
-                    title="Generated OpenQASM"
+                    title={tr("Generated OpenQASM")}
                     code={job.request.source}
                     language="qasm"
                   />
@@ -725,14 +839,15 @@ function JobResults({
             {job.experiment && <ExperimentDetails info={job.experiment} />}
             <ProjectProvenance project={job.origin?.project} state={state} />
             <SourceVersion
-              label="Recorded source"
+              label={tr("Recorded source")}
               source={source}
               language={language}
               currentSource={state.source}
               currentLanguage={state.language || "qasm"}
             />
             <p>
-              Job <code>{job.id}</code> · Seed {result?.seed ?? "not reported"}
+              {tr("Job")} <code>{job.id}</code> · Seed{" "}
+              {result?.seed ?? "not reported"}
               {result &&
                 ` · FlagQuantum ${result.version} · ${result.backend || "backend not reported"}`}
               {result?.transport && ` · ${result.transport}`}

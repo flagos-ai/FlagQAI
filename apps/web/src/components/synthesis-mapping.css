@@ -1,0 +1,243 @@
+.fq-workspace.fq-ui-controls .fq-studio {
+  & .fq-build-settings .fq-hw-field {
+    grid-column: span 3;
+    min-width: 0;
+    font-size: 12px;
+  }
+  & .fq-build-settings [role="alert"] {
+    color: light-dark(#b43c14, #ffa990);
+  }
+  & .fq-mapping {
+    --route: light-dark(#bd590d, #ffac6a);
+    & .fq-map-split {
+      display: grid;
+      grid-template-columns: minmax(0, 1.85fr) minmax(245px, 1fr);
+      gap: 16px;
+    }
+    & .fq-map-graph,
+    & .fq-map-detail {
+      padding: 14px;
+      border: 1px solid var(--rule);
+      border-radius: 12px;
+      min-width: 0;
+    }
+    & .fq-map-graph {
+      background: radial-gradient(var(--rule) 0.8px, transparent 0.9px) 0 0/16px
+        16px;
+    }
+    & .fq-map-graph svg {
+      display: block;
+      width: 100%;
+      max-height: 410px;
+    }
+    & svg g[role="button"] {
+      cursor: pointer;
+    }
+    & svg g[role="button"]:is(:hover, :focus) line:last-child {
+      stroke: var(--mark);
+    }
+    & .fq-map-node {
+      pointer-events: none;
+    }
+    & circle {
+      fill: var(--paper);
+      stroke: var(--rule);
+      stroke-width: 2;
+    }
+    & .fq-map-node[data-active="true"] circle {
+      stroke: var(--mark);
+    }
+    & text {
+      text-anchor: middle;
+      fill: var(--ink);
+      font-weight: 600;
+      font-size: 14px;
+    }
+    & text:last-child {
+      fill: var(--quiet);
+      font-weight: 400;
+      font-size: 12px;
+    }
+    & footer {
+      margin: 10px 0 0;
+    }
+    & b {
+      color: var(--route);
+      font-weight: 550;
+    }
+    & button[aria-pressed="true"] {
+      color: var(--mark);
+      border-color: var(--mark);
+      background: var(--tint);
+    }
+    & .fq-map-links {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+      max-height: 116px;
+      overflow: auto;
+    }
+    & .fq-map-links button {
+      display: flex;
+      gap: 8px;
+      font-variant-numeric: tabular-nums;
+    }
+    & .fq-map-gates {
+      max-height: 380px;
+      overflow: auto;
+    }
+    & .fq-map-gates button {
+      width: 100%;
+      display: flex;
+      justify-content: flex-start;
+      gap: 12px;
+      min-height: 36px;
+      box-shadow: none;
+      border: 0;
+      border-radius: 4px;
+      background: transparent;
+    }
+    & .fq-map-gates button:hover {
+      background: var(--wash);
+    }
+    & .fq-map-gates span {
+      color: var(--quiet);
+      min-width: 32px;
+      text-align: left;
+    }
+    & .fq-map-gates span:last-child {
+      margin-left: auto;
+      color: var(--mark);
+    }
+    @container studio (max-width:770px) {
+      & .fq-map-split {
+        grid-template-columns: 1fr;
+      }
+    }
+  }
+}
+
+.fq-workspace.fq-ui-controls .fq-studio .fq-mapping .fq-map-origins {
+  max-height: 90px;
+  overflow: auto;
+  margin-bottom: 8px;
+  & button {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--mark);
+    background: var(--tint);
+    border: 0;
+    box-shadow: none;
+    text-align: left;
+  }
+}
+.fq-mapping .fq-noise {
+  padding: 14px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  font-size: 13px;
+  & > span {
+    float: right;
+    color: var(--mark);
+    font-weight: 600;
+  }
+  & small {
+    font-size: 12px;
+  }
+  & .fq-probs {
+    display: grid;
+    grid-template-columns: auto repeat(3, minmax(100px, 1fr));
+    column-gap: 16px;
+    row-gap: 3px;
+    margin: 10px 0;
+    overflow: auto;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    & div {
+      display: contents;
+    }
+    & span {
+      padding: 2px 6px;
+      position: relative;
+      text-align: right;
+    }
+    & i {
+      position: absolute;
+      inset: 0 auto 0 0;
+      background: var(--mark);
+      opacity: 0.18;
+      border-radius: 3px;
+    }
+    & span:first-of-type i {
+      background: currentColor;
+    }
+    & span:last-child i {
+      background: var(--route);
+    }
+  }
+}
+.fq-workspace.fq-ui-controls .fq-studio .fq-build-settings .fq-chip-picker {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: end;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  & label:first-child {
+    flex: 1;
+    min-width: 175px;
+  }
+  & a {
+    color: var(--mark);
+    padding: 8px 0;
+  }
+  & input[type="file"] {
+    max-width: 200px;
+    padding: 4px;
+  }
+  & [role="alert"] {
+    width: 100%;
+  }
+}
+.fq-plans .fq-chip-map {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  gap: 22px;
+  padding: 16px;
+  margin: 14px 0;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  & svg {
+    width: 100%;
+    max-height: 240px;
+  }
+  & g {
+    cursor: pointer;
+  }
+  & circle {
+    fill: var(--paper);
+  }
+  & text {
+    text-anchor: middle;
+    fill: var(--ink);
+    font-size: 13px;
+  }
+  & .fq-map-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin: 10px 0 18px;
+  }
+  & p {
+    overflow-wrap: anywhere;
+  }
+}
+@container studio (max-width:680px) {
+  .fq-plans .fq-chip-map {
+    grid-template-columns: 1fr;
+  }
+}

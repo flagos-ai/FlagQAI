@@ -109,6 +109,8 @@ export const pythonAPI = {
       {},
       signal,
     ),
+  repairCheck: (source: string) =>
+    request<PythonRun>("repair-check", { source }),
   run: (source: string, name: string, synthesis_path?: string) =>
     request<PythonRun>("runs", { source, name, synthesis_path }),
   read: (id: string, signal?: AbortSignal) =>

@@ -1,3 +1,4 @@
+import { useLocale } from "./Locale";
 import {
   openAgentReview,
   reviewMatches,
@@ -32,6 +33,7 @@ export function EditorSyncBar({
   runDisabled?: boolean;
   runLabel?: string;
 }) {
+  const { t: tr } = useLocale();
   const [review, setReview] = useState<AgentReview | null>(null);
   const link = state.editorLink,
     change = link?.change;
@@ -165,11 +167,16 @@ export function EditorSyncBar({
         {link ? (
           <>
             {(link.incoming || change) && (
-              <button onClick={open}>
-                {link.incoming || change?.outcome === "pending"
-                  ? "Review changes"
-                  : "View changes"}
-              </button>
+              <>
+                <button onClick={open} title="Compare Agent changes with your editor draft">
+                  {link.incoming || change?.outcome === "pending" ? "Review changes" : "View changes"}
+                </button>
+                {sync.reviews.changes.some((f) => f.id === link.id) && (
+                  <button onClick={() => sync.reviews.show(link.id)}>
+                    Review disk changes
+                  </button>
+                )}
+              </>
             )}
             {change &&
               ["pending", "accepted"].includes(change.outcome) &&
@@ -183,7 +190,7 @@ export function EditorSyncBar({
                   }
                   onClick={() => decide("undo")}
                 >
-                  Undo Agent change
+                  Undo in draft
                 </button>
               )}
             <details className="fq-editor-file-actions" ref={fileActions}>
@@ -222,7 +229,7 @@ export function EditorSyncBar({
             title="Share a model file to see Agent edits here"
             onClick={() => void sync.share()}
           >
-            {sync.sharing ? "Sharing…" : "Share with Agent"}
+            {sync.sharing ? tr("Sharing…") : tr("Share with Agent")}
           </button>
         )}
       </div>
@@ -389,7 +396,7 @@ export function EditorSyncBar({
                   <>
                     <button disabled={running} onClick={() => decide("keep")}>
                       {review.draft === review.incoming
-                        ? "Keep my version"
+                        ? "Keep my draft"
                         : "Keep my draft"}
                     </button>
                     <button disabled={running} onClick={() => decide("accept")}>
@@ -406,11 +413,11 @@ export function EditorSyncBar({
                 )}
                 {change?.outcome === "accepted" && (
                   <button disabled={!canUndo} onClick={() => decide("undo")}>
-                    Undo Agent change
+                    Undo in draft
                   </button>
                 )}
                 {change?.outcome !== "pending" && (
-                  <button onClick={() => setReview(null)}>Done</button>
+                  <button onClick={() => setReview(null)}>{tr("Done")}</button>
                 )}
               </>
             )}

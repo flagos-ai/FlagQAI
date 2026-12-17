@@ -1,3 +1,4 @@
+import { useLocale } from "./Locale";
 import { useEffect, useState } from "react";
 import {
   RESEARCH_RUNS_CHANGED,
@@ -29,6 +30,7 @@ export function ResearchRunDetails({
   onBack: () => void;
   onOpen: (id: string) => void;
 }) {
+  const { t: tr } = useLocale();
   const [run, setRun] = useState<ResearchRun>();
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
@@ -109,7 +111,7 @@ export function ResearchRunDetails({
             className="link"
             onClick={() => setRevision((value) => value + 1)}
           >
-            Retry
+            {tr("Retry")}
           </button>
         </p>
       ) : (

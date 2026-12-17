@@ -115,7 +115,7 @@ test("Jobs opens recorded research comparisons and retains failed attempts and d
       name: "Quantum model code editor",
     });
     await editor.fill(draft);
-    await page.getByRole("button", { name: "JOBS", exact: true }).click();
+    await page.getByRole("button", { name: "Jobs", exact: true }).click();
     const history = page.getByRole("region", { name: "Research run history" });
     await history
       .getByRole("button", { name: /^Open research run Phase candidate/ })
@@ -160,7 +160,7 @@ test("Jobs opens recorded research comparisons and retains failed attempts and d
     ).toHaveCount(0);
     await detail.getByRole("button", { name: "Back to jobs" }).click();
     await expect(detail).toHaveCount(0);
-    await page.getByRole("button", { name: "MODEL", exact: true }).click();
+    await page.getByRole("button", { name: "Model", exact: true }).click();
     await expect(editor).toHaveValue(draft);
     expect(await jobIds()).toEqual(jobsBefore);
   } finally {
@@ -198,7 +198,7 @@ test("Jobs confirms baseline decisions, resolves stale windows, and preserves a 
       name: "Quantum model code editor",
     });
     await editor.fill(draft);
-    await page.getByRole("button", { name: "JOBS", exact: true }).click();
+    await page.getByRole("button", { name: "Jobs", exact: true }).click();
     await other.goto("/#jobs");
     const open = async (tab, index) =>
       tab
@@ -270,7 +270,7 @@ test("Jobs confirms baseline decisions, resolves stale windows, and preserves a 
     await expect(baseline(page).getByRole("listitem").first()).toContainText(
       "r3 · Restored",
     );
-    await page.getByRole("button", { name: "MODEL", exact: true }).click();
+    await page.getByRole("button", { name: "Model", exact: true }).click();
     await expect(editor).toHaveValue(draft);
   } finally {
     await otherContext.close();
@@ -311,7 +311,7 @@ test("a failed research candidate can be revised after refresh and a lost receip
     });
     const draft = "# Independent model draft\n";
     await model.fill(draft);
-    await page.getByRole("button", { name: "JOBS", exact: true }).click();
+    await page.getByRole("button", { name: "Jobs", exact: true }).click();
     await page
       .getByRole("button", {
         name: /^Open research run Reviewed candidate iteration/,
@@ -379,7 +379,7 @@ test("a failed research candidate can be revised after refresh and a lost receip
     expect(await readFile(join(failurePath, "report.json"), "utf8")).toBe(
       earlier,
     );
-    await page.getByRole("button", { name: "MODEL", exact: true }).click();
+    await page.getByRole("button", { name: "Model", exact: true }).click();
     await expect(model).toHaveValue(draft);
   } finally {
     await rm(root, { recursive: true });
@@ -665,7 +665,7 @@ test("research team traces saved worker evidence without displacing results or d
     const chatDraft = "Keep this unsent question while tracing worker records.";
     await chat.fill(chatDraft);
     await agent.click();
-    await page.getByRole("button", { name: "JOBS", exact: true }).click();
+    await page.getByRole("button", { name: "Jobs", exact: true }).click();
     await page
       .getByRole("region", { name: "Research run history" })
       .getByRole("button", {
@@ -761,7 +761,7 @@ test("research team traces saved worker evidence without displacing results or d
         (item) => item.id,
       ),
     ).toEqual(runsBefore.map((item) => item.id));
-    await page.getByRole("button", { name: "MODEL", exact: true }).click();
+    await page.getByRole("button", { name: "Model", exact: true }).click();
     await expect(editor).toHaveValue(draft);
     if ((await agent.getAttribute("aria-expanded")) !== "true")
       await agent.click();
@@ -992,7 +992,7 @@ test("constraint review preserves newer drafts and recovers a lost confirmation 
     expect(await readFile(join(study.saved, "report.json"), "utf8")).toBe(
       reportBefore,
     );
-    await page.getByRole("button", { name: "MODEL", exact: true }).click();
+    await page.getByRole("button", { name: "Model", exact: true }).click();
     await expect(
       page.getByRole("textbox", { name: "Quantum model code editor" }),
     ).toHaveValue(editorDraft);
@@ -1160,7 +1160,7 @@ test("Agent research presentation follows only confirmed saved targets and prese
     await expect(detail).toContainText("10.0000% lower");
     expect(await present("present-once-" + id)).toEqual(presented);
     await follow.setChecked(false);
-    await page.getByRole("button", { name: "MODEL", exact: true }).click();
+    await page.getByRole("button", { name: "Model", exact: true }).click();
     let unexpectedReads = 0;
     page.on("request", (request) => {
       if (
@@ -1413,7 +1413,7 @@ test("Agent outcome uses saved evidence, retains failures and prepares only an u
     await expect(
       page.getByRole("region", { name: "Research run", exact: true }),
     ).toContainText("10.0000% lower");
-    await page.getByRole("button", { name: "MODEL", exact: true }).click();
+    await page.getByRole("button", { name: "Model", exact: true }).click();
     await expect(editor).toHaveValue(draft);
     await page.reload();
     await expect(card).toContainText("Verification failed");
@@ -1482,6 +1482,7 @@ test("Model project research history opens the latest attempt without replacing 
     const chatDraft = "Keep this unsent research question.";
     await chat.fill(chatDraft);
     await agent.click();
+    await page.getByRole("button", { name: "Editor tools" }).click();
     await page
       .getByRole("button", { name: "Open project workspace", exact: true })
       .click();
@@ -1535,7 +1536,7 @@ test("Model project research history opens the latest attempt without replacing 
       })
       .click();
     await expect(detail).toContainText("10.0000% lower");
-    await page.getByRole("button", { name: "MODEL", exact: true }).click();
+    await page.getByRole("button", { name: "Model", exact: true }).click();
     await expect(editor).toHaveValue(draft);
     await expect(latest).toBeVisible();
     await page.reload();

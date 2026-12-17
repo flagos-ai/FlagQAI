@@ -41,7 +41,7 @@ fq.save("ordered-shots.fqx", result.plan, result=result)
     [{ state: "10", key_type: "string", count: 1024 }],
   ]);
   await page.reload();
-  await page.getByRole("button", { name: "JOBS", exact: true }).click();
+  await page.getByRole("button", { name: "Jobs", exact: true }).click();
   await page
     .getByRole("button", { name: "Open job ordered-shots", exact: true })
     .click();
@@ -68,6 +68,6 @@ fq.save("ordered-shots.fqx", result.plan, result=result)
   expect(
     runs.map((run) => run.id).filter((runId) => !initialIds.has(runId)),
   ).toEqual([id]);
-  await page.getByRole("button", { name: "MODEL", exact: true }).click();
+  await page.getByRole("button", { name: "Model", exact: true }).click();
   await expect(editor).toHaveValue(draft);
 });

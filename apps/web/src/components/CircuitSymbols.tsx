@@ -110,7 +110,7 @@ export function GateSymbol({
   const style = gateStyle(gate.name),
     color = style.color,
     ys = [...new Set(gate.wires.map(y))],
-    name = gate.name.toLowerCase(),
+    name = gate.name.toLowerCase().replace(/^cphase$/, "cp"),
     target = y(gate.wires.at(-1)!);
   const displayName = name.replace(/^(s|t|sx)dg$/, "$1").replace(/^sx$/, "√X");
   const boxWidth = Math.max(36, labelWidth(displayName.toUpperCase(), 12) + 12);
@@ -122,6 +122,7 @@ export function GateSymbol({
     <g
       role="button"
       tabIndex={0}
+      data-gate-index={index}
       aria-label={`Inspect ${gate.name.toUpperCase()} gate ${index + 1}`}
       aria-pressed={selected}
       onClick={onSelect}

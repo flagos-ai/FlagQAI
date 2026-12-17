@@ -1,3 +1,4 @@
+import { useLocale } from "./Locale";
 import { ExecutionConfiguration } from "./ExecutionConfiguration";
 import { useState } from "react";
 import type { useComputeBackend } from "../hooks/useComputeBackend";
@@ -9,6 +10,7 @@ export function ExecutionBackend({
 }: {
   backend: ReturnType<typeof useComputeBackend>;
 }) {
+  const { t: tr } = useLocale();
   const [expanded, setExpanded] = useState(() => {
     try {
       return localStorage.getItem("fq-execution-backend-details-v1") === "on";
@@ -20,7 +22,7 @@ export function ExecutionBackend({
   return (
     <>
       <div className="fq-pane-title">
-        EXECUTION BACKEND
+        Execution backend
         <button
           className="fq-control-icon"
           aria-label="Refresh compute backend"
@@ -83,7 +85,7 @@ export function ExecutionBackend({
                 <dd>{info.backend}</dd>
               </div>
               <div>
-                <dt>Transport</dt>
+                <dt>{tr("Transport")}</dt>
                 <dd>{info.transport}</dd>
               </div>
               <div>

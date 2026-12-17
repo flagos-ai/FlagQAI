@@ -1,3 +1,4 @@
+import { useLocale } from "./Locale";
 import { useEffect, useId, useRef, useState } from "react";
 import { UIIcon } from "./UIIcon";
 export function ExportMenu({
@@ -9,6 +10,7 @@ export function ExportMenu({
   onJSON: () => void;
   onCSV: () => void;
 }) {
+  const { t: tr } = useLocale();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null),
     trigger = useRef<HTMLButtonElement>(null),
@@ -54,7 +56,7 @@ export function ExportMenu({
         onClick={() => setOpen(!open)}
       >
         <UIIcon name="download" size={14} />
-        Export
+        {tr("Export")}
       </button>
       {open && (
         <div id={id} role="group" aria-label="Export formats" ref={panel}>

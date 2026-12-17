@@ -27,3 +27,14 @@ export function providerInput(form: ProviderForm): ProviderDraft {
     ...(form.apiKey.trim() ? { apiKey: form.apiKey.trim() } : {}),
   };
 }
+
+export function providerModelIds(value: string): string[] {
+  return [
+    ...new Set(
+      value
+        .split(/[\n,]+/)
+        .map((id) => id.trim())
+        .filter(Boolean),
+    ),
+  ];
+}

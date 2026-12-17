@@ -75,3 +75,50 @@ export type NotebookEnvironment = {
     unmapped_imports: string[];
   };
 };
+
+export type ProjectTask = {
+  id: string;
+  status:
+    | "running"
+    | "review"
+    | "applied"
+    | "undone"
+    | "cancelled"
+    | "failed"
+    | "discarded";
+  goal: string;
+  backend: string;
+  model?: { provider: string; model: string };
+  entry: string;
+  events: string[];
+  tests?: boolean;
+  checks?: {
+    attempt: number;
+    passed: boolean;
+    diagnostic: string;
+    files: string[];
+  }[];
+  stamps?: number[];
+  stream?: string;
+  partial?: boolean;
+  checking?: boolean;
+  verified_selection?: string;
+  error?: string;
+  changes: {
+    path: string;
+    before: string | null;
+    ranges?: [number, number, number, number][];
+    after: string;
+  }[];
+  accepted?: string[];
+};
+export function taskRequest(
+  project: string,
+  action: string,
+  body: object = {},
+) {
+  return request<{
+    task: ProjectTask | null;
+    files?: (ProjectFile & { expected: string })[];
+  }>("/" + encodeURIComponent(project) + "/task", { ...body, action });
+}

@@ -40,6 +40,9 @@ export function toolPresentation(tool: Tool) {
   const detail =
     word(view.title) ||
     word(args.command) ||
+    (Array.isArray(args.paths)
+      ? args.paths.map(word).filter(Boolean).join(", ")
+      : "") ||
     word(args.file_path) ||
     word(args.path) ||
     word(args.file) ||
@@ -94,16 +97,7 @@ export function toolPresentation(tool: Tool) {
         })
         .join("\n");
   }
-  const category =
-    view.category === "mutate" ||
-    /^(edit|write|multiedit|notebookedit)$/i.test(tool.name)
-      ? "mutate"
-      : view.category === "exec" ||
-          /^(bash|bashpersistent|sh|shell|terminal|powershell)$/i.test(
-            tool.name,
-          )
-        ? "exec"
-        : "other";
+  const category = toolCategory(tool);
   const workbench = workbenchActivity(
     tool.name,
     args,
@@ -122,7 +116,9 @@ export function toolPresentation(tool: Tool) {
       .slice(0, 480),
     body: cleanToolOutput(workbench ? workbench.body : body),
     category,
-    diff: view.card === "diff",
+    diff:
+      view.card === "diff" ||
+      (category === "mutate" && /^(@@|[+-])/m.test(body)),
     exit: typeof view.exitCode === "number" ? view.exitCode : undefined,
   };
 }
@@ -133,4 +129,80 @@ export function previewOutput(text: string, live = false) {
     text: (live ? lines.slice(-limit) : lines.slice(0, limit)).join("\n"),
     omitted: Math.max(0, lines.length - limit),
   };
+}
+
+export function toolCategory(tool: Tool) {
+  const view = object(tool.resultView ?? tool.callView);
+  return view.category === "mutate" ||
+    /^(edit|write|multiedit|notebookedit|file change|apply_patch|edit_file|write_file)$/i.test(
+      tool.name,
+    )
+    ? "mutate"
+    : view.category === "exec" ||
+        /^(bash|bashpersistent|sh|shell|terminal|powershell|command|exec_command)$/i.test(
+          tool.name,
+        )
+      ? "exec"
+      : /^(read|read_file|readfile|glob|grep|search|list_dir|ls)$/i.test(
+            tool.name,
+          ) ||
+          view.category === "read" ||
+          view.card === "search"
+        ? "read"
+        : "other";
+}
+
+// Prefer in-flight calls even when a concurrent tool finished more recently.
+export function liveTools(rows: SessionViewRow[]) {
+  const tools = rows.flatMap((row) => (row.tool ? [row.tool] : []));
+  const busy = (t: Tool) => t.status === "pending" || t.status === "running";
+  return [...tools.filter((t) => !busy(t)), ...tools.filter(busy)]
+    .slice(-3)
+    .map((tool) => {
+      const p = toolPresentation(tool);
+      const failed =
+        tool.status === "error" ||
+        !!tool.errorText ||
+        p.tone === "error" ||
+        (p.exit !== undefined && p.exit !== 0);
+      const state = busy(tool)
+        ? tool.status
+        : failed
+          ? "failed"
+          : tool.status === "cancelled"
+            ? "cancelled"
+            : "done";
+      let args: Record<string, unknown> = {};
+      try {
+        args = object(JSON.parse(tool.argsFull || tool.argsText || ""));
+      } catch {}
+      const path =
+        word(args.file_path) ||
+        word(args.filePath) ||
+        word(args.path) ||
+        word(args.file) ||
+        (Array.isArray(args.paths)
+          ? args.paths.map(word).filter(Boolean).join(", ")
+          : "");
+      const command = word(args.command);
+      const paths = command.match(
+        /[\w./-]+\.(?:py|qasm|ipynb|fqx|tsx?|jsx?|json)\b/g,
+      );
+      const target =
+        path ||
+        paths?.join(", ") ||
+        word(object(tool.callView).title) ||
+        word(args.pattern) ||
+        command.trim().split(/\s+/)[0] ||
+        p.label;
+      return {
+        id: tool.callId,
+        state,
+        category: p.category,
+        target: cleanToolOutput(target).slice(0, 300),
+        label: { read: "Read", mutate: "Edit", exec: "Run", other: "Tool" }[
+          p.category
+        ],
+      };
+    });
 }

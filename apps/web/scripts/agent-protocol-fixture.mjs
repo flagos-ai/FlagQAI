@@ -321,10 +321,24 @@ const backend = {
             { length: 32 },
             (_, index) => `Recorded finding ${index + 1}.`,
           ).join("\n\n");
+          const attemptId = "scroll-" + turn;
+          emit({ type: "assistant.attempt.start", attemptId, turn, step: 1 });
+          for (const [index, part] of text.match(/[\s\S]{1,5}/g).entries()) {
+            emit({
+              type: "assistant.delta",
+              attemptId,
+              index,
+              turn,
+              step: 1,
+              delta: { kind: "text", text: part },
+            });
+          }
           status = "idle";
           emit(
             {
               type: "assistant.message",
+              attemptId,
+              canonical: true,
               seq: ++seq,
               turn,
               step: 1,

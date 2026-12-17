@@ -1,0 +1,56 @@
+import { test, expect } from "@playwright/test";
+test("review a local job, group history and prepare a rerun without editing or submitting", async ({
+  page,
+}, info) => {
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const label = (name) => page.getByLabel(name, { exact: true });
+  await page.goto("/#model");
+  await button("OpenQASM").click();
+  const editor = label("Quantum model code editor");
+  const code =
+    'OPENQASM 2.0;\ninclude "qelib1.inc";\nqreg q[2];\ncreg c[2];\nx q[0];\nmeasure q[0] -> c[0];\nmeasure q[1] -> c[1];\n';
+  await editor.fill(code);
+  await button("Execution").click();
+  await button("128").click();
+  await expect(label("Num Shots")).toHaveValue("128");
+  await label("Job Name").fill("Pauli X · validation");
+  await page.locator(".fq-execution-advanced summary").click();
+  await label("Random Seed").fill("");
+  await expect(button("Run")).toBeDisabled();
+  await label("Random Seed").fill("7");
+  await page.screenshot({ path: info.outputPath("settings.png") });
+  const jobs = async () => await (await page.request.get("/api/jobs")).json();
+  const before = (await jobs()).length;
+  await button("Run").click();
+  await expect(page).toHaveURL(/#jobs$/);
+  await expect(button("Review & rerun")).toBeVisible({ timeout: 20000 });
+  await expect(page.locator(".fq-leading-state")).toContainText("100%");
+  await label("Group jobs by").selectOption("source");
+  const group = page.getByRole("button", { name: /^Circuit runs/ });
+  await group.click();
+  await expect(button("Open job Pauli X · validation")).toBeHidden();
+  await label("Search jobs").fill("Pauli");
+  await expect(button("Open job Pauli X · validation")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("results.png") });
+  await button("Model").click();
+  await editor.fill(code + "// unsaved change");
+  await button("Jobs").click();
+  await expect(label("Group jobs by")).toHaveValue("source");
+  await button("Review & rerun").click();
+  await expect(page).toHaveURL(/#execution$/);
+  await expect(label("Execution circuit")).toHaveValue(/^job-circuit:/);
+  await expect(label("Random Seed")).toHaveValue("7");
+  await expect(label("Num Shots")).toHaveValue("128");
+  await button("1,024").click();
+  await page.reload();
+  await expect(button("Run")).toBeEnabled();
+  await expect(label("Execution circuit")).toHaveValue(/^job-circuit:/);
+  await expect(label("Num Shots")).toHaveValue("1024");
+  await button("Switch to dark theme").click();
+  await page.setViewportSize({ width: 1120, height: 670 });
+  await expect(button("Switch to light theme")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("rerun.png"), animations: "disabled" });
+  await button("Model").click();
+  await expect(editor).toHaveValue(code + "// unsaved change");
+  expect((await jobs()).length).toBe(before + 1);
+});

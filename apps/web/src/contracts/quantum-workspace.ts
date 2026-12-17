@@ -20,6 +20,7 @@ export type Instruction = {
   params?: Record<string, unknown>;
   line?: number | null;
   group?: string;
+  generated?: "input_preparation" | "routing";
   source_ids?: string[];
 };
 export type CircuitNode = {
@@ -58,12 +59,15 @@ export type CompiledProgram = {
   registers?: { name: string; wires: number[] }[];
   groups?: Record<string, string>;
   logical_instructions?: Instruction[];
+  synthesis_logical?: Instruction[];
+  synthesis_ports?: number[];
   hierarchy?: CircuitNode;
   synthesis_sources?: {
     id: string;
     label: string;
     operation?: string;
     action?: string;
+    column?: number;
     line?: number | null;
   }[];
   source_hash?: string;
@@ -251,8 +255,13 @@ export type AgentDraft = {
 };
 
 export type WorkspaceState = {
+ checkpoints?:import("../state/checkpoints").Checkpoint[];
   agentDraft?: AgentDraft;
   project?: ProjectInfo;
+  libraryTabs?: import("../state/editor-tabs").LibraryTab[];
+  activeLibraryTab?: string;
+  previewTab?: string;
+  tabOrder?: string[];
   projectTabs?: ProjectTab[];
   activeProjectTab?: string;
   projectScratch?: ProjectDraft;
@@ -280,6 +289,7 @@ export type WorkspaceState = {
   selectedJobId: string | null;
   selectedResearchRunId?: string;
   execution: ProgramSnapshot | null;
+  pendingCircuitId?: string;
   shots: number;
   seed: number;
   jobName: string;
@@ -290,7 +300,18 @@ export type WorkspaceState = {
   undo: string[];
 };
 export type WorkspaceAction =
+  | {type:"restore-checkpoint";id:number}
   | ProjectAction
+  | {
+      type: "disk-reviewed";
+      files: {
+        id: string;
+        source: string;
+        revision: string;
+        expected: string;
+      }[];
+      time: number;
+    }
   | { type: "import-backup-drafts"; models: Model[] }
   | { type: "compare-experiments"; left?: string; right?: string }
   | { type: "import-experiment"; record: ExperimentImport; open?: boolean }
@@ -337,9 +358,16 @@ export type WorkspaceAction =
     }
   | { type: "unlink-editor" }
   | { type: "navigate"; page: Page }
-  | { type: "model-panel"; panel: "output" | "compilation" }
+  | {type:"replace-drafts";changes:import("../state/search-replace").Replacement[]}
+  | { type: "edit-batch"; files: import("../state/edit-batch").DraftChange[] }
   | { type: "edit"; source: string }
-  | { type: "model"; model: Model; preserveDraft?: boolean }
+  | {
+      type: "model";
+      model: Model;
+      tab?: "saved" | "preview" | "pinned";
+      preserveDraft?: boolean;
+    }
+  | { type: "model-panel"; panel: "output" | "compilation" }
   | { type: "compiled"; program: ProgramSnapshot; stayInModel?: boolean }
   | { type: "program"; id: string }
   | { type: "recover-program"; program: ProgramSnapshot }
@@ -365,5 +393,6 @@ export type WorkspaceAction =
     }
   | { type: "save" }
   | { type: "undo" }
+  | { type: "prepare-rerun"; id: string; created: number; restore?: boolean }
   | { type: "execution-circuit"; id: string | null }
   | { type: "use-draft" };

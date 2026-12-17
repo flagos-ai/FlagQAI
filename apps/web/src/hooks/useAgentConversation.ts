@@ -1,5 +1,15 @@
+import { useTurnChanges } from "./useTurnChanges";
+import {
+  changeMode,
+  chatMode,
+  confirmed,
+  hasModes,
+  submittedMode,
+  type ChatMode,
+} from "../state/chat-mode";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
+  AgentEventRecord,
   AutoCompactionPolicy,
   BackendResource,
   PermissionDecision,
@@ -19,6 +29,12 @@ import {
   recoverNativeSession,
   type PendingDelivery,
 } from "../state/agent-recovery";
+// Bounded browser-only diagnostics. No prompt, model or session identifiers.
+function measure(stage: string, start: number) {
+  const name = "flagqai.local." + stage;
+  performance.clearMeasures(name);
+  performance.measure(name, { start });
+}
 const KEY = "fq-agent-session-v1";
 type Reference = Pick<
   SessionResource,
@@ -54,13 +70,14 @@ function stored(): Reference | null {
 }
 const message = (error: unknown) =>
   error instanceof Error ? error.message : "Agent request failed.";
-export function useAgentConversation() {
+export function useAgentConversation(project?: string) {
   const [view, setView] = useState(emptyAgentView),
     [session, setSession] = useState<SessionResource | null>(null),
     [backends, setBackends] = useState<BackendResource[]>([]),
     [catalog, setCatalog] = useState<SessionCatalogResource[]>([]),
     [cwd, setCwd] = useState(""),
     [backend, setBackend] = useState("dsh");
+  const changes = useTurnChanges(project, session);
   const [phase, setPhase] = useState<
       "offline" | "connecting" | "connected" | "reconnecting" | "ready"
     >("offline"),
@@ -99,8 +116,15 @@ export function useAgentConversation() {
       /* In-memory retry remains available if storage is unavailable. */
     }
   };
+  const latency = useRef<{
+    id: string;
+    sent: number;
+    start: number;
+    observed: boolean;
+  } | null>(null);
   const attach = useCallback((resource: SessionResource) => {
     stream.current?.abort();
+    latency.current = null;
     const controller = new AbortController();
     stream.current = controller;
     const pending = rebindPendingDelivery(outbound.current, stored(), resource);
@@ -110,10 +134,28 @@ export function useAgentConversation() {
     setView(emptyAgentView());
     setCompactionNotice("");
     setSession(resource);
+    setBackend(resource.backendId);
     remember(resource);
     setPhase("connecting");
     void (async () => {
       let retries = 0;
+      // Preserve every event in order, but avoid rendering the whole IDE
+      // for each token and its corresponding native view patch.
+      let queue: AgentEventRecord[] = [];
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let lastPaint = -Infinity;
+      const flush = () => {
+        clearTimeout(timer);
+        timer = undefined;
+        if (!queue.length || controller.signal.aborted) return;
+        const batch = queue;
+        queue = [];
+        lastPaint = performance.now();
+        setView((previous) => batch.reduce(applyAgentRecord, previous));
+      };
+      controller.signal.addEventListener("abort", () => clearTimeout(timer), {
+        once: true,
+      });
       while (!controller.signal.aborted) {
         try {
           for await (const record of harnessClient.events(resource.id, {
@@ -128,6 +170,8 @@ export function useAgentConversation() {
           })) {
             if (controller.signal.aborted || active.current?.id !== resource.id)
               return;
+            if (record.id > cursor.current)
+              changes.observe(resource.id, record.event);
             cursor.current = Math.max(cursor.current, record.id);
             const pending = outbound.current;
             if (
@@ -138,7 +182,37 @@ export function useAgentConversation() {
               setConfirmedDraft(pending.draft);
               delivery(null);
             }
-            setView((previous) => applyAgentRecord(previous, record));
+            const event = record.event;
+            const timing = latency.current;
+            if (timing && !record.meta?.replay && !event.parentCallId) {
+              if (event.type === "user.message" && event.id === timing.id)
+                timing.observed = true;
+              if (timing.observed) {
+                const delta = event.delta as
+                  | { kind?: string; text?: string }
+                  | undefined;
+                if (
+                  (event.type === "assistant.delta" &&
+                    delta?.kind === "text" &&
+                    delta.text) ||
+                  (event.type === "assistant.message" && event.canonical)
+                ) {
+                  measure("request-to-reply", timing.sent);
+                  measure("send-to-reply", timing.start);
+                  latency.current = null;
+                } else if (event.type === "turn.end") latency.current = null;
+              }
+            }
+            queue.push(record);
+            const incremental =
+              event.type === "assistant.delta" ||
+              event.type === "tool.output" ||
+              (event.type === "session.view" &&
+                event.working === true &&
+                !event.reset);
+            const wait = 32 - (performance.now() - lastPaint);
+            if (!incremental || wait <= 0 || queue.length >= 128) flush();
+            else if (timer === undefined) timer = setTimeout(flush, wait);
             retries = 0;
           }
           throw new Error(
@@ -146,6 +220,7 @@ export function useAgentConversation() {
           );
         } catch (problem) {
           if (controller.signal.aborted) return;
+          flush();
           // Retain transcript rows, but require a fresh native snapshot before
           // accepting input after reconnect; opening HTTP alone is insufficient.
           setView((previous) => ({
@@ -331,7 +406,10 @@ export function useAgentConversation() {
       clearTimeout(timer);
     };
   }, [pendingDelivery, sending, phase, view.projected, session?.id]);
-  const choose = async (item?: SessionCatalogResource) => {
+  const choose = async (
+    item?: SessionCatalogResource,
+    targetBackend = backend,
+  ) => {
     if (
       operation.current ||
       view.working ||
@@ -369,7 +447,7 @@ export function useAgentConversation() {
       const opened = item?.resourceId
         ? await harnessClient.getSession(item.resourceId)
         : await harnessClient.openSession({
-            backendId: item?.backendId || backend,
+            backendId: item?.backendId || targetBackend,
             cwd,
             ...(item ? { sessionId: item.sessionId } : {}),
           });
@@ -397,10 +475,50 @@ export function useAgentConversation() {
       if (mounted.current) setBusy(false);
     }
   };
-  const send = async (text: string, draft = text) => {
+  const setChatMode = async (mode: ChatMode) => {
     const current = active.current;
     if (
       !current ||
+      operation.current ||
+      submitRequest.current ||
+      outbound.current ||
+      phase !== "connected" ||
+      !view.projected ||
+      view.working ||
+      view.context?.compaction ||
+      stopRequest.current ||
+      Object.keys(view.permissions).length ||
+      Object.keys(view.questions).length
+    )
+      return false;
+    operation.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const controls = await changeMode(harnessClient, current.id, mode);
+      if (active.current !== current || !mounted.current) return false;
+      setView((v) => ({ ...v, controls }));
+      return true;
+    } catch (error) {
+      // The first step may have succeeded even if the second failed.
+      const controls = await harnessClient
+        .getSessionControls(current.id)
+        .catch(() => null);
+      if (active.current === current && mounted.current) {
+        if (controls) setView((v) => ({ ...v, controls }));
+        setError(message(error));
+      }
+      return false;
+    } finally {
+      operation.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  };
+  const send = async (text: string, draft = text, requestId?: string) => {
+    const current = active.current;
+    if (
+      !current ||
+      operation.current ||
       submitRequest.current ||
       phase !== "connected" ||
       !view.projected ||
@@ -423,6 +541,31 @@ export function useAgentConversation() {
       );
       return false;
     }
+    // Retry with the original intent. Never forward a restricted draft to
+    // a session that changed permissions while this window was inactive.
+    const start = performance.now();
+    const mode = submittedMode(text);
+    if (mode !== "agent" || hasModes(view.controls)) {
+      operation.current = true;
+      setBusy(true);
+      try {
+        const controls = await harnessClient.getSessionControls(current.id);
+        if (!mounted.current || active.current !== current) return false;
+        setView((v) => ({ ...v, controls }));
+        if (!confirmed(controls, mode)) {
+          setError(
+            "The session mode changed. Review the selected mode before sending. Your draft is unchanged.",
+          );
+          return false;
+        }
+      } catch (error) {
+        if (mounted.current) setError(message(error));
+        return false;
+      } finally {
+        operation.current = false;
+        if (mounted.current) setBusy(false);
+      }
+    }
     const input: PendingDelivery = {
       ...(outbound.current?.status === "refused"
         ? {
@@ -431,7 +574,7 @@ export function useAgentConversation() {
           }
         : outbound.current || {
             session: current.id,
-            clientMessageId: crypto.randomUUID(),
+            clientMessageId: requestId ?? crypto.randomUUID(),
             text,
             draft,
           }),
@@ -439,17 +582,33 @@ export function useAgentConversation() {
       reason: undefined,
     };
     submitRequest.current = true;
-    delivery(input);
+
     setConfirmedDraft(null);
     setSending(true);
     setCompactionNotice("");
     setError("");
     try {
+      measure("mode-check", start);
+      if (mode === "agent" && !requestId) {
+        const checkpoint = performance.now();
+        await changes.begin(current, input.clientMessageId);
+        measure("checkpoint", checkpoint);
+      }
+      if (!mounted.current || active.current !== current) return false;
+      delivery(input);
+      const sent = performance.now();
+      latency.current = {
+        id: input.clientMessageId,
+        start,
+        sent,
+        observed: false,
+      };
       const receipt = await harnessClient.submitMessage(current.id, {
         clientMessageId: input.clientMessageId,
         text: input.text,
         placement: "turn",
       });
+      measure("submit", sent);
       observedDeliveries.current.delete(input.clientMessageId);
       if (!receipt.accepted) {
         if (outbound.current?.clientMessageId === input.clientMessageId)
@@ -645,6 +804,23 @@ export function useAgentConversation() {
         selection,
       );
       if (!mounted.current || active.current?.id !== current.id) return false;
+      if (replacement.id === current.id) {
+        setView((previous) => ({ ...previous, model: selection.model }));
+        return true;
+      }
+      // A provider switch can replace the native session. Carry restrictive
+      // modes across it, never copy elevated access into a new session.
+      const mode = chatMode(view.controls);
+      let warning = "";
+      if (mode !== "agent") {
+        try {
+          await changeMode(harnessClient, replacement.id, mode);
+        } catch {
+          warning =
+            "Model switched. Check the chat mode before sending. The prior mode could not be restored.";
+        }
+      }
+      if (!mounted.current || active.current !== current) return false;
       attach(replacement);
       try {
         const list = await harnessClient.listSessions();
@@ -652,6 +828,7 @@ export function useAgentConversation() {
       } catch {
         /* Model switch already succeeded. */
       }
+      if (warning && mounted.current) setError(warning);
       return true;
     } catch (problem) {
       if (mounted.current) setError(message(problem));
@@ -662,6 +839,7 @@ export function useAgentConversation() {
     }
   };
   return {
+    changes,
     view,
     session,
     backends,
@@ -669,6 +847,13 @@ export function useAgentConversation() {
     cwd,
     backend,
     setBackend,
+    async refreshBackends() {
+      try {
+        setBackends(await harnessClient.listBackends());
+      } catch (problem) {
+        setError(message(problem));
+      }
+    },
     phase,
     error,
     clearError: () => setError(""),
@@ -697,6 +882,7 @@ export function useAgentConversation() {
     stop,
     answer,
     switchModel,
+    setChatMode,
   };
 }
 export type AgentConversation = ReturnType<typeof useAgentConversation>;

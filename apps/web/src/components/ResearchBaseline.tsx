@@ -1,3 +1,4 @@
+import { useLocale } from "./Locale";
 import { useRef, useState } from "react";
 import {
   researchRunsAPI,
@@ -20,6 +21,7 @@ export function ResearchBaseline({
   onChange: (baseline: ProjectBaseline) => void;
   onReload: () => void;
 }) {
+  const { t: tr } = useLocale();
   const [pending, setPending] = useState<BaselineDecision>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -107,7 +109,7 @@ export function ResearchBaseline({
                   className="link"
                   onClick={() => onOpen(event.target.run_id)}
                 >
-                  Run {event.target.run_id.slice(-8)}
+                  {tr("Run")} {event.target.run_id.slice(-8)}
                 </button>
                 {" · "}
                 <time dateTime={event.at}>
@@ -153,7 +155,7 @@ export function ResearchBaseline({
           )}
           <footer>
             <button disabled={busy} onClick={close}>
-              Cancel
+              {tr("Cancel")}
             </button>
             <button
               className="primary"

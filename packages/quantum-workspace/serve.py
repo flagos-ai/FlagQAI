@@ -1,6 +1,7 @@
 """Optional local Web host. Agent execution remains in the native Harness service."""
 from pathlib import Path
 import sys
+import signal
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent/'local'))
@@ -24,11 +25,14 @@ def main():
     service = QuantumWorkspaceService(store, adapter)
     server = create_server(settings, service)
     print(f'FlagQuantum React workspace: http://127.0.0.1:{server.server_port}', flush=True)
+    # Give the workbench a chance to close persistent SSH masters on SIGTERM.
+    previous = signal.signal(signal.SIGTERM, signal.default_int_handler)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        signal.signal(signal.SIGTERM, previous)
         server.server_close()
         service.close()
 

@@ -1,0 +1,307 @@
+.fq-workspace.fq-ui-controls .fq-studio .fq-opt {
+  & header {
+    justify-content: flex-start;
+  }
+  & header h2 {
+    margin-right: auto;
+  }
+  & input,
+  & textarea {
+    width: 100%;
+    padding: 9px;
+    font-size: 13px;
+    margin: 6px 0 12px;
+    border: 1px solid var(--rule);
+    background: var(--paper);
+    color: var(--ink);
+    border-radius: 7px;
+  }
+  & textarea {
+    min-height: 135px;
+    font-family: monospace;
+  }
+  & select {
+    width: auto;
+  }
+  & .fq-opt-code {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin: 16px 0;
+  }
+
+  & .fq-opt-code > div,
+  & .fq-opt-summary > div {
+    border-radius: 10px;
+    padding: 13px;
+    border: 1px solid var(--rule);
+    background: var(--wash);
+  }
+  & h3 {
+    margin-bottom: 8px;
+  }
+  & .fq-opt-summary > div > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    line-height: 1.8;
+    font-size: 12px;
+  }
+  & code {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & span {
+    color: var(--quiet);
+    white-space: nowrap;
+  }
+  & pre {
+    font: 12px/21px monospace;
+    overflow: auto;
+    margin: 0;
+  }
+  & .fq-opt-code > div:first-child [data-kind="removed"] {
+    background: color-mix(in srgb, #ef4444 16%, transparent);
+  }
+  & .fq-opt-code > div:last-child [data-kind="added"] {
+    background: color-mix(in srgb, #10b981 18%, transparent);
+  }
+  & details {
+    margin-bottom: 14px;
+  }
+  & summary {
+    cursor: pointer;
+  }
+  & [role="alert"] {
+    color: light-dark(#ad3010, #ffaf80);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+.fq-workspace.fq-ui-controls .fq-studio .fq-opt {
+  container-type: inline-size;
+  & .fq-opt-workbench {
+    display: grid;
+    grid-template-columns: minmax(198px, 23%) minmax(0, 1fr) minmax(210px, 26%);
+    align-items: start;
+    gap: 18px;
+    margin: 16px 0;
+    border-block: 1px solid var(--rule);
+    padding: 18px 0;
+  }
+  & .fq-opt-controls,
+  & .fq-opt-summary {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+  }
+  & .fq-opt-controls {
+    padding-right: 16px;
+    border-right: 1px solid var(--rule);
+  }
+  & .fq-opt-controls label {
+    display: grid;
+    gap: 5px;
+    color: var(--quiet);
+    font-size: 12px;
+    min-width: 0;
+  }
+  & .fq-opt-controls textarea {
+    font: inherit;
+    line-height: 1.45;
+    min-height: 58px;
+    resize: vertical;
+    margin: 0;
+    box-sizing: border-box;
+  }
+  & .fq-opt-pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  & .fq-opt-controls select,
+  & .fq-opt-plot select {
+    width: 100%;
+    min-width: 0;
+    text-overflow: ellipsis;
+    font-size: 12px;
+    height: 31px;
+    background-color: var(--paper);
+  }
+  & .fq-opt-controls button {
+    min-height: 34px;
+  }
+  & .fq-opt-summary > p {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  & .fq-opt-summary > div > div {
+    line-height: 2.15;
+    font-variant-numeric: tabular-nums;
+  }
+  & .fq-opt-summary > div:last-child > div {
+    display: grid;
+    gap: 0;
+    margin-top: 6px;
+    line-height: 1.5;
+  }
+  & .fq-opt-summary > div:last-child code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 11px;
+  }
+  & .fq-opt-summary > div:last-child span {
+    font-size: 11px;
+  }
+  & .fq-opt-controls h3,
+  & .fq-opt-plot h3 {
+    margin: 0 auto 0 0;
+  }
+  & .fq-opt-caption,
+  & small {
+    color: var(--quiet);
+    font-size: 11px;
+    line-height: 1.5;
+  }
+  & .fq-opt-plot header {
+    justify-content: space-between;
+    font-size: 12px;
+  }
+  & .fq-opt-plot select {
+    width: auto;
+    max-width: 50%;
+  }
+  & .fq-opt-plot svg {
+    display: block;
+    width: 100%;
+    max-height: 258px;
+    margin: 12px auto;
+  }
+  & .fq-opt-plot text {
+    fill: var(--quiet);
+    font: 11px system-ui;
+  }
+  & .fq-opt-plot line {
+    stroke: var(--rule);
+    stroke-dasharray: 3 3;
+  }
+  & .fq-opt-plot g[role="button"] {
+    cursor: pointer;
+  }
+  & .fq-opt-plot .fq-opt-caption {
+    padding-bottom: 12px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid var(--rule);
+  }
+  & .fq-rounds {
+    display: grid;
+    gap: 4px;
+    max-height: 134px;
+    overflow: auto;
+    margin-top: 9px;
+  }
+  & .fq-rounds button {
+    display: grid;
+    grid-template-columns: 30px 1fr 16px;
+    align-items: center;
+    text-align: left;
+    font-variant-numeric: tabular-nums;
+  }
+  & .fq-rounds button[aria-pressed="true"],
+  & .fq-opt-plot header button[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 8%, var(--paper));
+    color: var(--accent);
+  }
+  & .fq-rounds button b:last-child {
+    color: var(--accent);
+  }
+  & .fq-choice {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-top: 10px;
+    font-size: 12px;
+  }
+  & .fq-choice button {
+    color: var(--accent);
+  }
+  & .fq-choice small {
+    flex-basis: 100%;
+  }
+  @container (max-width:805px) {
+    & .fq-opt-workbench {
+      grid-template-columns: 210px minmax(0, 1fr);
+    }
+    & .fq-opt-summary {
+      grid-column: 1/-1;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    & .fq-opt-summary > p {
+      grid-column: 1/-1;
+    }
+  }
+  @container (max-width:560px) {
+    & .fq-opt-workbench,
+    & .fq-opt-summary,
+    & .fq-opt-code {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    & .fq-opt-controls {
+      padding: 0;
+      border: 0;
+    }
+  }
+}
+.fq-workspace.fq-ui-controls .fq-studio .fq-opt {
+  & .fq-archive-grid {
+    display: grid;
+    grid-template-columns: minmax(190px, 30%) minmax(0, 1fr);
+    gap: 24px;
+    border-block: 1px solid var(--rule);
+    padding-block: 16px;
+  }
+  & .fq-archive-grid nav {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 540px;
+    overflow: auto;
+  }
+  & .fq-archive-grid nav button {
+    display: grid;
+    gap: 5px;
+    text-align: left;
+    min-height: max-content;
+    padding: 10px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  & .fq-archive-grid nav button[aria-pressed="true"],
+  & > header button[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--accent) 8%, var(--paper));
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  & .fq-archive-grid h3 {
+    margin-right: auto;
+  }
+  & .fq-archive-grid .fq-opt-plot svg {
+    max-height: 205px;
+  }
+  & .fq-opt-controls button[aria-expanded] {
+    display: flex;
+    justify-content: space-between;
+  }
+  @container (max-width:620px) {
+    & .fq-archive-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    & .fq-archive-grid nav {
+      max-height: 150px;
+    }
+  }
+}

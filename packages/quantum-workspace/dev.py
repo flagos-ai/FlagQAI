@@ -9,6 +9,7 @@ import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
@@ -54,7 +55,54 @@ def sdk_status(command, remote_python=None):
         return None
 
 
-def preflight(settings, *, no_agent=False, probe=False):
+def discover_agents():
+    """Honor explicit executable paths and ignore relative PATH entries."""
+    path = os.pathsep.join(item for item in os.get_exec_path() if os.path.isabs(item))
+    result = {}
+    for name in ('codex', 'claude'):
+        key = 'FQ_' + name.upper() + '_EXECUTABLE'
+        candidate = os.environ.get(key) or name
+        binary = shutil.which(candidate, path=path)
+        if binary:
+            result[key] = os.path.abspath(binary)
+    return result
+
+
+def start_external(settings, binaries, children):
+    """Wait for the child that actually bound the port, never another listener."""
+    fixed = settings.external_agent_port
+    if not binaries and fixed is None:
+        return None
+    owned = []
+    try:
+        with tempfile.TemporaryDirectory(prefix='flagqai-agents-') as folder:
+            command = [shutil.which('node'), str(ROOT / 'packages/agent-runtimes/serve.mjs'),
+                       '--ready-dir', folder]
+            env = dict(os.environ, **binaries, FQ_EXTERNAL_AGENT_PORT=str(fixed or 0))
+            child = subprocess.Popen(command, env=env, cwd=ROOT, start_new_session=(os.name == 'posix'))
+            owned.append(child)
+            deadline = time.monotonic() + 10
+            while child.poll() is None and time.monotonic() < deadline:
+                ready = next(Path(folder).glob('ready-*'), None)
+                if ready:
+                    actual = port(ready.name[6:])
+                    if actual in (settings.port, settings.harness_port) or (fixed and fixed != actual):
+                        raise RuntimeError('Unexpected external Agent port.')
+                    children.append(child)
+                    owned.clear()
+                    return actual
+                time.sleep(.05)
+            raise RuntimeError('External Agent service did not become ready.')
+    except (OSError, ValueError, RuntimeError) as error:
+        if fixed is not None:
+            raise RuntimeError('Cannot start configured external Agent service on port %s.' % fixed) from error
+        print('[WARN] External Agent startup failed. Continuing with DSH only.', file=sys.stderr)
+        return None
+    finally:
+        stop_owned(owned)
+
+
+def preflight(settings, *, no_agent=False, probe=False, binaries=None):
     checks = []
     def add(level, text): checks.append((level, text))
     if sys.version_info < (3, 9): add('ERROR', 'Python 3.9+ is required.')
@@ -65,6 +113,19 @@ def preflight(settings, *, no_agent=False, probe=False):
     if no_agent:
         add('INFO', 'Agent startup disabled; workbench editing and compute remain available.')
     else:
+        if binaries is not None:
+            found = ', '.join(label for key, label in (
+                ('FQ_CODEX_EXECUTABLE', 'Codex'), ('FQ_CLAUDE_EXECUTABLE', 'Claude Code'))
+                if key in binaries)
+            if found or settings.external_agent_port:
+                add('INFO', 'External Agent executables: %s. Service port: %s.' %
+                    (found or 'none', settings.external_agent_port or 'automatic'))
+                view = Path(os.environ.get('FQ_AGENT_SESSION_VIEW',
+                            ROOT / 'apps/cli/lib/types/dsh-adapter/web-session-view.js'))
+                if not (ROOT / view).is_file():
+                    add('WARN', 'External Agent session adapter missing. Run pnpm cli:install && pnpm cli:build.')
+            else:
+                add('INFO', 'No Codex or Claude Code executable found. Using DSH only.')
         node = shutil.which('node')
         if not node: add('ERROR', 'Node.js 24+ is required for the native Agent service.')
         else:
@@ -124,15 +185,21 @@ def main():
     parser.add_argument('--check', action='store_true', help='Check readiness without starting services.')
     parser.add_argument('--probe', action='store_true', help='Also test configured SSH access and SDK import; no circuit or model call.')
     parser.add_argument('--no-agent', action='store_true', help='Start only the Web workbench.')
+    parser.add_argument('--no-external-agent', action='store_true', help='Keep DSH and disable Codex and Claude Code.')
     args = parser.parse_args()
     try:
         settings = WorkspaceSettings.from_root(ROOT)
         port(settings.port); port(settings.harness_port); port(settings.ssh_port)
+        if settings.external_agent_port is not None:
+            port(settings.external_agent_port)
+            if settings.external_agent_port in (settings.port, settings.harness_port):
+                raise ValueError('The external Agent port must be distinct from the workbench and Harness ports.')
         if settings.port == settings.harness_port:
             raise ValueError('FQ_PORT and FQ_HARNESS_PORT must be different.')
     except (OSError, ValueError, TypeError) as error:
         parser.error(str(error))
-    checks = preflight(settings, no_agent=args.no_agent, probe=args.probe)
+    binaries = None if args.no_agent or args.no_external_agent else discover_agents()
+    checks = preflight(settings, no_agent=args.no_agent, probe=args.probe, binaries=binaries)
     for level, message in checks: print('[%s] %s' % (level, message), flush=True)
     if any(level == 'ERROR' for level, _ in checks): return 1
     if args.check: return 0
@@ -145,7 +212,13 @@ def main():
             print('Web port %s is in use. Reuse that host or choose FQ_PORT; no existing process was stopped.' % settings.port)
             return 1
     children = []
-    def interrupted(_signal, _frame): raise KeyboardInterrupt
+    stopping = False
+    def interrupted(_signal, _frame):
+        # A package manager can relay a signal already sent to our group.
+        nonlocal stopping
+        if not stopping:
+            stopping = True
+            raise KeyboardInterrupt
     for name in ('SIGINT', 'SIGTERM'): signal.signal(getattr(signal, name), interrupted)
     try:
         if not args.no_agent and agent_status(settings.harness_port) == 'offline':
@@ -155,7 +228,14 @@ def main():
                 if children[0].poll() is not None or time.monotonic() >= deadline:
                     raise RuntimeError('Native Agent did not become ready. Check its output; no fallback backend was started.')
                 time.sleep(.2)
-        children.append(subprocess.Popen([sys.executable, str(Path(__file__).with_name('serve.py'))], cwd=ROOT, start_new_session=(os.name == 'posix')))
+        web_env = os.environ.copy()
+        web_env.pop('FQ_EXTERNAL_AGENT_PORT', None)
+        if binaries is not None:
+            external = start_external(settings, binaries, children)
+            if external:
+                web_env['FQ_EXTERNAL_AGENT_PORT'] = str(external)
+        children.append(subprocess.Popen([sys.executable, str(Path(__file__).with_name('serve.py'))],
+                                         cwd=ROOT, env=web_env, start_new_session=(os.name == 'posix')))
         print('Open http://127.0.0.1:%s. Ctrl-C stops only services started by this launcher.' % settings.port, flush=True)
         while all(child.poll() is None for child in children): time.sleep(.2)
         return next((child.returncode for child in children if child.returncode), 0)
@@ -163,7 +243,9 @@ def main():
         return 0
     except (OSError, RuntimeError) as error:
         print(str(error), file=sys.stderr); return 1
-    finally: stop_owned(children)
+    finally:
+        stopping = True
+        stop_owned(children)
 
 
 if __name__ == '__main__':

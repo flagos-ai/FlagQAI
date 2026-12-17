@@ -10,6 +10,10 @@ from urllib.parse import unquote, urlsplit, parse_qs
 from quantum_workspace_protocol import LIMITS
 from .service import QuantumWorkspaceService, QueueFullError
 from .compute_environments import ComputeEnvironments
+from .remote_files import RemoteFiles
+from .model_bridge import provider_latency
+from threading import BoundedSemaphore
+from .remote_terminal import RemoteTerminals
 from .execution_profiles import ExecutionProfiles
 from flagquantum_adapter.local_cpu import LocalCPUAdapter
 from flagquantum_adapter.ssh_cpu import SSHCPUAdapter
@@ -17,6 +21,10 @@ from .editor_files import create_model, read_model
 from .history_preferences import history_trash
 from .bridge import WorkspaceBridge, BridgeConflict
 from .python_runs import PythonRuns
+from .studies import Studies
+from .reviews import Reviews
+from .source_control import SourceControl
+from .project_tasks import ProjectTasks
 from .experiments import ExperimentImports, MAX_UPLOAD_BYTES
 from .research_packages import ResearchPackages, MAX_PACKAGE
 from .invsqrt_evidence import read_export
@@ -32,13 +40,20 @@ from .notebook_sessions import NotebookSessions
 
 
 def create_server(settings, service):
+    probes = BoundedSemaphore(2)
     environments = None
     if isinstance(service, QuantumWorkspaceService) and isinstance(service.adapter, (LocalCPUAdapter, SSHCPUAdapter)):
         environments = ComputeEnvironments(settings)
         service.environments = environments
         service.execution_profiles = ExecutionProfiles(environments)
+    remote_files = RemoteFiles(environments) if environments else None
+    terminals = RemoteTerminals(remote_files)
     experiments = ExperimentImports(settings, runtime_settings=environments.snapshot if environments else None)
     python_runs = PythonRuns(settings, service, experiments)
+    studies = Studies(settings)
+    reviews = Reviews(settings, python_runs.projects)
+    control = SourceControl(reviews)
+    tasks = ProjectTasks(control, python_runs)
     notebooks = NotebookSessions(settings, python_runs)
     research_packages = ResearchPackages(settings, experiments, python_runs)
     reproductions = Reproductions(settings, research_packages, python_runs, experiments, environments)
@@ -70,15 +85,19 @@ def create_server(settings, service):
             # Harness owns credentials; no arbitrary URL forwarding or Python execution.
             general = {'GET': {'/v1/health', '/v1/backends', '/v1/sessions', '/v1/providers'},
                        'POST': {'/v1/sessions', '/v1/providers', '/v1/providers/discover'}}
+            scoped_provider = re.fullmatch(r'/v1/backends/(codex|claude)/providers(?:/discover)?', self.path)
+            valid_provider = scoped_provider and (method == 'POST' or method == 'GET' and not self.path.endswith('/discover'))
             catalog_match = re.fullmatch(r'/v1/catalog/([a-zA-Z0-9._:%-]+)/([a-zA-Z0-9._:%-]+)/rename', self.path)
-            match = re.fullmatch(r'/v1/sessions/([a-zA-Z0-9-]+)(?:/(events|messages(?:/[a-zA-Z0-9._~!$&\x27()*+,;=:@%+-]{1,4608})?|cancel|compact|compaction-policy|models|model|subagents(?:/[a-zA-Z0-9._:%-]+/history(?:\?before=[0-9]{1,16})?)?|permissions/[a-zA-Z0-9._:%-]+|questions/[a-zA-Z0-9._:%-]+(?:/cancel)?))?', self.path)
+            match = re.fullmatch(r'/v1/sessions/([a-zA-Z0-9-]+)(?:/(events|controls|plan|flagquantum-evidence|science-telemetry|messages(?:/[a-zA-Z0-9._~!$&\x27()*+,;=:@%+-]{1,4608})?|cancel|compact|compaction-policy|models|model|subagents(?:/[a-zA-Z0-9._:%-]+/history(?:\?before=[0-9]{1,16})?)?|permissions/[a-zA-Z0-9._:%-]+|questions/[a-zA-Z0-9._:%-]+(?:/cancel)?))?', self.path)
             suffix = match.group(2) if match else None
-            valid_session = match and ((method == 'GET' and (suffix in (None, 'events', 'models', 'compaction-policy', 'subagents') or (suffix and suffix.startswith(('subagents/', 'messages/'))))) or
-                (method == 'POST' and suffix and (suffix in ('messages', 'cancel', 'model', 'compact', 'compaction-policy') or suffix.startswith(('permissions/', 'questions/')))))
-            if self.path not in general.get(method, set()) and not valid_session and not (method == 'POST' and catalog_match):
+            valid_session = match and ((method == 'GET' and (suffix in (None, 'events', 'controls', 'models', 'compaction-policy', 'subagents', 'flagquantum-evidence', 'science-telemetry') or (suffix and suffix.startswith(('subagents/', 'messages/'))))) or
+                (method == 'POST' and suffix and (suffix in ('messages', 'cancel', 'model', 'compact', 'compaction-policy', 'controls', 'plan') or suffix.startswith(('permissions/', 'questions/')))) or
+                (method == 'DELETE' and suffix is None))
+            if self.path not in general.get(method, set()) and not valid_session and not valid_provider and not (method == 'POST' and catalog_match):
                 return self.reply({'error': {'code': 'route_not_found', 'message': 'Agent route is not exposed by this workspace.'}}, 404)
             cwd = str(Path(settings.agent_cwd or settings.web_root.parent).resolve())
             body = None
+            data = {}
             if method == 'POST':
                 if self.headers.get('Content-Type', '').split(';')[0] != 'application/json':
                     return self.reply({'error': {'code': 'invalid_content_type', 'message': 'Use application/json.'}}, 415)
@@ -94,7 +113,13 @@ def create_server(settings, service):
                         raise ValueError('Agent sessions must use this workspace directory.')
                 except (ValueError, TypeError) as error:
                     return self.reply({'error': {'code': 'invalid_request', 'message': str(error)}}, 400)
-            connection = HTTPConnection('127.0.0.1', settings.harness_port, timeout=300 if suffix == 'compact' else 40 if suffix == 'events' else 15)
+            external = (valid_provider or (match and match.group(1).startswith('ext-')) or
+                        (method == 'POST' and self.path == '/v1/sessions' and data.get('backendId') in ('codex', 'claude')) or
+                        (catalog_match and catalog_match.group(1) in ('codex', 'claude')))
+            upstream_port = settings.external_agent_port if external else settings.harness_port
+            if upstream_port is None:
+                return self.reply({'error': {'code': 'backend_unavailable', 'message': 'The external Agent service is unavailable.'}}, 503)
+            connection = HTTPConnection('127.0.0.1', upstream_port, timeout=300 if suffix == 'compact' else 40 if suffix == 'events' else 15)
             try:
                 if catalog_match:
                     connection.request('GET', '/v1/sessions')
@@ -140,10 +165,38 @@ def create_server(settings, service):
                         self.wfile.write(chunk)
                         self.wfile.flush()
                     return
+                if upstream.status == 204:
+                    self.send_response(204)
+                    self.end_headers()
+                    return
                 raw = upstream.read(2 * 1024 * 1024 + 1)
                 if len(raw) > 2 * 1024 * 1024:
                     raise ValueError('Agent response is too large.')
                 payload = json.loads(raw)
+                if method == 'GET' and upstream.status == 200 and settings.external_agent_port:
+                    key = {'/v1/backends': 'backends', '/v1/sessions': 'sessions',
+                           '/v1/health': 'backendCount'}.get(self.path)
+                    if key:
+                        other = HTTPConnection('127.0.0.1', settings.external_agent_port, timeout=10)
+                        try:
+                            other.request('GET', self.path)
+                            result = other.getresponse()
+                            raw_other = result.read(2 * 1024 * 1024 + 1)
+                            if result.status == 200 and len(raw_other) <= 2 * 1024 * 1024:
+                                payload[key] += json.loads(raw_other)[key]
+                        except (OSError, ValueError, KeyError, TypeError, HTTPException):
+                            pass  # An optional backend must not hide DSH.
+                        finally:
+                            other.close()
+                if self.path == '/v1/providers' and method == 'GET' and upstream.status == 200 and not payload.get('active'):
+                    # DSH stores the default separately from its provider catalog.
+                    try:
+                        default = json.loads((Path.home() / '.flagqai' / 'model.json').read_text())
+                        if any(p.get('route') == default.get('provider') and default.get('model') in p.get('models', [])
+                               for p in payload.get('configured', [])):
+                            payload['active'] = default['provider']
+                    except (OSError, ValueError, AttributeError, KeyError, TypeError):
+                        pass
                 if self.path == '/v1/sessions' and method == 'GET' and upstream.status == 200:
                     payload['sessions'] = [item for item in payload.get('sessions', []) if item.get('cwd') == cwd]
                 return self.reply(payload, upstream.status)
@@ -182,6 +235,17 @@ def create_server(settings, service):
         def do_GET(self):
             if not self.allowed():
                 return self.reply({'error': 'Only local same-origin access is allowed.'}, 403)
+            if urlsplit(self.path).path == '/api/reviews':
+                query = parse_qs(urlsplit(self.path).query)
+                try:
+                    return self.reply(reviews.watch(*(query.get(k,[None])[0] for k in ('project','model','detail'))))
+                except (ValueError, TypeError, OSError) as error: return self.reply({'error':str(error)},400)
+            if self.path == '/api/studies/library':
+                return self.reply(studies.library())
+            study = re.fullmatch(r'/api/studies(?:/([a-f0-9]{32}))?', self.path)
+            if study:
+                try: return self.reply(studies.read(study.group(1)))
+                except KeyError: return self.reply({'error':'Study not found.'}, 404)
             if self.path.startswith('/api/workspace/events?'):
                 try:
                     query = parse_qs(urlsplit(self.path).query)
@@ -334,6 +398,12 @@ def create_server(settings, service):
                 return self.agent_proxy('GET')
             if self.path == '/api/execution-profile':
                 return self.reply(service.execution_profiles.describe()) if environments else self.reply({'error':'Execution selection is unavailable for this adapter.'}, 404)
+            if self.path == '/api/compute-environment/nodes' and environments:
+                registry = environments.registry()
+                for node in registry['nodes']:
+                    if node['config']['transport'] == 'ssh':
+                        node['ssh_connected'] = remote_files.ssh.connected(node['id'])
+                return self.reply(registry)
             if self.path == '/api/compute-environment':
                 return self.reply(environments.describe()) if environments else self.reply({'error':'Compute selection is unavailable for this adapter.'}, 404)
             if self.path == '/api/health':
@@ -348,9 +418,75 @@ def create_server(settings, service):
                 return self.reply({'error': 'Not found.'}, 404)
             return super().do_GET()
 
+        def do_DELETE(self):
+            if not self.allowed():
+                return self.reply({'error': 'Only local same-origin access is allowed.'}, 403)
+            return self.agent_proxy('DELETE')
+
         def do_POST(self):
             if not self.allowed():
                 return self.reply({'error': 'Only local same-origin access is allowed.'}, 403)
+            if self.path == '/api/agent/provider-latency':
+                if not probes.acquire(blocking=False):
+                    return self.reply({'error': 'Busy'}, 429)
+                try:
+                    size = int(self.headers.get('Content-Length', '0'))
+                    if self.headers.get_content_type() != 'application/json' or not 0 < size <= 4096:
+                        raise ValueError()
+                    return self.reply(provider_latency(json.loads(self.rfile.read(size))))
+                except (ValueError, TypeError):
+                    return self.reply({'error': 'Invalid provider selection'}, 400)
+                finally:
+                    probes.release()
+            if self.path == '/api/remote-terminal' and remote_files:
+                try:
+                    size = int(self.headers.get('Content-Length', '0'))
+                    if self.headers.get_content_type() != 'application/json' or not 0 < size <= 65536:
+                        raise ValueError('Use bounded terminal JSON.')
+                    data = json.loads(self.rfile.read(size))
+                    if not isinstance(data, dict):
+                        raise ValueError('Invalid terminal request.')
+                    if data.get('action') != 'start':
+                        terminals.control(data)
+                        return self.reply({'ok': True})
+                    key, shell = terminals.start(data)
+                except (ValueError, TypeError, OSError) as error:
+                    return self.reply({'error': str(error)}, 400)
+                return terminals.stream(self, key, shell)
+            if self.path == '/api/remote-files' and remote_files:
+                try:
+                    size = int(self.headers.get('Content-Length', '0'))
+                    if self.headers.get_content_type() != 'application/json' or not 0 < size <= 7 * 1024 * 1024:
+                        raise ValueError('Use bounded remote file JSON.')
+                    data = json.loads(self.rfile.read(size))
+                    if isinstance(data, dict) and data.get('action') == 'disconnect':
+                        return self.reply(remote_files.disconnect(data.get('node_id'), terminals))
+                    result = remote_files.request(data)
+                    return self.reply(result, 409 if result.get('conflict') else 400 if 'error' in result else 200)
+                except (ValueError, TypeError, OSError, KeyError) as error:
+                    return self.reply({'error': str(error)}, 400)
+            if self.path == '/api/reviews':
+                try:
+                    size = int(self.headers.get('Content-Length','0'))
+                    if self.headers.get_content_type() != 'application/json' or not 0 < size <= 1024*1024:
+                        raise ValueError('Use a JSON review request up to 1 MiB.')
+                    return self.reply(reviews.apply(json.loads(self.rfile.read(size))))
+                except ProjectConflict as error: return self.reply({'error':str(error)},409)
+                except (ValueError, TypeError, OSError) as error: return self.reply({'error':str(error)},400)
+            study = re.fullmatch(r'/api/studies(?:/([a-f0-9]{32})/(pause|resume|cancel|organize))?', self.path)
+            if study:
+                try:
+                    size = int(self.headers.get('Content-Length', '0'))
+                    if self.headers.get_content_type() != 'application/json' or not 0 < size <= 256*1024:
+                        raise ValueError('Use bounded study JSON.')
+                    data=json.loads(self.rfile.read(size))
+                    if not isinstance(data,dict): raise ValueError('Use a study object.')
+                    if study.group(2) == 'organize':
+                        return self.reply(studies.organize(study.group(1), data))
+                    return self.reply(studies.change(self.server.server_port,data,*study.groups()),202)
+                except KeyError: return self.reply({'error':'Study not found.'},404)
+                except ValueError as error: return self.reply({'error':str(error)},400)
+                except OSError: return self.reply({'error':'Check the local research service.'},503)
             notebook = re.fullmatch(r'/api/notebook-sessions(?:/import|/([a-f0-9]{32})/(save|execute|interrupt|restart|assist))?', self.path)
             if notebook:
                 try:
@@ -424,7 +560,7 @@ def create_server(settings, service):
                     return self.reply(service.execution_profiles.activate(data))
                 except (ValueError, TypeError, OSError, RuntimeError) as error:
                     return self.reply({'error':str(error)}, 400)
-            if self.path in ('/api/compute-environment/check', '/api/compute-environment/activate'):
+            if self.path in ('/api/compute-environment/hosts', '/api/compute-environment/discover', '/api/compute-environment/repair', '/api/compute-environment/check', '/api/compute-environment/activate', '/api/compute-environment/nodes'):
                 if not environments:
                     return self.reply({'error':'Compute selection is unavailable for this adapter.'}, 404)
                 try:
@@ -432,29 +568,54 @@ def create_server(settings, service):
                     if self.headers.get('Content-Type', '').split(';')[0] != 'application/json' or not 0 < length <= 8192:
                         raise ValueError('Use bounded JSON compute settings.')
                     data = json.loads(self.rfile.read(length))
+                    if self.path.endswith('/hosts'):
+                        from .compute_setup import hosts
+                        return self.reply({'hosts':hosts()})
+                    if self.path.endswith(('/discover','/repair')):
+                        from .compute_setup import setup
+                        repair = self.path.endswith('/repair')
+                        if repair and (not isinstance(data, dict) or data.get('confirmed') is not True):
+                            raise ValueError('Confirm SDK installation first.')
+                        return self.reply(setup(environments.validate(data.get('config') if repair else data), repair))
                     if self.path.endswith('/check'):
                         return self.reply(environments.check(data, python_runs))
+                    if self.path.endswith('/nodes'):
+                        if (isinstance(data, dict) and data.get('action') == 'delete'
+                                and isinstance(data.get('node_id'), str)
+                                and remote_files.ssh.connected(data['node_id'])):
+                            raise ValueError('Disconnect SSH before deleting this node.')
+                        return self.reply(environments.edit_nodes(data))
                     return self.reply(environments.activate(data))
                 except (ValueError, TypeError, OSError, RuntimeError) as error:
                     return self.reply({'error':str(error)}, 400)
             if self.path.startswith('/api/projects'):
                 try:
                     length = int(self.headers.get('Content-Length', '0'))
-                    if self.headers.get('Content-Type', '').split(';')[0] != 'application/json' or not 0 < length <= 128 * 1024:
+                    limit = 6 * 1024 * 1024 if self.path.endswith('/source-control') else 128 * 1024
+                    if self.headers.get('Content-Type', '').split(';')[0] != 'application/json' or not 0 < length <= limit:
                         raise ValueError('Use a bounded JSON project request.')
                     data = json.loads(self.rfile.read(length))
+                    task_match = re.fullmatch(r'/api/projects/([a-f0-9]{32})/task', self.path)
+                    if task_match:
+                        return self.reply(tasks.handle(task_match.group(1), data, self.server.server_port))
+                    control_match = re.fullmatch(r'/api/projects/([a-f0-9]{32})/source-control', self.path)
+                    if control_match:
+                        return self.reply(control.handle(control_match.group(1), data))
                     if self.path == '/api/projects/notebook/check':
                         _, _, bundle, _ = notebook_bundle(settings.web_root, data.get('id'))
                         report, _ = check_environment(python_runs, bundle['files'], bundle['entry'])
                         return self.reply(report)
                     if self.path == '/api/projects/notebook':
                         return self.reply(create_notebook_project(python_runs.projects, settings.web_root, data.get('id'), data.get('request_id')))
-                    if self.path == '/api/projects': return self.reply(python_runs.projects.open(data.get('path'), data.get('create') is True))
+                    if self.path == '/api/projects':
+                        project = python_runs.projects.open(data.get('path'),data.get('create') is True)
+                        reviews.watch(project=project['id'])
+                        return self.reply(project)
                     match = re.fullmatch(r'/api/projects/([a-f0-9]{32})/(file|run|artifact)', self.path)
                     if not match: return self.reply({'error': 'Project route not found.'}, 404)
                     identity, operation = match.groups()
                     if operation == 'file':
-                        return self.reply(python_runs.projects.write(identity, data.get('path'), data.get('source'), data.get('expected_revision')))
+                        return self.reply(reviews.save(identity,data))
                     if operation == 'run': return self.reply(python_runs.submit_project({**data, 'project_id': identity}), 202)
                     return self.reply(python_runs.projects.artifact(identity, data.get('path'), experiments))
                 except ProjectConflict as error: return self.reply({'error': str(error)}, 409)
@@ -472,7 +633,7 @@ def create_server(settings, service):
                     return self.reply({'error': str(error)}, 400)
                 except OSError:
                     return self.reply({'error': 'Cannot store experiment. Check the local SDK runtime and disk access.'}, 503)
-            if self.path in ('/api/python/check', '/api/python/runs') or re.fullmatch(r'/api/python/runs/[a-f0-9-]{36}/(?:cancel|collect|environment-checks)', self.path):
+            if self.path in ('/api/python/check', '/api/python/runs', '/api/python/repair-check') or re.fullmatch(r'/api/python/runs/[a-f0-9-]{36}/(?:cancel|collect|environment-checks)', self.path):
                 try:
                     length = int(self.headers.get('Content-Length', '0'))
                     if self.headers.get('Content-Type','').split(';')[0] != 'application/json' or not 0 < length <= 256*1024: raise ValueError('Use a bounded JSON request.')
@@ -481,6 +642,8 @@ def create_server(settings, service):
                     if self.path.endswith('/cancel'): return self.reply(python_runs.cancel(self.path.split('/')[-2]))
                     if self.path.endswith('/collect'): return self.reply(python_runs.recollect(self.path.split('/')[-2]))
                     if self.path.endswith('/environment-checks'): return self.reply(python_runs.environment_checks(self.path.split('/')[-2], check=True))
+                    if self.path == '/api/python/repair-check':
+                        return self.reply(python_runs.submit({'source': data['source'], 'name': 'Agent repair check'}, isolated=True), 202)
                     return self.reply(python_runs.submit(data), 202)
                 except FileNotFoundError: return self.reply({'error': 'Recorded run inputs are unavailable.'}, 404)
                 except KeyError: return self.reply({'error': 'Cannot verify recorded inputs. No code was executed.'}, 409)
@@ -542,7 +705,9 @@ def create_server(settings, service):
                     if not 0 < length <= 256 * 1024:
                         raise ValueError('Invalid request size.')
                     data = json.loads(self.rfile.read(length))
-                    return self.reply(create_model(Path(settings.agent_cwd or settings.web_root.parent).resolve(), data.get('source'), data.get('language','qasm')), 201)
+                    item = create_model(Path(settings.agent_cwd or settings.web_root.parent).resolve(), data.get('source'), data.get('language','qasm'))
+                    reviews.watch(model=item['id'])
+                    return self.reply(item,201)
                 except (OSError, ValueError, TypeError, AttributeError):
                     return self.reply({'error': 'Cannot share model. Use UTF-8 source up to 32 KiB in this workspace.'}, 400)
             if self.path not in ('/api/compile', '/api/jobs'):
@@ -564,9 +729,18 @@ def create_server(settings, service):
             except Exception as error:
                 self.reply({'error': str(error)}, 502)
 
-    server = ThreadingHTTPServer(('127.0.0.1', settings.port), WorkspaceHandler)
+    class WorkspaceHTTPServer(ThreadingHTTPServer):
+        # A reload opens static assets and several parallel API connections at once.
+        request_queue_size = 64
+
+    server = WorkspaceHTTPServer(('127.0.0.1', settings.port), WorkspaceHandler)
     original_close = server.server_close
     def close():
+        with tasks.projects.lock:
+            for stop in tasks.active.values(): stop.set()
+        terminals.close()
+        if remote_files:
+            remote_files.ssh.close()
         notebooks.close()
         python_runs.close()
         original_close()

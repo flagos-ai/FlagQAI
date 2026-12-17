@@ -1,0 +1,67 @@
+import { test, expect } from "@playwright/test";
+
+test.beforeEach(async ({ page }) => {
+  // Browser contexts are fresh, but the SDK archive is shared between tests.
+  await page.route("**/api/{experiments,jobs}", (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ json: [] })
+      : route.continue(),
+  );
+});
+
+test("Quantum can import in focus mode and return to the Python draft", async ({
+  page,
+}) => {
+  await page.goto("/#program");
+  const focus = page.getByRole("button", { name: "Focus quantum circuit" });
+  const info = page.getByRole("button", { name: "Info", exact: true });
+  await focus.click();
+  await expect(info).toHaveAttribute("aria-expanded", "false");
+  await info.click();
+  await expect(page.locator("#fq-program-info-panel")).toBeVisible();
+  await expect(focus).toHaveAttribute("aria-pressed", "false");
+  await focus.click();
+  const panel = page.locator(".fq-workspace-empty");
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    panel.getByRole("button", { name: "Import circuit" }).click(),
+  ]);
+  expect(await chooser.element().getAttribute("accept")).toContain(".qasm");
+  await chooser.setFiles([]);
+  await panel.getByRole("button", { name: "Open Python in Model" }).click();
+  await expect(page).toHaveURL(/#model$/);
+});
+
+test("Jobs offers both the editor and the saved experiments", async ({
+  page,
+}) => {
+  await page.goto("/#jobs");
+  const panel = page.locator(".fq-workspace-empty");
+  await panel.getByRole("button", { name: "Open Model →" }).click();
+  await expect(page).toHaveURL(/#model$/);
+  await page.goto("/#jobs");
+  await panel.getByRole("button", { name: "Browse experiments" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Python runs");
+});
+
+test("OpenQASM draft can be compiled directly from Quantum", async ({
+  page,
+}) => {
+  await page.goto("/#model");
+  await page.getByRole("button", { name: "OpenQASM", exact: true }).click();
+  await page.getByRole("button", { name: "Quantum", exact: true }).click();
+  await page.getByRole("button", { name: "Compile current model →" }).click();
+  await expect(
+    page.getByRole("button", { name: "Download circuit" }),
+  ).toBeEnabled();
+});
+
+test("Execution explains why a Python draft cannot run here and opens the editor", async ({
+  page,
+}) => {
+  await page.goto("/#execution");
+  const message = page.locator(".fq-run-guidance");
+  await expect(message).toContainText("Run Python");
+  await message.getByRole("button", { name: "Open Model" }).click();
+  await expect(page).toHaveURL(/#model$/);
+});

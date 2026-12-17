@@ -1,0 +1,446 @@
+.fq-compute-trigger .fq-node-label {
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fq-workspace.fq-ui-controls .fq-modal.fq-nodes[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(876px, 94vw);
+  height: min(576px, 86dvh);
+  min-height: 0;
+  border-radius: 16px;
+  overflow: hidden;
+  padding: 0;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+}
+.fq-workspace .fq-nodes > header {
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--rule);
+}
+.fq-node-content {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+}
+.fq-node-content aside,
+.fq-node-form {
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-width: 0;
+}
+.fq-node-content aside {
+  padding: 12px;
+  background: var(--wash);
+  border-right: 1px solid var(--rule);
+}
+.fq-workspace.fq-ui-controls .fq-node-content aside button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  text-align: left;
+  height: auto;
+  width: 100%;
+  margin: 0 0 6px;
+  padding: 10px;
+  border-radius: 9px;
+  background: transparent;
+  box-shadow: none;
+  border: 1px solid transparent;
+  color: var(--ink);
+}
+.fq-node-content aside span {
+  flex: 1;
+  min-width: 0;
+}
+.fq-node-content aside :is(b, small) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fq-node-content aside b {
+  font-size: 13px;
+  font-weight: 550;
+}
+.fq-node-content aside small {
+  font-size: 11px;
+  color: var(--quiet);
+  margin-top: 3px;
+}
+.fq-node-content aside em {
+  color: var(--success);
+  font-size: 11px;
+  font-style: normal;
+  white-space: nowrap;
+}
+.fq-workspace.fq-ui-controls .fq-node-content aside button.fq-node-add {
+  justify-content: center;
+  border-color: var(--rule);
+  background: var(--paper);
+  color: var(--mark);
+  margin: 12px 0 0;
+}
+.fq-workspace.fq-ui-controls
+  .fq-node-content
+  aside
+  button:is(:hover, [aria-pressed="true"]) {
+  background: var(--tint);
+  color: var(--mark);
+}
+.fq-node-form {
+  padding: 16px 24px;
+}
+.fq-workspace .fq-node-form fieldset {
+  margin: 0;
+  gap: 12px;
+}
+.fq-node-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 102px;
+  gap: 12px;
+}
+.fq-workspace .fq-nodes p {
+  margin: 0;
+  color: var(--quiet);
+  font-size: 12px;
+}
+.fq-workspace .fq-nodes footer {
+  padding: 14px 20px;
+  margin: 0;
+  border-top: 1px solid var(--rule);
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  flex: none;
+  gap: 10px;
+  max-height: 35%;
+  overflow: auto;
+}
+.fq-workspace .fq-nodes .fq-node-error {
+  display: flex;
+  gap: 9px;
+  align-items: baseline;
+  flex: none;
+  border-top: 1px solid var(--rule);
+  background: light-dark(#fff7f4, #312322);
+  padding: 10px 20px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: light-dark(#b63d29, #ffa894);
+  max-height: 28%;
+  overflow: auto;
+}
+.fq-node-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.fq-node-field label {
+  margin-bottom: 5px;
+}
+.fq-workspace .fq-nodes .fq-compute-checked {
+  background: var(--success-bg);
+  color: var(--success);
+}
+@media (max-width: 740px) {
+  .fq-node-content {
+    display: flex;
+    flex-direction: column;
+  }
+  .fq-node-content aside {
+    display: flex;
+    gap: 9px;
+    flex-shrink: 0;
+    padding: 6px;
+    border-bottom: 1px solid var(--rule);
+  }
+  .fq-workspace.fq-ui-controls
+    .fq-node-content
+    aside
+    button:is(.fq-node-add, [aria-pressed]) {
+    width: auto;
+    min-width: 126px;
+    margin: 0;
+    max-width: 180px;
+    flex-shrink: 0;
+    padding: 6px;
+  }
+  .fq-node-form {
+    padding: 12px;
+  }
+  .fq-workspace .fq-nodes footer {
+    padding: 10px;
+  }
+}
+.fq-nodes h2,
+.fq-node-heading,
+.fq-node-form summary,
+.fq-node-security,
+.fq-node-scope {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.fq-nodes svg {
+  flex: none;
+}
+.fq-nodes h2 svg,
+.fq-node-scope svg {
+  color: var(--mark);
+}
+.fq-node-content h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  flex: 1;
+}
+.fq-node-content aside h3 {
+  font-size: 12px;
+  color: var(--quiet);
+  padding: 9px 10px 12px;
+  letter-spacing: 0.03em;
+}
+.fq-node-content aside em {
+  background: var(--success-bg);
+  padding: 2px 6px;
+  border-radius: 10px;
+}
+.fq-workspace.fq-ui-controls
+  .fq-node-content
+  aside
+  button:focus:not(:focus-visible) {
+  outline: none;
+}
+.fq-workspace.fq-ui-controls
+  .fq-node-content
+  aside
+  button[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--mark) 22%, transparent);
+}
+.fq-node-heading {
+  min-height: 32px;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.fq-workspace.fq-ui-controls .fq-node-heading button {
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  font-size: 12px;
+  color: var(--quiet);
+  padding: 5px 8px;
+  min-height: 30px;
+  height: auto;
+}
+.fq-workspace.fq-ui-controls .fq-node-heading button:hover:enabled {
+  background: var(--wash);
+  color: var(--mark);
+}
+.fq-workspace.fq-ui-controls
+  .fq-node-heading
+  button.fq-node-delete:hover:enabled {
+  color: light-dark(#b42318, #ff9486);
+  background: light-dark(#fff2ef, #452922);
+}
+.fq-workspace .fq-node-form fieldset {
+  grid-template-columns: minmax(0, 1fr);
+}
+.fq-workspace .fq-node-form label {
+  min-width: 0;
+  gap: 5px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.fq-workspace.fq-ui-controls .fq-node-form :is(input, textarea) {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  height: 34px;
+  padding: 7px 10px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  line-height: 18px;
+  font-size: 13px;
+  font-weight: 400;
+}
+.fq-workspace.fq-ui-controls .fq-node-form textarea {
+  font:
+    12px/18px ui-monospace,
+    Menlo,
+    monospace;
+  resize: none;
+  box-shadow: none;
+  field-sizing: content;
+  height: auto;
+  max-height: 92px;
+  overflow-wrap: anywhere;
+}
+.fq-workspace.fq-ui-controls .fq-node-form :is(input, textarea):focus {
+  outline: none;
+  border-color: var(--mark);
+  box-shadow: 0 0 0 3px var(--tint);
+}
+.fq-node-form details {
+  border-top: 1px solid var(--rule);
+  margin-top: 4px;
+  padding-top: 10px;
+}
+.fq-node-form summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  min-height: 25px;
+  gap: 5px;
+}
+.fq-node-form summary::-webkit-details-marker {
+  display: none;
+}
+.fq-node-form details[open] summary svg {
+  transform: rotate(90deg);
+}
+.fq-node-form summary small {
+  margin-left: auto;
+  color: var(--quiet);
+  font-weight: 400;
+  font-size: 12px;
+}
+.fq-node-form details p {
+  padding-top: 5px;
+}
+.fq-node-scope {
+  border-radius: 9px;
+  background: var(--wash);
+  padding: 10px 12px;
+}
+.fq-nodes footer > :first-child:not(.fq-node-actions) {
+  flex: 1 1 175px;
+  min-width: 0;
+}
+.fq-nodes footer .fq-node-actions {
+  margin-left: auto;
+  justify-content: flex-end;
+}
+.fq-workspace .fq-nodes footer .saved {
+  color: var(--success);
+}
+.fq-workspace .fq-nodes footer .pending {
+  color: var(--mark);
+}
+.fq-workspace .fq-nodes footer .fq-compute-checked {
+  font-size: 12px;
+  padding: 0;
+  background: none;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 740px) {
+  .fq-node-content aside h3,
+  .fq-node-form summary small {
+    display: none;
+  }
+  .fq-workspace.fq-ui-controls .fq-node-actions button {
+    font-size: 12px;
+    padding: 5px 8px;
+  }
+  .fq-workspace .fq-nodes footer {
+    padding: 10px 12px;
+  }
+  .fq-node-heading h3 {
+    min-width: max-content;
+  }
+  .fq-node-content aside .fq-node-add {
+    order: -1;
+  }
+}
+
+@media (max-width: 480px) {
+  .fq-nodes .fq-node-actions .fq-node-await-check {
+    display: none;
+  }
+  .fq-nodes
+    .fq-node-actions:has(.primary:last-child)
+    button:first-child:nth-last-child(3) {
+    margin-right: auto;
+  }
+  .fq-nodes .fq-node-actions {
+    width: 100%;
+  }
+  .fq-workspace.fq-ui-controls .fq-nodes .fq-node-actions button {
+    flex: 1;
+    white-space: normal;
+    height: auto;
+    min-height: 34px;
+    line-height: 16px;
+  }
+}
+
+.fq-node-error > div {
+  min-width: 0;
+  flex: 1;
+}
+.fq-node-error svg {
+  align-self: flex-start;
+  margin-top: 2px;
+}
+.fq-node-error summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--ink);
+  margin-top: 4px;
+}
+.fq-node-error pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 6px 0;
+  color: var(--ink);
+  font-size: 12px;
+}
+.fq-python-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: end;
+}
+.fq-python-picker select {
+  margin-bottom: 8px;
+}
+.fq-workspace .fq-node-form select {
+  width: 100%;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+.fq-node-scope p {
+  flex: 1;
+}
+.fq-workspace .fq-node-form :is(.fq-node-scope, .fq-python-picker) button {
+  white-space: nowrap;
+  font-size: 12px;
+  min-height: 34px;
+}
+@media (max-width: 520px) {
+  .fq-python-picker {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (min-width: 741px) {
+  .fq-workspace .fq-node-form fieldset:has(.fq-python-picker select) {
+    gap: 9px;
+  }
+  .fq-node-form:has(.fq-python-picker select) {
+    padding-block: 10px;
+  }
+  .fq-node-form:has(.fq-python-picker select) details {
+    padding-top: 6px;
+    margin-top: 0;
+  }
+}

@@ -1,3 +1,4 @@
+import { useLocale } from "./Locale";
 import { useEffect, useId, useRef, useState } from "react";
 import saved from "../data/gate-example-results.json";
 import { CodeExample } from "./CodeExample";
@@ -35,6 +36,7 @@ export function FlagQuantumExample({
   name: string;
   code: string;
 }) {
+  const { t: tr } = useLocale();
   const [shown, setShown] = useState(false),
     id = useId(),
     panel = useRef<HTMLDivElement>(null);
@@ -108,7 +110,7 @@ export function FlagQuantumExample({
           <table className="fq-state-comparison">
             <thead>
               <tr>
-                <th scope="col">State</th>
+                <th scope="col">{tr("State")}</th>
                 <th scope="col">
                   Before {name.toUpperCase()}
                   <small>Amplitude · probability</small>

@@ -1,3 +1,4 @@
+import { useLocale } from "./Locale";
 import type { ProgramSnapshot } from "../contracts/quantum-workspace";
 import {
   compareSynthesis,
@@ -12,6 +13,7 @@ export function SynthesisEvidenceCard({
 }: {
   program: ProgramSnapshot;
 }) {
+  const { t: tr } = useLocale();
   const evidence = programSynthesis(program);
   if (!evidence) return null;
   const modules = synthesisModules(program.compiled);
@@ -57,7 +59,7 @@ export function SynthesisEvidenceCard({
               {evidence.register_names.map((name) => (
                 <th key={name}>{name}</th>
               ))}
-              <th>Probability</th>
+              <th>{tr("Probability")}</th>
             </tr>
           </thead>
           <tbody>

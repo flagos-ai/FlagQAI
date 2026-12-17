@@ -44,7 +44,7 @@ test("source editor presentation preserves drafts, geometry and manual output si
         const box = (selector) =>
           element.querySelector(selector).getBoundingClientRect();
         const toolbar = box(".fq-model-toolbar");
-        const document = box(".fq-model-document");
+        const tabs = box(".fq-language-tabs");
         const commands = box(".fq-model-commands");
         const layers = [
           element.querySelector(".fq-editor > textarea"),
@@ -61,19 +61,24 @@ test("source editor presentation preserves drafts, geometry and manual output si
           overflow: [
             element,
             element.querySelector(".fq-model-toolbar"),
+            element.querySelector(".fq-editor-status"),
+            element.querySelector(".fq-model-document"),
             element.querySelector(".fq-model-commands"),
             element.querySelector(".fq-errors .fq-pane-title"),
           ].some((item) => item.scrollWidth > item.clientWidth + 1),
           toolbarHeight: toolbar.height,
+          statusBelowEditor:
+            box(".fq-editor-status").top >= box(".fq-editor").bottom - 1,
           sameRow:
             Math.abs(
-              (document.top + document.bottom) / 2 -
+              (tabs.top + tabs.bottom) / 2 -
                 (commands.top + commands.bottom) / 2,
             ) < 2,
           layers,
         };
       });
       expect(geometry.overflow).toBe(false);
+      expect(geometry.statusBelowEditor).toBe(true);
       expect(geometry.layers[0]).toEqual(geometry.layers[1]);
       if (viewport.width === 1920) {
         expect(geometry.sameRow).toBe(true);
@@ -185,4 +190,33 @@ test("Notebook docstring prose stays string-colored without executing cells", as
   await expect(
     cell.locator(".fq-token-string").filter({ hasText: "for N = 15" }),
   ).toHaveCount(1);
+});
+
+test("daylight syntax stays distinct and legible on white", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/#model");
+  const editor = page.getByRole("textbox", {
+    name: "Quantum model code editor",
+  });
+  await editor.fill(
+    'def describe(x):\n    # example\n    return str(x + 42) + " units"',
+  );
+  const colors = await page
+    .locator(".fq-highlight")
+    .evaluate((el) =>
+      ["plain", "function", "keyword", "comment", "number", "string"].map(
+        (kind) => getComputedStyle(el.querySelector(".fq-token-" + kind)).color,
+      ),
+    );
+  expect(new Set(colors).size).toBe(colors.length);
+  for (const color of colors) {
+    const [r, g, b] = color.match(/\d+/g).map((value) => {
+      const c = Number(value) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    const contrast = 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05);
+    expect(contrast, color).toBeGreaterThanOrEqual(6);
+  }
 });

@@ -1,3 +1,5 @@
+import { useLocale } from "./Locale";
+import { SourceControl } from "./SourceControl";
 import { ResearchProjects } from "./ResearchProjects";
 import { UIIcon } from "./UIIcon";
 import { useProjectFolders } from "../hooks/useProjectFolders";
@@ -25,7 +27,7 @@ function FileTree({
   prefix?: string;
   selected?: string;
   busy: boolean;
-  onOpen: (path: string) => void;
+  onOpen: (path: string, preview: boolean) => void;
   folders: ReturnType<typeof useProjectFolders>;
   searching: boolean;
 }) {
@@ -89,8 +91,8 @@ function FileTree({
             title={file.path}
             className={selected === file.path ? "selected" : ""}
             aria-current={selected === file.path ? "true" : undefined}
-            disabled={busy}
-            onClick={() => onOpen(file.path)}
+            aria-busy={busy}
+            onClick={(e) => onOpen(file.path, e.detail < 2)}
           >
             <span aria-hidden="true" className="fq-project-file-kind">
               <UIIcon
@@ -110,6 +112,9 @@ function FileTree({
   );
 }
 export function ProjectExplorer({
+  onRemote,
+  welcome,
+  onTask,
   state,
   workspace,
   dispatch,
@@ -117,7 +122,12 @@ export function ProjectExplorer({
   dispatch: React.Dispatch<WorkspaceAction>;
   state: WorkspaceState;
   workspace: ProjectWorkspace;
+  onRemote: () => void;
+  welcome?: React.ReactNode;
+  onTask: () => void;
 }) {
+  const { t: tr, chinese: cn } = useLocale();
+  const [control, setControl] = useState(false);
   const [opening, setOpening] = useState(false),
     [mode, setMode] = useState<"open" | "create">("open"),
     [path, setPath] = useState("."),
@@ -191,7 +201,7 @@ export function ProjectExplorer({
           initialFocus={pathInput}
         >
           <header>
-            <h2>{mode === "open" ? "Open project" : "New project"}</h2>
+            <h2>{mode === "open" ? tr("Open project") : "New project"}</h2>
             <CloseButton label="Close project chooser" onClick={closeChooser} />
           </header>
           <div
@@ -266,7 +276,7 @@ export function ProjectExplorer({
             )}
             <footer>
               <button type="button" onClick={closeChooser}>
-                Cancel
+                {tr("Cancel")}
               </button>
               <button
                 className="primary"
@@ -305,14 +315,44 @@ export function ProjectExplorer({
           )}
         </Modal>
       )}
+      {project && (
+        <button className="fq-open-remote" onClick={onRemote}>
+          <UIIcon name="plug" size={15} />
+          {tr("Open remote folder")}
+        </button>
+      )}
       {workspace.error && !opening && <p role="alert">{workspace.error}</p>}
       {project ? (
         <>
+          {control && (
+            <SourceControl
+              key={project.id}
+              state={state}
+              dispatch={dispatch}
+              close={() => setControl(false)}
+            />
+          )}
           <div className="fq-project-heading">
             <span title={project.root}>
               <b>{project.name}</b>
               <small>Local project</small>
             </span>
+            <button
+              className="fq-sc-trigger"
+              aria-label="Project task"
+              title="Generate, verify and review Python changes"
+              onClick={onTask}
+            >
+              Agent task
+            </button>
+            <button
+              className="fq-sc-trigger"
+              aria-label="Source control"
+              title="Git changes, drafts and project checkpoints"
+              onClick={() => setControl(true)}
+            >
+              {tr("Changes")}
+            </button>
             <button
               aria-label="Change project"
               title="Open another project"
@@ -430,7 +470,7 @@ export function ProjectExplorer({
                   ? state.editorLink.project.path
                   : undefined
               }
-              onOpen={(path) => void workspace.openFile(path)}
+              onOpen={(path, preview) => void workspace.openFile(path, preview)}
             />
           </div>
           {!project.files?.length && (
@@ -500,21 +540,40 @@ export function ProjectExplorer({
           </details>
         </>
       ) : (
-        <section className="fq-project-start" aria-label="Local files">
-          <h3>Local files</h3>
-          <p>Open a folder to edit files and run code with Agent.</p>
-          <button
-            className="primary"
-            onClick={() => {
-              setMode("open");
-              showChooser();
-            }}
-          >
-            Open project
-          </button>
+        <section className="fq-project-start" aria-label={tr("Local files")}>
+          <h3>{cn ? "打开工作区" : "Open a workspace"}</h3>
+          <p>
+            {cn
+              ? "选择项目文件所在的位置。"
+              : "Choose where your project files live."}
+          </p>
+          <div className="fq-start-options">
+            <button
+              aria-label={tr("Open project")}
+              onClick={() => {
+                setMode("open");
+                showChooser();
+              }}
+            >
+              <UIIcon name="folder" size={19} />
+              <span>
+                <b>{tr("Open project")}</b>
+                <small>{cn ? "本机文件夹" : "Local folder"}</small>
+              </span>
+              <UIIcon name="chevron" size={14} />
+            </button>
+            <button aria-label={tr("Open remote folder")} onClick={onRemote}>
+              <UIIcon name="server" size={19} />
+              <span>
+                <b>{tr("Open remote folder")}</b>
+                <small>{cn ? "通过 SSH 连接" : "Connect via SSH"}</small>
+              </span>
+              <UIIcon name="chevron" size={14} />
+            </button>
+          </div>
           {!!workspace.registry.projects.length && (
             <section className="fq-project-recents">
-              <small className="eyebrow">RECENT</small>
+              <small className="eyebrow">{tr("RECENT")}</small>
               {workspace.registry.projects.slice(0, 4).map((item) => (
                 <button
                   key={item.id}
@@ -527,6 +586,7 @@ export function ProjectExplorer({
               ))}
             </section>
           )}
+          {welcome}
         </section>
       )}
       <ResearchProjects dispatch={dispatch} />

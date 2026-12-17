@@ -1,3 +1,4 @@
+import { useLocale } from "./Locale";
 import { useEffect, useRef, useState } from "react";
 import { useResearchRuns } from "../hooks/useResearchRuns";
 import { researchRunsAPI } from "../api/research-runs";
@@ -10,6 +11,7 @@ export function ResearchProjects({
 }: {
   dispatch: React.Dispatch<WorkspaceAction>;
 }) {
+  const { t: tr } = useLocale();
   const { runs, error, reload } = useResearchRuns();
   const [openError, setOpenError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -53,7 +55,7 @@ export function ResearchProjects({
           onClick={reload}
           aria-label="Refresh research history"
         >
-          Refresh
+          {tr("Refresh")}
         </button>
       </header>
       {error && <p role="alert">{error} Saved list may be out of date.</p>}

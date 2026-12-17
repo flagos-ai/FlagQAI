@@ -1,3 +1,4 @@
+import { useLocale } from "./Locale";
 import { useState } from "react";
 import type {
   ProgramSnapshot,
@@ -16,6 +17,7 @@ export function ScientificSynthesis({
   programs: ProgramSnapshot[];
   dispatch: React.Dispatch<WorkspaceAction>;
 }) {
+  const { t: tr } = useLocale();
   const [bits, setBits] = useState(1);
   const records = scientificGridRecords(programs);
   const [small, large] = records.map(({ program }) => program);
@@ -66,10 +68,10 @@ export function ScientificSynthesis({
             <thead>
               <tr>
                 <th scope="col">Grid</th>
-                <th scope="col">Qubits</th>
+                <th scope="col">{tr("Qubits")}</th>
                 <th scope="col">Gates</th>
                 <th scope="col">Depth</th>
-                <th scope="col">Circuit</th>
+                <th scope="col">{tr("Circuit")}</th>
               </tr>
             </thead>
             <tbody>

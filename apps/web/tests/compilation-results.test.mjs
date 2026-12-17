@@ -25,7 +25,7 @@ const program = {
   },
 };
 
-test("legacy synthesis links and navigation preserve drafts and open Model resources", () => {
+test("Synthesis navigation preserves drafts and the selected Model results panel", () => {
   const values = new Map();
   const storage = {
     getItem: (key) => values.get(key),
@@ -33,13 +33,14 @@ test("legacy synthesis links and navigation preserve drafts and open Model resou
   };
   const state = {
     ...initial(),
+    modelPanel: "compilation",
     source: "unsaved research",
     undo: ["original"],
     agentDraft: { name: "draft", source: "kept", language: "python", undo: [] },
   };
   persistWorkspace(storage, state);
   const restored = restoreWorkspace(storage, "synthesis");
-  assert.equal(restored.page, "model");
+  assert.equal(restored.page, "synthesis");
   assert.equal(restored.modelPanel, "compilation");
   assert.equal(restored.source, state.source);
   assert.equal(restored.agentDraft.source, state.agentDraft.source);
@@ -49,7 +50,7 @@ test("legacy synthesis links and navigation preserve drafts and open Model resou
     type: "navigate",
     page: "synthesis",
   });
-  assert.equal(navigated.page, "model");
+  assert.equal(navigated.page, "synthesis");
   assert.equal(navigated.modelPanel, "compilation");
   assert.deepEqual(navigated.undo, state.undo);
   persistWorkspace(storage, navigated);

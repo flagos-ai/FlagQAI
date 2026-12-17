@@ -1,0 +1,86 @@
+import { test, expect } from "@playwright/test";
+test("workspace docking, palette, editor handoff, markers and draft", async ({
+  page,
+}) => {
+  await page.goto("/#model");
+  const click = (name) =>
+    page.getByRole("button", { name, exact: true }).click();
+  const agent = page.getByRole("button", {
+    name: "FlagQAI Agent",
+    exact: true,
+  });
+  if ((await agent.getAttribute("aria-expanded")) === "false")
+    await agent.click();
+  await click("Collapse navigation");
+  await click("Dock Agent left");
+  const pane = page.locator(".fq-agent-right");
+  expect((await pane.boundingBox()).x).toBeLessThan(
+    (await page.locator(".fq-main").boundingBox()).x,
+  );
+  await click("Expand Agent");
+  await expect(page.locator(".fq-main")).toBeHidden();
+  expect(
+    (await page.locator(".fq-agent-panel").boundingBox()).width,
+  ).toBeGreaterThan(600);
+  await click("Restore Agent");
+  const editor = page.getByLabel("Quantum model code editor", { exact: true });
+  await editor.fill("if True print(42)");
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox", { name: "Search commands" }).fill("monaco");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".monaco-editor").first()).toBeVisible();
+  await expect(
+    page.locator(".monaco-editor .squiggly-error").first(),
+  ).toBeVisible();
+  await click("Editor tools");
+  await click("Use basic editor");
+  await expect(editor).toHaveValue("if True print(42)");
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Expand navigation" }),
+  ).toBeVisible();
+});
+test("tab drag and context menu reorder without writing to disk", async ({
+  page,
+}) => {
+  const project = {
+    id: "a".repeat(32),
+    name: "demo",
+    root: "demo",
+    path: "demo",
+    files: [],
+  };
+  await page.route("**/api/projects/**", (route) =>
+    route.fulfill({ json: project }),
+  );
+  await page.addInitScript((project) => {
+    const key = "fq-react-workspace-v1";
+    const data = JSON.parse(localStorage.getItem(key) || "{}");
+    data.project = project;
+    data.projectTabs = ["main.py", "tools.py"].map((path) => ({
+      path,
+      project,
+      id: path,
+      language: "python",
+      name: path,
+      source: "pass",
+      undo: [],
+      editorLink: {
+        id: path,
+        path,
+        base: "pass",
+        project: { id: project.id, path },
+      },
+    }));
+    localStorage.setItem(key, JSON.stringify(data));
+  }, project);
+  await page.goto("/#model");
+  const tab = (name) =>
+    page.getByRole("button", { name: "Switch to " + name, exact: true });
+  const tabs = page.locator(".fq-project-tabs [draggable=true]");
+  await tab("main.py").dragTo(tab("tools.py"));
+  await expect(tabs.first()).toContainText("tools.py");
+  await tab("main.py").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Move left" }).click();
+  await expect(tabs.first()).toContainText("main.py");
+});

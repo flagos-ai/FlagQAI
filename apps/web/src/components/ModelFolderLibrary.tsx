@@ -1,3 +1,4 @@
+import { useLocale } from "./Locale";
 import { pythonStyleLabels, validPythonStyle } from "../state/python-style";
 import { useState } from "react";
 import type { Model, WorkspaceAction } from "../contracts/quantum-workspace";
@@ -25,6 +26,7 @@ export function ModelFolderLibrary({
   onSelect: (model: Model) => void;
   dispatch: (action: WorkspaceAction) => void;
 }) {
+  const { t: tr, chinese: cn } = useLocale();
   const [collapsed, setCollapsed] = useState<string[]>(() => {
     try {
       const value = JSON.parse(
@@ -88,6 +90,7 @@ export function ModelFolderLibrary({
             >
               <path d="m6 4 4 4-4 4" />
             </svg>
+            <UIIcon name="folder" size={15} />
             <span>{node.name}</span>
             <small>{node.count}</small>
           </button>
@@ -140,14 +143,16 @@ export function ModelFolderLibrary({
   return (
     <section className="fq-model-library-group" aria-label="My models">
       <div className="fq-model-folders-heading">
-        <small className="eyebrow">MY MODELS {models.length}</small>
+        <strong>
+          {cn ? "模型" : "Models"} <small>{models.length}</small>
+        </strong>
         <button
           aria-label="New model folder"
           title="New folder; use / for nested folders"
           onClick={() => edit()}
         >
           <UIIcon name="plus" size={14} />
-          <span>New folder</span>
+          <span>{cn ? "新建文件夹" : "New folder"}</span>
         </button>
       </div>
       {editing && (
@@ -202,10 +207,21 @@ export function ModelFolderLibrary({
           <div>
             <button type="submit">{editing.model ? "Move" : "Create"}</button>
             <button type="button" onClick={() => setEditing(undefined)}>
-              Cancel
+              {tr("Cancel")}
             </button>
           </div>
         </form>
+      )}
+      {!tree.length && !editing && (
+        <div className="fq-model-empty">
+          <UIIcon name="folder" size={24} />
+          <strong>{cn ? "暂无模型" : "No saved models"}</strong>
+          <span>
+            {cn
+              ? "保存编辑器中的模型后，会在这里显示。"
+              : "Save a model in the editor to see it here."}
+          </span>
+        </div>
       )}
       {render(tree)}
     </section>

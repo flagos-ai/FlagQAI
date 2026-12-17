@@ -24,6 +24,7 @@ class WorkspaceSettings:
     macos_python_isolation: bool = False
     notebook_cell_timeout_seconds: int = 600
     notebook_cpu_threads: int = 2
+    external_agent_port: Optional[int] = None
 
     @classmethod
     def from_root(cls, root):
@@ -34,6 +35,7 @@ class WorkspaceSettings:
             database_path=Path(os.environ.get('FQ_DATABASE_PATH', root/'.flagqai'/'quantum-workspace'/'jobs.sqlite3')),
             port=int(os.environ.get('FQ_PORT', '4187')),
             harness_port=int(os.environ.get('FQ_HARNESS_PORT', '4096')),
+            external_agent_port=int(os.environ['FQ_EXTERNAL_AGENT_PORT']) if os.environ.get('FQ_EXTERNAL_AGENT_PORT') else None,
             agent_cwd=Path(os.environ.get('FQ_AGENT_CWD', root)).resolve(),
             ssh_target=os.environ.get('FQ_SSH_TARGET') or settings.get('ssh_target'),
             compute_transport=os.environ.get("FQ_COMPUTE_TRANSPORT", "ssh"),

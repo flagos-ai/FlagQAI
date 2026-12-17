@@ -52,6 +52,8 @@ def install_synthesis_capture():
                 path.unlink()
                 raise ValueError('Automatic circuit archives exceed the 16 MiB file or 32 MiB run limit.')
             record.update(path=path, has_result=result is not None)
+            if record.get('ports') and not path.is_symlink() and path.is_file():
+                record['digest'] = hashlib.sha256(path.read_bytes()).hexdigest()
         except Exception as error:
             note('Automatic circuit capture: ' + str(error))
 
@@ -77,6 +79,16 @@ def install_synthesis_capture():
                     plan = value.execution
                     record = {'index': len(records) + 1, 'program': value, 'plan': plan,
                               'identities': {id(plan), id(value.circuit)}, 'explicit': []}
+                    # Older SDK plans omit source attribution. Snapshot the checked
+                    # product's physical ports independently, before user edits.
+                    try:
+                        layout = value.selection.selected.target.layout
+                        if (len(value.registers) <= 16 and value.circuit.n_wires <= 64
+                                and all(len(name) <= 48 for name in value.registers)):
+                            record['ports'] = {name: [layout.physical_of(w) for w in logical]
+                                               for name, logical in value.registers.items()}
+                    except (AttributeError, KeyError, TypeError, ValueError, IndexError):
+                        pass
                     records.append(record)
                     stage('capturing')
                     write(record)
@@ -200,7 +212,7 @@ def install_synthesis_capture():
             monitoring.register_callback(tool_id, monitoring.events.PY_RETURN, None)
             monitoring.register_callback(tool_id, monitoring.events.PY_START, None)
             monitoring.free_tool_id(tool_id)
-        paths = []
+        paths, layouts = [], {}
         with lock:
             for record in records:
                 path = record.get('path')
@@ -214,6 +226,14 @@ def install_synthesis_capture():
                         for p, digest, has_result in record['explicit'])
                 except OSError:
                     explicit = False
+                if record.get('ports'):
+                    # Match by content, including fq.save of the observed plan.
+                    digests = [digest for _, digest, _ in record['explicit']]
+                    if not explicit and record.get('digest'):
+                        digests.append(record['digest'])
+                    for digest in digests:
+                        if layouts.setdefault(digest, record['ports']) != record['ports']:
+                            layouts[digest] = None
                 if explicit:
                     path.unlink(missing_ok=True)
                 else:
@@ -221,7 +241,9 @@ def install_synthesis_capture():
         try:
             fd = os.open(root / '.synthesis-capture.json', os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
             with os.fdopen(fd, 'w') as stream:
-                json.dump({'files': paths, 'errors': errors}, stream)
+                if len(json.dumps(layouts)) > 4096:
+                    layouts = {}
+                json.dump({'files': paths, 'errors': errors, 'layouts': layouts}, stream)
         except Exception:
             pass
 

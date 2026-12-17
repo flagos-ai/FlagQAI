@@ -347,7 +347,7 @@ export function createFlagQaiServer(options = {}) {
     throw new Error("port must be an integer from 0 through 65535");
   }
   const registry = options.registry ?? createEmptyBackendRegistry();
-  const providerManager = options.providerManager;
+
   const sessionGuard = options.sessionGuard;
   const webRoot = options.webRoot === undefined ? undefined : path.resolve(options.webRoot);
   const backendHost = options.backendHost ?? {
@@ -365,6 +365,9 @@ export function createFlagQaiServer(options = {}) {
 
   const handler = async (request, response) => {
     try {
+      if (options.authorizeRequest && !options.authorizeRequest(request)) {
+        throw new HttpError(403, "local_request_required", "Use the local FlagQAI workspace.");
+      }
       const url = new URL(request.url ?? "/", `http://${request.headers.host ?? hostname}`);
       const method = request.method ?? "GET";
       if ((method === "GET" || method === "HEAD") && await serveWebAsset(response, method, url.pathname, webRoot)) {
@@ -377,7 +380,13 @@ export function createFlagQaiServer(options = {}) {
       if (!url.pathname.startsWith(`${FLAGQAI_API_PREFIX}/`)) {
         throw new HttpError(404, "route_not_found", "route was not found");
       }
-      const segments = routeSegments(url.pathname.slice(FLAGQAI_API_PREFIX.length));
+      let segments = routeSegments(url.pathname.slice(FLAGQAI_API_PREFIX.length));
+      let providerManager = options.providerManager;
+      if (segments[0] === "backends" && segments[2] === "providers") {
+        providerManager = options.providerManagers?.get(segments[1]);
+        if (providerManager === undefined) throw new HttpError(404, "backend_not_found", "Unknown provider backend");
+        segments = segments.slice(2);
+      }
 
       if (method === "GET" && segments.length === 1 && segments[0] === "health") {
         json(response, 200, {
@@ -508,6 +517,7 @@ export function createFlagQaiServer(options = {}) {
         try {
           json(response, 200, { models: await providerManager.discover(input) });
         } catch (error) {
+          if (error?.code === "provider_input") throw new HttpError(400, error.code, error.message);
           const status = typeof error?.status === "number" ? error.status : error?.statusCode;
           const message = status === 401 || status === 403 ? "Provider authentication failed. Check the API key and account permissions."
             : status === 404 ? "The model discovery endpoint was not found. Check the base URL and API protocol."
@@ -526,7 +536,8 @@ export function createFlagQaiServer(options = {}) {
         const input = parseProviderConfigurationRequest(await readJson(request));
         try {
           json(response, 201, { provider: await providerManager.configure(input) });
-        } catch {
+        } catch (error) {
+          if (error?.code === "provider_input") throw new HttpError(400, error.code, error.message);
           throw new HttpError(409, "provider_configuration_failed", "Could not save this provider configuration.");
         }
         return;
@@ -583,7 +594,7 @@ export function createFlagQaiServer(options = {}) {
             throw new HttpError(503, 'permission_evidence_unavailable', 'Could not initialize the local permission evidence');
           }
         }
-        const resourceId = randomUUID();
+        const resourceId = (options.resourceIdPrefix ?? "") + randomUUID();
         const binding = createSessionBinding(resourceId, session, options.onError, reservation?.release, options.createSessionView);
         // An untracked resumed session cannot prove that a missing ID was never
         // submitted before this resource existed.

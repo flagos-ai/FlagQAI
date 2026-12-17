@@ -32,6 +32,7 @@ test("IPython cell workspace retains state, receipts, edits and output", async (
   );
   await model.fill("# untouched model draft\nprint('keep me')");
   async function open() {
+    await page.getByRole("button", { name: "Models", exact: true }).click();
     await page.getByRole("button", { name: "Examples", exact: true }).click();
     await page
       .getByRole("textbox", { name: "Search models" })
@@ -614,6 +615,7 @@ test("cooling notebook imports its complete bundled companion project", async ({
     'textarea[aria-label="Quantum model code editor"]',
   );
   await model.fill("# preserved script draft");
+  await page.getByRole("button", { name: "Models", exact: true }).click();
   await page.getByRole("button", { name: "Examples", exact: true }).click();
   await page
     .getByRole("textbox", { name: "Search models" })
@@ -663,6 +665,7 @@ test("notebook output images fit without cropping or distorting", async ({
   page,
 }) => {
   await page.goto("/#model");
+  await page.getByRole("button", { name: "Models", exact: true }).click();
   await page.getByRole("button", { name: "Examples", exact: true }).click();
   await page
     .getByRole("textbox", { name: "Search models" })
@@ -767,6 +770,7 @@ test("original credit-card notebook runs with verified external data and preserv
     'textarea[aria-label="Quantum model code editor"]',
   );
   await model.fill("# preserve my unrelated Python draft");
+  await page.getByRole("button", { name: "Models", exact: true }).click();
   await page.getByRole("button", { name: "Examples", exact: true }).click();
   const path =
     "applications/finance/credit_card_fraud/overview/walkthrough.ipynb";

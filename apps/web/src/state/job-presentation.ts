@@ -41,11 +41,28 @@ export function distributionRows(
     );
 }
 
+export type JobGrouping = "date" | "status" | "source";
+
+export function leadingState(counts: Record<string, number>) {
+  let peak = 0,
+    ties = 0,
+    state = "";
+  for (const [key, count] of Object.entries(counts)) {
+    if (count > peak) {
+      state = key;
+      peak = count;
+      ties = 1;
+    } else if (count === peak) ties++;
+  }
+  return peak > 0 ? { state, peak, ties } : null;
+}
+
 export function jobGroups(
   jobs: QuantumJob[],
   query: string,
   status: string,
   now = new Date(),
+  grouping: JobGrouping = "date",
 ) {
   const groups = new Map<string, QuantumJob[]>();
   for (const job of jobs
@@ -62,14 +79,26 @@ export function jobGroups(
         (b.experiment?.imported_at || 0) - (a.experiment?.imported_at || 0),
     )) {
     const date = job.experiment?.imported_at;
-    const label = jobActive(job)
-      ? "In progress"
-      : date
-        ? new Date(date).toDateString() === now.toDateString()
-          ? "Added today"
-          : new Date(date).toLocaleDateString()
-        : "Other runs";
-    groups.set(label, [...(groups.get(label) || []), job]);
+    const label =
+      grouping === "status"
+        ? job.status === "completed"
+          ? "Completed"
+          : jobStatus(job)
+        : grouping === "source"
+          ? job.experiment
+            ? job.experiment.python_run
+              ? "Python"
+              : "Imported .fqx"
+            : "Circuit runs"
+          : jobActive(job)
+            ? "In progress"
+            : date
+              ? new Date(date).toDateString() === now.toDateString()
+                ? "Added today"
+                : new Date(date).toLocaleDateString()
+              : "Other runs";
+    if (!groups.has(label)) groups.set(label, []);
+    groups.get(label)!.push(job);
   }
   return [...groups.entries()];
 }

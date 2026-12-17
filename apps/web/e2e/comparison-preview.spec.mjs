@@ -34,7 +34,7 @@ for name, wire in (("wide-A", 10), ("wide-B", 11)):
     .toBe("completed");
   expect(run.experiments).toHaveLength(2);
   await page.reload();
-  await page.getByRole("button", { name: "JOBS", exact: true }).click();
+  await page.getByRole("button", { name: "Jobs", exact: true }).click();
   for (const name of ["wide-A", "wide-B"]) {
     await page
       .getByRole("checkbox", { name: "Compare " + name, exact: true })
@@ -93,6 +93,6 @@ for name, wire in (("wide-A", 10), ("wide-B", 11)):
   expect(
     runs.map((run) => run.id).filter((runId) => !initialIds.has(runId)),
   ).toEqual([id]);
-  await page.getByRole("button", { name: "MODEL", exact: true }).click();
+  await page.getByRole("button", { name: "Model", exact: true }).click();
   await expect(editor).toHaveValue(draft);
 });

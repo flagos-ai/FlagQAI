@@ -1,6 +1,7 @@
+import { useLocale } from "./Locale";
 import { UIIcon } from "./UIIcon";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ProjectInfo } from "../state/project-workspace";
+
 import { findProjectFiles } from "../state/workspace-continuity";
 import { Modal } from "./Modal";
 import { CloseButton } from "./CloseButton";
@@ -13,14 +14,15 @@ export function QuickOpen({
   error,
   workspaceBusy = false,
 }: {
-  project?: ProjectInfo;
+  project?: { name: string; files?: { path: string; kind?: string }[] };
   activePath?: string;
   onOpen: (path: string) => Promise<boolean | undefined>;
   onClose: () => void;
-  onProject: () => void;
+  onProject?: () => void;
   error: string;
   workspaceBusy?: boolean;
 }) {
+  const { t: tr } = useLocale();
   const [query, setQuery] = useState(""),
     [index, setIndex] = useState(0),
     [busy, setBusy] = useState(false),
@@ -66,14 +68,14 @@ export function QuickOpen({
     >
       <header>
         <span>
-          Find file <small>{project?.name || "Local workspace"}</small>
+          {tr("Find file")} <small>{project?.name || "Local workspace"}</small>
         </span>
         <CloseButton label="Close file search" onClick={onClose} />
       </header>
       <input
         ref={input}
         role="combobox"
-        aria-label="Find file"
+        aria-label={tr("Find file")}
         aria-autocomplete="list"
         aria-expanded="true"
         aria-controls="fq-file-matches"
@@ -160,7 +162,9 @@ export function QuickOpen({
                 ? "Experiment"
                 : file.path.toLowerCase().endsWith(".py")
                   ? "Python"
-                  : "OpenQASM"}
+                  : /\.qasm$/i.test(file.path)
+                    ? "OpenQASM"
+                    : "Text"}
             </small>
           </button>
         ))}
@@ -168,7 +172,7 @@ export function QuickOpen({
       {!project ? (
         <div className="fq-quick-empty">
           <p>Open a project to find and switch between its files.</p>
-          <button onClick={onProject}>Open project</button>
+          <button onClick={onProject}>{tr("Open project")}</button>
         </div>
       ) : (
         !files.length && (

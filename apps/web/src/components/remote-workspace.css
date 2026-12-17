@@ -1,0 +1,985 @@
+.fq-workspace .fq-open-remote {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  margin: 6px 0;
+  color: var(--mark);
+}
+.fq-workspace.fq-ui-controls .fq-modal.fq-remote[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(475px, 93vw);
+  height: fit-content;
+  max-height: 88dvh;
+  padding: 0;
+  overflow: hidden;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 15px;
+}
+.fq-workspace.fq-ui-controls .fq-modal.fq-remote.is-open[open] {
+  width: min(1140px, 94vw);
+  height: min(780px, 88dvh);
+}
+.fq-remote > header,
+.fq-remote form footer,
+.fq-remote-work aside > div,
+.fq-remote-tools,
+.fq-remote-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fq-workspace .fq-remote > header {
+  padding: 13px 18px;
+  border-bottom: 1px solid var(--rule);
+}
+.fq-workspace .fq-remote h2 {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 0;
+  max-width: 65%;
+}
+.fq-remote :is(header h2, header span, nav span, .fq-remote-tools span) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.fq-remote > header button {
+  margin-left: auto;
+}
+.fq-remote form {
+  padding: 20px;
+  overflow: auto;
+  display: grid;
+  gap: 16px;
+}
+.fq-remote label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  min-width: 0;
+}
+.fq-remote form :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.fq-remote p,
+.fq-remote header span,
+.fq-remote section footer {
+  color: var(--quiet);
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 0;
+}
+.fq-workspace .fq-remote [role="alert"] {
+  color: light-dark(#ad3823, #ffb4aa);
+  overflow-wrap: anywhere;
+  max-height: 90px;
+  overflow: auto;
+}
+.fq-remote section [role="alert"] {
+  padding: 6px 14px;
+}
+.fq-remote form footer,
+.fq-remote-work aside > div {
+  justify-content: space-between;
+}
+.fq-remote-work {
+  min-height: 0;
+  flex: 1;
+  display: grid;
+  grid-template-columns: clamp(180px, 24%, 280px) minmax(0, 1fr);
+}
+.fq-remote-work :is(aside, section) {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.fq-remote-work aside {
+  padding: 8px;
+  background: var(--wash);
+  border-right: 1px solid var(--rule);
+}
+.fq-remote-work aside > div {
+  padding: 3px 6px;
+  font-size: 13px;
+}
+.fq-remote-work nav {
+  flex: 1;
+  overflow: auto;
+  padding: 6px 0;
+}
+.fq-workspace.fq-ui-controls .fq-remote :is(nav, .fq-remote-tabs) button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  color: var(--ink);
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 12px;
+}
+.fq-workspace.fq-ui-controls .fq-remote nav button {
+  width: 100%;
+  text-align: left;
+}
+.fq-remote nav button svg {
+  flex-shrink: 0;
+}
+.fq-remote nav button[aria-expanded] svg:last-child {
+  margin-left: auto;
+}
+.fq-remote nav button[aria-expanded="true"] svg:last-child {
+  transform: rotate(90deg);
+}
+.fq-workspace.fq-ui-controls
+  .fq-remote
+  :is(nav, .fq-remote-tabs)
+  button:is(:hover, [aria-current], [aria-pressed="true"]) {
+  color: var(--mark);
+  background: var(--tint);
+}
+.fq-remote-tabs {
+  overflow-x: auto;
+  padding: 5px 10px;
+  flex: none;
+  border-bottom: 1px solid var(--rule);
+}
+.fq-remote-tabs button {
+  flex: none;
+  white-space: nowrap;
+}
+.fq-remote-tools {
+  padding: 6px 12px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--rule);
+}
+.fq-remote-tools span {
+  flex: 1;
+}
+.fq-remote-code {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
+}
+.fq-remote-code > p {
+  margin: auto;
+  padding: 14px;
+  text-align: center;
+}
+.fq-remote-code > textarea {
+  flex: 1;
+  resize: none;
+  font: 14px/1.6 monospace;
+}
+.fq-remote section footer {
+  padding: 6px 14px;
+  border-top: 1px solid var(--rule);
+}
+@media (max-width: 640px) {
+  .fq-remote-work {
+    grid-template-columns: 1fr;
+    grid-template-rows: 32% 1fr;
+  }
+  .fq-remote-work aside {
+    border-bottom: 1px solid var(--rule);
+  }
+}
+.fq-workspace.fq-ui-controls .fq-remote nav button {
+  justify-content: flex-start;
+}
+.fq-shell-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-top: 1px solid var(--rule);
+  background: var(--paper);
+}
+.fq-shell-panel[data-open="true"] {
+  flex: 0 1 40%;
+  min-height: 110px;
+}
+.fq-shell-panel[data-open="true"][data-large="true"] {
+  flex-basis: 73%;
+}
+.fq-shell-bar,
+.fq-shell-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.fq-shell-bar {
+  background: var(--wash);
+  padding: 4px 9px;
+  border-bottom: 1px solid var(--rule);
+}
+.fq-shell-tabs {
+  flex: 1;
+  overflow: auto;
+}
+.fq-workspace.fq-ui-controls .fq-shell-bar button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  height: 28px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  font-size: 12px;
+  padding: 4px 8px;
+  color: var(--quiet);
+}
+.fq-shell-bar strong {
+  font: 600 15px monospace;
+}
+.fq-workspace.fq-ui-controls
+  .fq-shell-bar
+  button:is(:hover, [aria-pressed="true"], [aria-expanded="true"]) {
+  color: var(--mark);
+  background: var(--tint);
+}
+.fq-shell-bar small {
+  color: var(--quiet);
+}
+.fq-shell-tabs i {
+  border-radius: 50%;
+  width: 6px;
+  height: 6px;
+  background: var(--quiet);
+}
+.fq-shell-tabs [data-status="connected"] i {
+  background: var(--success);
+}
+.fq-shell-tabs [data-status="starting"] i {
+  background: #d99238;
+}
+.fq-shell:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  padding: 6px 0 4px 10px;
+  overflow: hidden;
+}
+.fq-shell-host {
+  min-height: 0;
+  flex: 1;
+}
+.fq-workspace.fq-ui-controls .fq-shell-host textarea.xterm-helper-textarea {
+  position: absolute;
+  border: none;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  opacity: 0;
+}
+.fq-shell-conda {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 11px;
+  color: var(--quiet);
+}
+.fq-workspace.fq-ui-controls .fq-shell-conda button {
+  font-size: 11px;
+  height: auto;
+  padding: 4px 6px;
+}
+.fq-workspace.fq-ui-controls .fq-modal.fq-remote-agent[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  height: fit-content;
+  min-height: 0;
+  max-height: 84dvh;
+  width: min(680px, 91vw);
+  color: var(--ink);
+  background: var(--paper);
+  border-radius: 16px;
+  border: 1px solid var(--rule);
+}
+.fq-remote-agent > :is(header, footer),
+.ra-backend {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.fq-remote-agent > :is(header, footer) {
+  padding: 12px 18px;
+  flex: none;
+}
+.fq-remote-agent > header {
+  border-bottom: 1px solid var(--rule);
+}
+.fq-remote-agent > header button {
+  margin-left: auto;
+}
+.fq-remote-agent > header span {
+  color: var(--mark);
+  font-size: 12px;
+  max-width: 48%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.fq-remote-agent > footer {
+  border-top: 1px solid var(--rule);
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.fq-remote-agent .ra-body {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 16px 20px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 13px;
+  font-size: 13px;
+}
+.ra-path {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.ra-path small,
+.ra-summary small {
+  color: var(--quiet);
+  font-size: 12px;
+}
+.fq-workspace.fq-ui-controls .ra-backend button[aria-pressed="true"],
+.fq-workspace.fq-ui-controls .fq-remote-agent-open {
+  color: var(--mark);
+  background: var(--tint);
+}
+.ra-body > button {
+  justify-self: start;
+}
+.fq-remote-agent .ra-body textarea {
+  width: 100%;
+  min-height: 105px;
+  max-height: 30dvh;
+  resize: vertical;
+  box-sizing: border-box;
+  font: inherit;
+  line-height: 1.6;
+}
+.fq-remote-agent .ra-body label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 7px;
+}
+.fq-remote-agent .ra-body summary {
+  cursor: pointer;
+}
+.ra-summary {
+  white-space: pre-wrap;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.ra-summary p {
+  margin: 5px 0 10px;
+}
+.ra-command {
+  padding: 12px 14px;
+  background: var(--wash);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.ra-command pre {
+  font:
+    12px/1.55 ui-monospace,
+    monospace;
+  white-space: pre-wrap;
+  max-height: 200px;
+  overflow: auto;
+  color: var(--ink);
+  unicode-bidi: plaintext;
+}
+.ra-command button {
+  margin-top: 10px;
+}
+.fq-remote-agent > [role="alert"] {
+  padding: 10px 18px;
+  overflow-wrap: anywhere;
+}
+.fq-remote-work .ra-body .fq-code-diff {
+  display: block;
+  margin: 0;
+}
+
+/* Remote project and terminal */
+.fq-workspace.fq-ui-controls .fq-remote[open]:not(.is-open) {
+  width: min(480px, 94vw);
+}
+.fq-workspace .fq-remote > header {
+  gap: 12px;
+  padding: 16px 20px;
+}
+.fq-host-icon {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--mark);
+  background: var(--tint);
+  border-radius: 11px;
+}
+.fq-host-heading,
+.fq-launch-heading > div:nth-child(2) {
+  min-width: 0;
+  flex: 1;
+}
+.fq-workspace .fq-remote :is(.fq-host-heading, .fq-launch-heading) h2 {
+  max-width: none;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  letter-spacing: -0.32px;
+  color: var(--ink);
+  line-height: 1.4;
+  font-size: 17px;
+}
+.fq-host-heading small,
+.fq-host-heading code,
+.fq-launch-heading code,
+.fq-host-address {
+  display: block;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--quiet);
+  margin-top: 2px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.fq-host-address {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  margin-top: -11px;
+}
+.fq-workspace .fq-remote .fq-host-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--success);
+  background: var(--success-bg);
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 9px;
+}
+.fq-host-state i {
+  height: 6px;
+  width: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.fq-workspace .fq-remote form {
+  gap: 18px;
+  padding: 20px 22px 0;
+}
+.fq-workspace .fq-remote form label {
+  font-size: 13px;
+  color: var(--ink);
+  font-weight: 550;
+  gap: 7px;
+}
+.fq-workspace.fq-ui-controls .fq-remote form :is(input, select) {
+  height: 38px;
+  font-size: 13px;
+  border-radius: 8px;
+  padding-inline-start: 11px;
+  font-weight: 400;
+}
+.fq-remote form input {
+  font-family: ui-monospace, monospace;
+}
+.fq-remote form footer {
+  padding: 14px 22px;
+  border-top: 1px solid var(--rule);
+  margin: 0 -22px;
+  background: var(--wash);
+}
+.fq-remote-note,
+.fq-launch-hint,
+.fq-launch-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+:is(.fq-remote-note, .fq-launch-hint, .fq-launch-warning) svg {
+  flex: none;
+  margin-top: 2px;
+}
+.fq-workspace.fq-ui-controls .fq-remote-work aside > div button {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 5px;
+  min-height: 26px;
+}
+.fq-workspace .fq-remote-work aside > div {
+  padding: 6px 10px;
+}
+.fq-workspace .fq-remote-work aside > div b,
+.fq-launch-caption {
+  color: var(--quiet);
+  font-weight: 600;
+  font-size: 11px;
+  letter-spacing: 0.065em;
+  text-transform: uppercase;
+}
+.fq-workspace.fq-ui-controls .fq-remote nav button {
+  font-size: 13px;
+  gap: 9px;
+  min-height: 31px;
+}
+.fq-remote nav button svg:first-child {
+  color: var(--quiet);
+}
+.fq-remote nav button[title$=".py"] svg:first-child {
+  color: var(--mark);
+}
+.fq-remote-empty {
+  display: grid;
+  text-align: center;
+  justify-items: center;
+  gap: 6px;
+  padding: 12px;
+  max-width: 100%;
+  margin: auto;
+  color: var(--quiet);
+}
+.fq-remote-empty strong {
+  color: var(--ink);
+  font-size: 16px;
+  letter-spacing: -0.25px;
+  max-width: 100%;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.fq-remote-empty > svg {
+  margin-bottom: 6px;
+  color: var(--mark);
+}
+.fq-remote-work
+  section:has(.fq-shell-panel[data-fill="true"])
+  > .fq-remote-code {
+  display: none;
+}
+.fq-shell-panel[data-fill="true"][data-open="true"][data-large="true"] {
+  flex: 1;
+}
+.fq-remote-work section > footer[role="status"] {
+  display: flex;
+  align-items: center;
+  background: var(--wash);
+  gap: 5px;
+  font-size: 11.5px;
+  padding: 5px 14px;
+}
+.fq-remote-work section > footer span {
+  margin-left: auto;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.fq-shell-bar {
+  flex-wrap: wrap;
+  gap: 5px;
+  background: var(--paper);
+  padding: 6px 10px;
+}
+.fq-shell-tabs {
+  min-width: 44px;
+}
+.fq-workspace.fq-ui-controls .fq-shell-bar .fq-native-launch {
+  color: var(--mark);
+  font-size: 12.5px;
+  font-weight: 550;
+  background: var(--tint);
+  border-radius: 7px;
+  padding: 4px 10px;
+}
+.fq-workspace.fq-ui-controls .fq-shell-bar .fq-native-launch:hover {
+  box-shadow: inset 0 0 0 1px var(--mark);
+}
+.fq-shell-tabs small {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fq-workspace.fq-ui-controls .fq-shell-bar > button:first-child {
+  color: var(--ink);
+  font-weight: 550;
+  background: transparent;
+}
+.fq-workspace.fq-ui-controls .fq-modal.fq-native-picker[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(520px, 92vw);
+  height: fit-content;
+  max-height: 86dvh;
+  overflow: auto;
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  padding: 22px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 16px 70px #0b163338;
+}
+.fq-native-picker::backdrop {
+  background: rgb(15 24 40 / 0.32);
+  backdrop-filter: blur(2px);
+}
+.fq-launch-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.fq-launch-warning {
+  padding: 10px 12px;
+  border-radius: 8px;
+  color: light-dark(#865106, #f3c079);
+  background: light-dark(#fff6e5, #382d21);
+}
+.fq-workspace .fq-remote .fq-launch-warning strong[role="alert"] {
+  padding: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: inherit;
+}
+.fq-launch-caption {
+  margin: 3px 0 -7px;
+}
+.fq-launch-choices {
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  min-width: 0;
+}
+.fq-launch-model {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px 12px;
+  padding: 16px 14px;
+}
+.fq-launch-model + .fq-launch-model {
+  border-top: 1px solid var(--rule);
+}
+.fq-launch-model > img {
+  grid-row: 1/3;
+  align-self: start;
+  background: #fff;
+  border-radius: 8px;
+  padding: 3px;
+}
+.fq-launch-model > strong {
+  grid-column: 2;
+  font-size: 14px;
+  font-weight: 600;
+}
+.fq-workspace.fq-ui-controls .fq-launch-model select {
+  grid-column: 2;
+  min-width: 0;
+  width: 100%;
+  height: 33px;
+  padding-block: 3px;
+  font-size: 12.5px;
+}
+.fq-workspace.fq-ui-controls .fq-launch-model button {
+  grid-column: 3;
+  grid-row: 1/3;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 33px;
+  align-self: end;
+  font-size: 13px;
+}
+.fq-launch-hint {
+  color: var(--quiet);
+  padding-inline: 2px;
+}
+@media (max-width: 540px) {
+  .fq-workspace.fq-ui-controls .fq-modal.fq-native-picker[open] {
+    padding: 14px;
+    gap: 12px;
+  }
+  .fq-launch-model {
+    grid-template-columns: 26px minmax(0, 1fr) auto;
+    padding: 12px;
+    gap: 8px;
+  }
+  .fq-launch-model > img {
+    grid-row: 1;
+    width: 26px;
+    height: 26px;
+  }
+  .fq-workspace.fq-ui-controls .fq-launch-model select {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .fq-workspace.fq-ui-controls .fq-launch-model button {
+    grid-row: 1;
+  }
+}
+
+/* The local editors keep their drafts and undo stacks while SSH owns the panes. */
+.fq-app.ssh-active > :is(.fq-sidebar, .fq-main) > :not(.fq-ssh-slot),
+.fq-ssh-slot[hidden], .fq-ssh-tools[hidden] {
+  display: none !important;
+}
+.fq-ssh-slot, .fq-ssh-slot > :is(aside, section), .fq-ssh-slot > .fq-remote-agent {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.fq-ssh-slot > .fq-remote-agent { background: var(--paper); }
+.fq-ssh-slot .fq-remote-agent h2 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0;
+  white-space: nowrap;
+}
+.fq-ssh-slot .fq-remote-agent > header { padding: 7px 12px; }
+.fq-ssh-slot .fq-remote-agent .ra-body {
+  flex: 1;
+  align-content: start;
+  padding: 14px;
+}
+.fq-ssh-slot .ra-body textarea { width: 100%; box-sizing: border-box; }
+.fq-ssh-slot .ra-backend { flex-wrap: wrap; }
+.fq-ssh-slot .fq-remote-agent > footer { padding: 10px 12px; }
+.fq-ssh-slot .fq-remote-agent :is(button,pre) { max-width: 100%; }
+.fq-ssh-slot .fq-remote-agent pre { overflow: auto; }
+.fq-ssh-slot .fq-remote-tools { flex-wrap: wrap; }
+.fq-ssh-slot .fq-remote-tools > span, .fq-ssh-root {
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.fq-ssh-root {
+  padding: 4px 10px 12px;
+  color: var(--quiet);
+  font-size: 12px;
+  border-bottom: 1px solid var(--rule);
+}
+.fq-ssh-slot .fq-remote-code { background: var(--paper); }
+.fq-ssh-tools, .fq-ssh-location {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.fq-ssh-tools { order: -1; }
+.fq-ssh-location {
+  font-size: 12px;
+  font-weight: 550;
+  border-radius: 7px;
+  padding: 6px 10px;
+  background: var(--success-bg);
+  color: var(--success);
+  max-width: 30vw;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.fq-workspace.fq-ui-controls .fq-ssh-tools .fq-minimize-ssh {
+  display: inline-flex;
+  gap: 6px;
+  width: auto;
+  padding-inline: 10px;
+  font-size: 12px;
+  background: var(--wash);
+  color: var(--ink);
+}
+.fq-workspace.fq-ui-controls .fq-ssh-tools .fq-minimize-ssh:hover {
+  color: var(--mark);
+  background: var(--tint);
+}
+@media (max-width: 1150px) {
+  .fq-header:has(.fq-ssh-tools:not([hidden])) .fq-header-partners {display:none}
+}
+@media (max-width: 740px) {
+  .fq-header:has(.fq-ssh-tools:not([hidden])) > a { display: none; }
+  .fq-ssh-location {max-width: 35vw}
+}
+.fq-remote .fq-ssh-progress,
+.fq-shell > p[role="status"] {
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: var(--tint);
+  color: var(--ink);
+}
+.fq-workspace.fq-ui-controls .fq-remote-work section > footer[role="status"] button {
+  padding: 2px 8px;
+  min-height: 22px;
+  font-size: 12px;
+  color: var(--mark);
+}
+.fq-ssh-existing {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--success);
+}
+.fq-workspace.fq-ui-controls button.fq-disconnect-ssh {
+  white-space: nowrap;
+  padding: 5px 9px;
+  border-radius: 7px;
+  font-size: 12px;
+  color: var(--quiet);
+  box-shadow: none;
+}
+.fq-workspace.fq-ui-controls button.fq-disconnect-ssh:hover {
+  color: light-dark(#ad3823, #ffb4aa);
+  background: var(--wash);
+}
+@media (max-width: 680px) {
+  .fq-ssh-tools:has(.fq-disconnect-ssh) .fq-minimize-ssh { font-size: 0; gap: 0; }
+  .fq-ssh-tools:has(.fq-disconnect-ssh) .fq-ssh-location { max-width: 22vw; }
+}
+
+.fq-chat-mount:not([hidden]),.fq-workspace .fq-ssh-chat {
+  min-height: 0;
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.fq-ssh-chat .fq-ssh-context, .fq-ssh-chat .fq-ssh-review footer {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding: 7px 12px;
+  color:var(--quiet);
+  font-size:12px;
+  border-bottom:1px solid var(--rule);
+}
+.fq-ssh-chat .fq-ssh-context span {
+  flex:1;
+  white-space:nowrap;
+  text-overflow:ellipsis;
+  overflow:hidden;
+}
+.fq-ssh-chat .fq-ssh-badge {
+  font-size:11px;
+  color:var(--success);
+  background:var(--success-bg);
+  padding:3px 7px;
+  border-radius:6px;
+  margin-right:auto;
+}
+.fq-workspace .fq-ssh-chat .fq-agent-body {
+  overflow:auto;
+  flex:1;
+  min-height:0;
+  padding:16px;
+  overflow-wrap:anywhere;
+}
+.fq-ssh-chat .fq-agent-welcome {margin: auto 0; padding-block:20px}
+.fq-ssh-chat .fq-ssh-line {margin: 9px 0; line-height:1.55; font-size:13px}
+.fq-ssh-line.user {
+  white-space:pre-wrap;
+  margin-left:10%;
+  background:var(--tint);
+  border-radius:12px;
+  padding:10px 12px;
+  align-self:flex-end;
+}
+.fq-ssh-line.tool,.fq-ssh-line.output,.fq-ssh-review pre {
+  font:12px/1.55 ui-monospace,monospace;
+  background:var(--wash);
+  padding:8px;
+  color:var(--quiet);
+  white-space:pre-wrap;
+  max-height:180px;
+  overflow:auto;
+  border-radius:6px;
+}
+.fq-ssh-chat .fq-ssh-review {border:1px solid var(--rule);border-radius:9px;padding:10px; font-size:12px;}
+.fq-ssh-review details {padding-block:8px;overflow:auto; max-height:310px;}
+.fq-ssh-review summary {cursor:pointer;color:var(--mark);}
+.fq-ssh-chat .fq-ssh-review footer {justify-content:flex-end;padding:8px 0 0; border:0;}
+.fq-ssh-chat .fq-agent-composer > small {display:block; color:var(--quiet);font-size:11px; margin-bottom:6px;}
+.fq-workspace.fq-ui-controls .fq-ssh-chat .fq-agent-composer-actions select {
+  font-size:12px;
+  border:0;
+  box-shadow:none;
+  min-width:0;
+  padding:4px 19px 4px 5px;
+  background-color:transparent;
+  text-overflow:ellipsis;
+}
+.fq-ssh-chat .fq-agent-composer-actions select:first-child {width:80px;}
+.fq-ssh-chat .fq-agent-composer-actions select:nth-child(2) {flex:1;}
+.fq-ssh-chat .fq-ssh-thread {width:100%;text-align:left;margin-bottom:5px;}
+.fq-ssh-chat [role=alert] {color:light-dark(#aa381d,#ffa48a);}
+.fq-shell-panes:not([hidden]) {display:flex;min-width:0;min-height:0;flex:1}
+.fq-shell-panes .fq-shell {min-width:0}
+.fq-shell-panes[data-split=true] .fq-shell:not([hidden]) {border-inline-end:1px solid var(--rule);box-shadow:inset 0 2px var(--rule)}
+.fq-shell-panes[data-split=true] .fq-shell[data-selected=true] {box-shadow:inset 0 2px var(--mark)}
+.fq-shell-rename {display:flex;align-items:center;gap:6px;padding:5px 10px}
+.fq-shell-rename input {min-width:0;flex:1}
+.fq-workspace.fq-ui-controls .fq-remote form .fq-restore-choice{display:flex;align-items:center;gap:8px}
+.fq-workspace.fq-ui-controls .fq-remote form .fq-restore-choice input{width:15px;height:15px;min-height:0;accent-color:var(--mark)}
+.fq-ssh-location[data-lost=true],.fq-sync-warning {color:light-dark(#8b4a09,#ffcb83);background:light-dark(#fff6e7,#382a18)}
+.fq-sync-warning {margin:0;padding:8px 12px;font-size:12px;overflow-wrap:anywhere}
+.fq-sync-warning small{display:block;max-height:40px;overflow:auto}
+@media(max-width:760px){.fq-shell-panes[data-split=true]{flex-direction:column}}
+.fq-workspace.fq-ui-controls .fq-modal.fq-remote-compare[open] {width:min(820px,94vw);max-height:82dvh;overflow:auto}
+.fq-remote-compare header strong {overflow-wrap:anywhere}
+.fq-remote-compare .fq-diff-lines {max-height:46dvh;overflow:auto}
+.fq-workspace.fq-ui-controls .fq-header-tools .fq-ssh-launch {width:auto;display:inline-flex;gap:5px;padding:0 8px;font-size:12px;align-items:center}
+@media(max-width:1180px){.fq-ssh-launch span{display:none}}
+.fq-workspace .fq-remote-work aside > .fq-dev-tabs {display:flex;gap:2px;flex-wrap:wrap;justify-content:flex-start;padding:3px 0 8px;border-bottom:1px solid var(--rule);margin-bottom:6px}
+.fq-workspace.fq-ui-controls .fq-remote-work aside > .fq-dev-tabs button {padding:5px 6px;width:auto;flex:1;font-size:12px;color:var(--quiet);background:none;box-shadow:none;border:0}
+.fq-workspace.fq-ui-controls .fq-remote-work aside > .fq-dev-tabs button[aria-pressed=true]{background:var(--tint);color:var(--mark)}
+.fq-dev-tools {display:flex;flex-direction:column;gap:12px;min-height:0;overflow:auto;padding:6px 8px 20px;font-size:13px;color:var(--ink)}
+.fq-dev-tools>* {flex:none}
+.fq-dev-tools :is(header,.fq-dev-row),.fq-pdb-bar {display:flex;gap:6px;align-items:center;justify-content:space-between}
+.fq-dev-tools :is(input,textarea,select,label) {min-width:0;width:100%;box-sizing:border-box}
+.fq-dev-tools :is(small,p){font-size:12px;color:var(--quiet);line-height:1.55;margin:0}
+.fq-dev-tools a{overflow-wrap:anywhere;color:var(--mark)}
+.fq-dev-tools .fq-dev-row+.fq-dev-row{margin-top:5px}
+.fq-workspace.fq-ui-controls .fq-dev-tools button,.fq-workspace.fq-ui-controls .fq-pdb-bar button{padding:5px 9px;font-size:12px;min-height:28px;height:auto;white-space:nowrap}
+.fq-workspace.fq-ui-controls .fq-dev-tools button.fq-dev-file{min-width:0;flex:1;display:block;text-align:left;overflow:hidden;text-overflow:ellipsis;background:none;border:none;box-shadow:none}
+.fq-meter {display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px;margin:6px 0}
+.fq-meter progress {grid-column:1/-1;width:100%;height:8px;accent-color:var(--mark)}
+.fq-git-patch {max-height:55vh;overflow:auto;font:12px/1.65 ui-monospace,monospace}
+.fq-git-patch span[data-sign="+"]{color:var(--success)}
+.fq-git-patch span[data-sign="-"]{color:light-dark(#a22432,#ff9f96)}
+.fq-pdb-bar{justify-content:flex-start;overflow:auto;padding:3px 0 6px;flex:none}
+.fq-debug-dot {background:radial-gradient(circle,#eb4851 0 32%,transparent 37%);cursor:pointer}

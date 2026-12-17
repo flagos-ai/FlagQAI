@@ -22,7 +22,7 @@
   background: var(--ui-hover);
 }
 .fq-workspace.fq-ui-controls button:focus-visible {
-  outline: 1px solid #8fc5ed;
+  outline: 1px solid light-dark(#1e79bd, #8fc5ed);
   outline-offset: 2px;
 }
 .fq-workspace.fq-ui-controls button:disabled:hover {
@@ -146,7 +146,7 @@
   color: var(--ui-muted);
   font-size: 11px;
   font-weight: 500;
-  background: #ffffff02;
+  background: light-dark(#15253602, #ffffff02);
 }
 .fq-workspace.fq-ui-controls
   .fq-research-metric-table
@@ -320,7 +320,7 @@
   container-type: inline-size;
 }
 .fq-workspace.fq-ui-controls .fq-model-center[data-notebook="false"] {
-  background: #222428;
+  background: light-dark(#ffffff, #222428);
 }
 .fq-workspace.fq-ui-controls
   .fq-model-center[data-notebook="false"]
@@ -345,15 +345,15 @@
   min-height: 0;
   padding: 8px 12px;
   gap: 6px 16px;
-  background: #26282c;
+  background: light-dark(#f5f6f8, #26282c);
 }
-.fq-model-toolbar > .fq-model-document {
-  flex: 1 1 220px;
+.fq-editor-status > .fq-model-document {
+  flex: 1 1 260px;
   min-width: 0;
   flex-wrap: wrap;
   gap: 4px 10px;
 }
-.fq-model-toolbar .fq-model-document > .fq-filename {
+.fq-editor-status .fq-model-document > .fq-filename {
   flex: 0 1 auto;
   min-width: 0;
   max-width: 100%;
@@ -432,7 +432,7 @@
   top: 14px;
   width: 40px;
   z-index: 2;
-  color: #7f8997;
+  color: light-dark(#505c6c, #7f8997);
   font-size: 11px;
 }
 .fq-model-center > .fq-editor-status {
@@ -445,13 +445,13 @@
   line-height: 16px;
 }
 .fq-model-center > .fq-errors {
-  background: #222428;
+  background: light-dark(#ffffff, #222428);
 }
 .fq-workspace.fq-ui-controls .fq-model-center > .fq-errors .fq-pane-title {
   min-height: 34px;
   height: auto;
   padding: 4px 12px;
-  background: #26282c;
+  background: light-dark(#f5f6f8, #26282c);
   letter-spacing: 0;
 }
 .fq-model-output-title,

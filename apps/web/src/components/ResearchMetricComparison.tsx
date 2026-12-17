@@ -1,3 +1,4 @@
+import { useLocale } from "./Locale";
 import type { ExperimentImport } from "../contracts/quantum-workspace";
 import {
   savedResearchResult,
@@ -12,6 +13,7 @@ export function ResearchMetricComparison({
   left: ExperimentImport;
   right: ExperimentImport;
 }) {
+  const { t: tr } = useLocale();
   const a = savedResearchResult(left),
     b = savedResearchResult(right);
   if (!a && !b) return null;
@@ -157,7 +159,7 @@ export function ResearchMetricComparison({
                   {result.binding.source_sha256.slice(0, 12)}
                 </strong>
                 <dl>
-                  <dt>Run</dt>
+                  <dt>{tr("Run")}</dt>
                   <dd>{result.binding.run_id}</dd>
                   <dt>Code SHA-256</dt>
                   <dd>{result.binding.source_sha256}</dd>

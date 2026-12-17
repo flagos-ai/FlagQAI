@@ -40,7 +40,10 @@ try:
         if type(seed) is not int or not 0<=seed<=2147483647:raise ValueError('Seed must be 0–2147483647.')
         options = {'device':'cpu','backend':'pytorch','allow_backend_fallback':False}
         if execution is not None:
-            options.update(mode=execution['method'],device=execution['device'],precision=execution['precision'])
+            from inspect import signature
+            method_key = 'method' if 'method' in signature(fq.ExecutionOptions).parameters else 'mode'
+            options[method_key] = execution['method']
+            options.update(device=execution['device'], precision=execution['precision'])
         result=fq.run(compiled,outputs=fq.counts(),options=fq.ExecutionOptions(shots=shots,seed=seed,**options))
         runtime = dict(result.runtime)
         if execution is not None and runtime.get('mode') != execution['method']:

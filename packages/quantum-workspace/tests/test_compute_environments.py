@@ -122,6 +122,54 @@ class EnvironmentTests(unittest.TestCase):
         self.assertEqual(saved['environment']['python'], sys.executable)
         self.assertIn('retained environment', ''.join(log['text'] for log in saved['logs']))
 
+    def test_registry_survives_restart_and_does_not_change_execution(self):
+        previous = self.environments.describe()
+        config = {**previous['config'], 'transport':'ssh', 'ssh_target':'user@cluster'}
+        request = dict(action='save', name='GPU', node_revision=0, config=config)
+        result = self.environments.edit_nodes(request)
+        key = result['selected_node']
+        restored = ComputeEnvironments(self.settings)
+        self.assertEqual(restored.describe(), previous)
+        self.assertEqual(restored.registry()['nodes'][-1]['id'], key)
+        with self.assertRaisesRegex(ValueError, 'Node list changed'):
+            restored.edit_nodes(request)
+        with self.assertRaisesRegex(ValueError, 'different node name'):
+            restored.edit_nodes({**request, 'node_revision':1})
+        restored.edit_nodes(dict(action='delete', node_id=key, node_revision=1))
+        self.assertEqual(len(ComputeEnvironments(self.settings).registry()['nodes']), 1)
+
+    def test_checked_node_activation_preserves_local_isolation_and_blocks_remote_repairs(self):
+        from dataclasses import replace
+        self.environments = ComputeEnvironments(replace(self.settings, macos_python_isolation=True))
+        self.service.environments = self.environments
+        local = self.environments.config
+        config = {**local, 'transport':'ssh', 'ssh_target':'user@cluster'}
+        receipt = self.checked(config)
+        activation = dict(name='Cluster', expected_revision=0, node_revision=0, check_id=receipt['check_id'])
+        with self.assertRaisesRegex(ValueError, 'exact environment'):
+            self.environments.activate({**activation, 'config':{**config,'ssh_port':9999}})
+        self.environments.activate({**activation, 'config':config})
+        key = self.environments.active
+        self.assertEqual(self.runs.command('pass')[0], 'ssh')
+        with self.assertRaisesRegex(ValueError, 'isolated local'):
+            self.runs.submit({'source':'print(1)'}, isolated=True)
+        with self.assertRaisesRegex(ValueError, 'inactive'):
+            self.environments.edit_nodes(dict(action='delete', node_id=key, node_revision=1))
+        self.environments.activate(dict(node_id='local', config=local, expected_revision=1,
+            node_revision=1, check_id=self.checked(local)['check_id']))
+        self.assertTrue(self.environments.snapshot().macos_python_isolation)
+        self.assertEqual(self.environments.registry()['nodes'][1]['id'], key)
+
+    def test_save_before_first_activation(self):
+        from dataclasses import replace
+        settings = replace(self.settings, compute_transport='ssh', ssh_target=None)
+        env = ComputeEnvironments(settings)
+        env.edit_nodes(dict(action='save', name='Test', node_revision=0,
+            config={**env.config, 'ssh_target':'cluster'}))
+        restored = ComputeEnvironments(settings)
+        self.assertIsNone(restored.active)
+        self.assertEqual(len(restored.registry()['nodes']), 2)
+
 class IdentityCommandTests(unittest.TestCase):
     def test_identity_path_stays_an_argv_value_in_both_runners(self):
         from dataclasses import replace

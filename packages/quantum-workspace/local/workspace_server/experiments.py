@@ -14,6 +14,22 @@ from quantum_workspace_protocol import source_hash
 from .job_store import SQLiteJobStore
 from .research_results import attach_result
 
+
+def captured_registers(capture, digest, qubits):
+    """Only accept disjoint physical wires bound to this exact task archive."""
+    ports = capture.get('layouts', {}).get(digest)
+    if not isinstance(ports, dict) or len(ports) > 16:
+        return []
+    used = set()
+    for name, wires in ports.items():
+        if (not isinstance(name, str) or not 0 < len(name) <= 48
+                or not isinstance(wires, list) or not wires
+                or any(type(w) is not int or not 0 <= w < qubits for w in wires)
+                or len(set(wires)) != len(wires) or used.intersection(wires)):
+            return []
+        used.update(wires)
+    return [{'name': name, 'wires': wires} for name, wires in ports.items()]
+
 MAX_UPLOAD_BYTES = 16 * 1024 * 1024
 
 
@@ -131,6 +147,9 @@ class ExperimentImports:
             program = {'id': identity, 'name': filename[:-4], 'source': source,
                        'compiled': compiled, 'created': imported, 'experiment': info}
             if python_run is not None:
+                if not compiled.get('registers') and not compiled.get('synthesis_sources'):
+                    compiled['registers'] = captured_registers(
+                        python_run.get('automatic_capture', {}), info['sha256'], compiled['qubits'])
                 origin = {'language': 'python', 'source': python_run['source'],
                           'run_id': python_run['id'], 'source_hash': source_hash(python_run['source']),
                           'execution_status': python_run['execution_status']}

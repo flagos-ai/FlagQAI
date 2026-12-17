@@ -1,3 +1,6 @@
+import { useLocale } from "./Locale";
+import { chatMode, submittedMode } from "../state/chat-mode";
+import { liveTools, toolCategory } from "../state/agent-activity";
 import { AgentResearchOutcome } from "./AgentResearchOutcome";
 import { researchDeliveries } from "../state/research-delivery";
 import { researchTurnsFromProgress } from "../state/research-turns";
@@ -15,6 +18,7 @@ import {
   liveActivitySummary,
 } from "../state/agent-progress";
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -34,7 +38,7 @@ import { AgentReplyActions } from "./AgentReplyActions";
 import { AgentMarkdown } from "./AgentMarkdown";
 import { agentFailureGuidance } from "../state/agent-failure";
 import { canRetryDelivery } from "../state/agent-recovery";
-function Row({
+const Row = memo(function Row({
   row,
   thinking,
   completedTurn,
@@ -60,6 +64,7 @@ function Row({
       row.kind === "user"
         ? splitWorkspaceContext(row.text)
         : { text: row.text };
+    const mode = row.kind === "user" ? submittedMode(row.text) : "agent";
     const iteration =
       row.kind === "user" ? iterationQuestion(content.text) : null;
     return (
@@ -68,6 +73,7 @@ function Row({
         aria-label={row.kind === "user" ? "Your message" : undefined}
       >
         {row.kind === "assistant" && <small>FlagQAI</small>}
+        {mode !== "agent" && <small>{mode === "plan" ? "Plan" : "Ask"}</small>}
         <AgentMarkdown text={iteration?.summary || content.text} />
         {iteration && (
           <details className="fq-agent-attachment">
@@ -96,14 +102,10 @@ function Row({
               <div key={index}>
                 <strong>{attachment.name}</strong>
                 <pre>{attachment.source}</pre>
-                {attachment.truncated && (
-                  <small>Source truncated to 16,000 characters.</small>
-                )}
+                {attachment.truncated && <small>Partial snapshot.</small>}
               </div>
             ))}
-            {content.context.truncated && (
-              <small>Source truncated to 16,000 characters.</small>
-            )}
+            {content.context.truncated && <small>Partial snapshot.</small>}
           </details>
         )}
       </article>
@@ -134,7 +136,7 @@ function Row({
       />
     </div>
   ) : null;
-}
+});
 function Questions({
   request,
   agent,
@@ -142,6 +144,7 @@ function Questions({
   request: QuestionRequestView;
   agent: AgentConversation;
 }) {
+  const { t: tr } = useLocale();
   const [answers, setAnswers] = useState(
     request.questions.map(() => ({ selected: [] as string[], custom: "" })),
   );
@@ -219,7 +222,7 @@ function Questions({
             void agent.answer(request.requestId, "cancel-question")
           }
         >
-          Cancel
+          {tr("Cancel")}
         </button>
         <button
           className="primary"
@@ -315,6 +318,7 @@ export function AgentTranscript({
   deliveryReady: boolean;
   onPrepare: (prompt: string) => void;
 }) {
+  const { t: tr } = useLocale();
   const turns = progressTurns(agent.view, roster);
   const runStatus = agentRunStatus(agent);
   const startedAt =
@@ -568,6 +572,7 @@ export function AgentTranscript({
             );
             // Keep the final answer and all actionable notices outside the fold.
             const workRows = turn.work.filter((row) => row.kind !== "subagent");
+            const tools = live ? liveTools(workRows) : [];
             const question = turn.visible.filter((row) => row.kind === "user");
             const remaining = turn.visible.filter((row) => row.kind !== "user");
             const duration = workDuration(turn.durationMs);
@@ -683,12 +688,34 @@ export function AgentTranscript({
                       {live ? (
                         <span className="fq-live-activity-summary">
                           <strong>{liveSummary.label}</strong>
+                          {tools.length > 0 && (
+                            <span
+                              className="fq-tool-strip"
+                              aria-label="Recent tools"
+                            >
+                              {tools.map((tool) => (
+                                <span
+                                  className="fq-tool-step"
+                                  key={tool.id}
+                                  data-state={tool.state}
+                                >
+                                  <span>{tool.label}</span>
+                                  <code title={tool.target}>{tool.target}</code>
+                                  <span>{tool.state}</span>
+                                </span>
+                              ))}
+                            </span>
+                          )}
                           {liveSummary.detail && (
                             <span
                               className="fq-live-activity-preview"
                               aria-label="Current activity"
                             >
-                              {liveSummary.detail}
+                              {tools.length
+                                ? progress?.todos?.find(
+                                    (item) => item.status === "in_progress",
+                                  )?.content || "Expand for commands and output"
+                                : liveSummary.detail}
                             </span>
                           )}
                         </span>
@@ -709,7 +736,7 @@ export function AgentTranscript({
                         turn.outcome !== "completed" && (
                           <span>
                             {turn.outcome === "error"
-                              ? "Failed"
+                              ? tr("Failed")
                               : "Interrupted"}
                           </span>
                         )}
@@ -724,7 +751,7 @@ export function AgentTranscript({
                           No tool activity reported yet.
                         </p>
                       )}
-                      {workRows.map(renderRow)}
+                      <ToolTimeline rows={workRows} renderRow={renderRow} />
                       {!live && workspaceActivity}
                     </div>
                   </details>
@@ -793,8 +820,11 @@ export function AgentTranscript({
                   )
                   .filter(
                     (option) =>
-                      option.kind !== "allow-always" ||
-                      (!request.suppressAlwaysAllow && !request.matchedAskRule),
+                      option.kind === "reject" ||
+                      (chatMode(agent.view.controls) === "agent" &&
+                        (option.kind !== "allow-always" ||
+                          (!request.suppressAlwaysAllow &&
+                            !request.matchedAskRule))),
                   )
                   .map((option) => (
                     <button
@@ -884,5 +914,60 @@ export function AgentTranscript({
         </button>
       )}
     </div>
+  );
+}
+
+function ToolTimeline({
+  rows,
+  renderRow,
+}: {
+  rows: SessionViewRow[];
+  renderRow: (row: SessionViewRow) => React.ReactNode;
+}) {
+  const { t: tr } = useLocale();
+  const [filter, setFilter] = useState("all");
+  const labels = {
+    read: "Read",
+    mutate: "Edit",
+    exec: "Commands",
+    other: "Other",
+  };
+  const counts = { read: 0, mutate: 0, exec: 0, other: 0 };
+  const kinds = rows.map((row) => (row.tool ? toolCategory(row.tool) : null));
+  for (const kind of kinds) if (kind) counts[kind]++;
+  const groups = (Object.keys(labels) as (keyof typeof labels)[]).filter(
+    (k) => counts[k],
+  );
+  const active =
+    groups.length > 1 && groups.some((g) => g === filter) ? filter : "all";
+  return (
+    <>
+      {groups.length > 1 && (
+        <div
+          className="fq-tool-filters"
+          role="group"
+          aria-label="Filter activity"
+        >
+          <button
+            aria-pressed={active === "all"}
+            onClick={() => setFilter("all")}
+          >
+            {tr("All")}
+          </button>
+          {groups.map((g) => (
+            <button
+              key={g}
+              aria-pressed={active === g}
+              onClick={() => setFilter(g)}
+            >
+              {labels[g]} · {counts[g]}
+            </button>
+          ))}
+        </div>
+      )}
+      {rows.map((row, i) =>
+        active === "all" || kinds[i] === active ? renderRow(row) : null,
+      )}
+    </>
   );
 }

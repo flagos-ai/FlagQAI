@@ -1,0 +1,137 @@
+.fq-studio .monaco-editor {
+  & .fq-heat-1 {
+    background: color-mix(in srgb, var(--mark) 4%, transparent);
+  }
+  & .fq-heat-2 {
+    background: color-mix(in srgb, var(--mark) 8%, transparent);
+  }
+  & .fq-heat-3 {
+    background: color-mix(in srgb, var(--mark) 13%, transparent);
+  }
+  & .fq-heat-4 {
+    background: color-mix(in srgb, var(--mark) 19%, transparent);
+  }
+  & .fq-line-cost {
+    color: var(--quiet) !important;
+    cursor: pointer;
+    font-weight: 500;
+  }
+  & .fq-cost-4,
+  & .fq-line-cost:hover {
+    color: var(--mark) !important;
+    font-weight: 650;
+  }
+}
+.fq-workspace.fq-ui-controls .fq-studio {
+  & .fq-cost-switch {
+    font-size: 11px;
+    min-height: 24px;
+    white-space: nowrap;
+    padding: 0 7px;
+  }
+  & .fq-explore {
+    & header h2,
+    & header h3 {
+      margin-right: auto;
+    }
+    & select {
+      font-size: 12px;
+      width: auto;
+      height: 30px;
+    }
+    & .fq-front {
+      background: var(--wash);
+      border: 1px solid var(--rule);
+      border-radius: 10px;
+      margin: 12px 0;
+      padding: 10px 16px;
+    }
+    & .fq-front svg {
+      display: block;
+      width: 100%;
+      max-height: 245px;
+    }
+    & .fq-front text {
+      fill: var(--ink);
+      font-size: 11px;
+      text-anchor: middle;
+      font-variant-numeric: tabular-nums;
+    }
+    & .fq-front p {
+      margin: 4px 0;
+    }
+    & th button {
+      color: inherit;
+      border: none;
+      background: transparent;
+      padding: 0;
+      box-shadow: none;
+    }
+    & td details {
+      max-width: 420px;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      text-align: left;
+    }
+    & td summary {
+      color: light-dark(#a14a0e, #ffb775);
+      cursor: pointer;
+    }
+    & .fq-plan-table table {
+      margin: 0;
+    }
+  }
+}
+.fq-heat-count {
+  font-size: 11px;
+  color: var(--quiet);
+  white-space: nowrap;
+}
+@container studio (max-width:780px) {
+  .fq-heat-count {
+    display: none;
+  }
+}
+.fq-workspace.fq-ui-controls .fq-studio .fq-explore .fq-recommend {
+  background: color-mix(in srgb, var(--mark) 4%, var(--paper));
+  border: 1px solid color-mix(in srgb, var(--mark) 22%, var(--rule));
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin-bottom: 20px;
+  & strong {
+    font-size: 13px;
+    font-weight: 600;
+  }
+  & p:last-child {
+    margin-bottom: 0;
+  }
+  & strong,
+  & .fq-saving {
+    color: light-dark(#04734f, #71dfb9);
+  }
+  & .fq-tradeoff {
+    color: light-dark(#a14a0e, #ffb775);
+  }
+  & .fq-gains {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+    gap: 12px;
+    border-top: 1px solid var(--rule);
+    padding-top: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  & .fq-gains div {
+    display: grid;
+    align-content: start;
+    gap: 4px;
+  }
+  & span,
+  & small {
+    color: var(--quiet);
+    font-size: 12px;
+  }
+  & b {
+    font-weight: 600;
+    font-size: 14px;
+  }
+}

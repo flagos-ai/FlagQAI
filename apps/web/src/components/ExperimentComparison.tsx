@@ -1,4 +1,7 @@
+import { useLocale } from "./Locale";
 import { parameterValue } from "../state/circuit-scene";
+import { OperationBar } from "./OperationBar";
+import { SynthesisCanvas, type TraceBinding } from "./SynthesisCanvas";
 import { CircuitSources } from "./CircuitSources";
 import { SynthesisComparison } from "./SynthesisEvidence";
 import { programSynthesis } from "../state/synthesis-evidence";
@@ -32,113 +35,234 @@ export function CircuitPreview({
   onOpen,
   compact = false,
   inspect = false,
+  trace = false,
+  binding,
 }: {
   compact?: boolean;
   inspect?: boolean;
+  trace?: boolean;
+  binding?: TraceBinding;
   program: ProgramSnapshot;
   changed: Set<number>;
   onOpen: () => void;
 }) {
-  const [selected, setSelected] = useState<number>();
-  const all = program.compiled.instructions,
-    gates = all.slice(0, 16);
+  const { chinese: cn } = useLocale();
+  const [local, setLocal] = useState<number | undefined>(trace ? 0 : undefined);
+  const selected = binding ? binding.index : local;
+  const setSelected = binding?.select ?? setLocal;
+  const [debug, setDebug] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const all = program.compiled.instructions;
+  const cursor = selected ?? 0;
+  // Only the compact comparison cards use a truncated sample.
+  const gates = binding ? [] : all.slice(0, 16);
+  useEffect(() => {
+    if (binding?.line !== undefined) setPlaying(false);
+  }, [binding?.line]);
+  useEffect(() => {
+    if (!playing) return;
+    if (cursor >= all.length - 1) {
+      setPlaying(false);
+      return;
+    }
+    const timer = setTimeout(() => setSelected(cursor + 1), 720);
+    return () => clearTimeout(timer);
+  }, [playing, cursor, all.length, binding?.line]);
   const wires = program.compiled.qubits,
     width = Math.max(300, 100 + gates.length * 66),
     rowGap = compact ? 56 : 76,
     height = (compact ? 28 : 32) + wires * rowGap;
   const y = (wire: number) => (compact ? 34 : 42) + wire * rowGap;
   const selectedGate =
-    inspect && selected !== undefined ? gates[selected] : undefined;
+    inspect && selected !== undefined ? all[selected] : undefined;
   const select = (index: number) => {
+    setPlaying(false);
     if (inspect) setSelected(index);
     else onOpen();
   };
   return (
     <div className={"fq-compare-circuit" + (compact ? " is-compact" : "")}>
-      <div
-        className="fq-preview-viewport"
-        role="region"
-        tabIndex={0}
-        aria-label={program.name + " circuit preview viewport"}
-      >
-        <svg
-          width={width}
-          height={height}
-          viewBox={`0 0 ${width} ${height}`}
-          role="group"
-          aria-label={program.name + " circuit preview"}
+      {binding ? (
+        <SynthesisCanvas
+          compiled={program.compiled}
+          debug={debug}
+          binding={{
+            ...binding,
+            select,
+            selectOperation: (i) => {
+              setPlaying(false);
+              binding.selectOperation(i);
+            },
+          }}
+          stop={() => {
+            setDebug(false);
+            setPlaying(false);
+          }}
+        />
+      ) : (
+        <div
+          className="fq-preview-viewport"
+          role="region"
+          tabIndex={0}
+          aria-label={program.name + " circuit preview viewport"}
         >
-          {Array.from({ length: wires }, (_, wire) => (
-            <g key={wire}>
-              <text x={12} y={y(wire) + 4} fill="#aeb5c0" fontSize={11}>
-                q{wire}
-              </text>
-              <line
-                x1={40}
-                x2={width - 12}
-                y1={y(wire)}
-                y2={y(wire)}
-                stroke="#737985"
-                strokeWidth={1}
-              />
-            </g>
-          ))}
-          {gates.map((gate, index) => {
-            if (!gate.wires.length || gate.wires.some((wire) => wire >= wires))
-              return null;
-            const x = 70 + index * 66;
-            return (
-              <g key={index}>
-                {changed.has(index) && (
-                  <rect
-                    x={x - 25}
-                    y={Math.min(...gate.wires.map(y)) - 27}
-                    width={50}
-                    height={
-                      Math.max(...gate.wires.map(y)) -
-                      Math.min(...gate.wires.map(y)) +
-                      54
-                    }
-                    rx={8}
-                    fill="none"
-                    stroke="#7cc9ff"
-                    strokeDasharray="3 3"
-                  />
-                )}
-                {gate.name.toLowerCase() === "measure" ? (
-                  gate.wires.map((wire) => (
-                    <MeasurementSymbol
-                      key={wire}
+          <svg
+            width={width}
+            height={height}
+            viewBox={`0 0 ${width} ${height}`}
+            role="group"
+            aria-label={program.name + " circuit preview"}
+          >
+            {Array.from({ length: wires }, (_, wire) => (
+              <g key={wire}>
+                <text x={12} y={y(wire) + 4} fill="#aeb5c0" fontSize={11}>
+                  q{wire}
+                </text>
+                <line
+                  x1={40}
+                  x2={width - 12}
+                  y1={y(wire)}
+                  y2={y(wire)}
+                  stroke={
+                    trace && selectedGate?.wires.includes(wire)
+                      ? "var(--mark)"
+                      : "#737985"
+                  }
+                  strokeWidth={1}
+                />
+              </g>
+            ))}
+            {gates.map((gate, position) => {
+              const index = position;
+              if (
+                !gate.wires.length ||
+                gate.wires.some((wire) => wire >= wires)
+              )
+                return null;
+              const x = 70 + position * 66;
+              return (
+                <g key={index}>
+                  {changed.has(index) && (
+                    <rect
+                      x={x - 25}
+                      y={Math.min(...gate.wires.map(y)) - 27}
+                      width={50}
+                      height={
+                        Math.max(...gate.wires.map(y)) -
+                        Math.min(...gate.wires.map(y)) +
+                        54
+                      }
+                      rx={8}
+                      fill="none"
+                      stroke="#7cc9ff"
+                      strokeDasharray="3 3"
+                    />
+                  )}
+                  {gate.name.toLowerCase() === "measure" ? (
+                    gate.wires.map((wire) => (
+                      <MeasurementSymbol
+                        key={wire}
+                        x={x}
+                        y={y(wire)}
+                        label={"q" + wire}
+                        wires={[wire]}
+                        onSelect={() => select(index)}
+                        selected={inspect && selected === index}
+                      />
+                    ))
+                  ) : (
+                    <GateSymbol
+                      gate={gate}
+                      index={index}
                       x={x}
-                      y={y(wire)}
-                      label={"q" + wire}
-                      wires={[wire]}
+                      width={54}
+                      y={y}
+                      bus={false}
                       onSelect={() => select(index)}
                       selected={inspect && selected === index}
                     />
-                  ))
-                ) : (
-                  <GateSymbol
-                    gate={gate}
-                    index={index}
-                    x={x}
-                    width={54}
-                    y={y}
-                    bus={false}
-                    onSelect={() => select(index)}
-                    selected={inspect && selected === index}
-                  />
-                )}
-              </g>
-            );
-          })}
-        </svg>
-      </div>
-      {selected !== undefined && selectedGate && (
+                  )}
+                </g>
+              );
+            })}
+          </svg>
+        </div>
+      )}
+      {trace && binding && all.length > 0 && (
+        <OperationBar
+          operations={binding.operations}
+          position={binding.position}
+          choose={(index) => {
+            setPlaying(false);
+            binding.selectOperation(index);
+          }}
+          debug={debug}
+          toggle={() => {
+            setPlaying(false);
+            if (!debug && binding.level === "semantic")
+              binding.switchLevel("physical");
+            setDebug(!debug);
+          }}
+        />
+      )}
+      {trace && debug && all.length > 0 && (
+        <div className="fq-trace">
+          <button
+            disabled={all.length < 2}
+            aria-label={playing ? "Pause gate sequence" : "Play gate sequence"}
+            onClick={() => {
+              if (
+                !playing &&
+                (cursor === all.length - 1 || selected === undefined)
+              )
+                setSelected(0);
+              setPlaying(!playing);
+            }}
+          >
+            {playing ? "Ⅱ" : <UIIcon name="play" size={15} />}
+          </button>
+          <button
+            disabled={!cursor}
+            aria-label="Previous gate"
+            onClick={() => select(cursor - 1)}
+          >
+            <UIIcon name="chevron" size={14} />
+          </button>
+          <button
+            disabled={cursor === all.length - 1}
+            aria-label="Next gate"
+            onClick={() => select(cursor + 1)}
+          >
+            <UIIcon name="chevron" size={14} />
+          </button>
+          <input
+            type="range"
+            min={1}
+            max={all.length}
+            value={cursor + 1}
+            aria-label="Gate position"
+            onChange={(e) => select(+e.target.value - 1)}
+          />
+          <output>
+            {cn ? "门" : "Gate"} {selected === undefined ? "–" : cursor + 1} /{" "}
+            {all.length}
+          </output>
+        </div>
+      )}
+      {(!trace || debug) && selected !== undefined && selectedGate && (
         <div className="fq-preview-gate-details">
           <p role="status">
             {selectedGate.name.toUpperCase()} · Gate {selected + 1} · Qubits{" "}
             {selectedGate.wires.join(", ")}
+            {selectedGate.generated === "routing"
+              ? cn
+                ? " · 编译器路由"
+                : " · Routing"
+              : selectedGate.generated === "input_preparation"
+                ? cn
+                  ? " · 输入态准备"
+                  : " · Input preparation"
+                : null}
           </p>
           {Object.entries(selectedGate.params || {}).map(([name, value]) => (
             <p key={name}>
@@ -148,10 +272,11 @@ export function CircuitPreview({
           <CircuitSources
             compiled={program.compiled}
             ids={selectedGate.source_ids}
+            offset={binding?.offset}
           />
         </div>
       )}
-      {(all.length > 16 || wires > 6) && (
+      {!trace && (all.length > 16 || wires > 6) && (
         <small className="fq-preview-caption">
           {all.length > 16
             ? `First ${gates.length} of ${all.length} operations`
@@ -167,6 +292,7 @@ function ComparisonStates({
 }: {
   rows: NonNullable<ReturnType<typeof compareDistributions>>["rows"];
 }) {
+  const { t: tr } = useLocale();
   const [page, setPage] = useState(0);
   const [sort, setSort] = useState<"change" | "state">("change");
   const ordered =
@@ -189,7 +315,7 @@ function ComparisonStates({
       {rows.length > 8 && (
         <div className="fq-job-chart-controls">
           <label>
-            Sort{" "}
+            {tr("Sort")}{" "}
             <select
               aria-label="Sort compared states"
               value={sort}
@@ -199,7 +325,7 @@ function ComparisonStates({
               }}
             >
               <option value="change">Largest change</option>
-              <option value="state">State</option>
+              <option value="state">{tr("State")}</option>
             </select>
           </label>
         </div>
@@ -209,7 +335,7 @@ function ComparisonStates({
           <caption className="fq-sr-only">Compared state probabilities</caption>
           <thead>
             <tr>
-              <th>State</th>
+              <th>{tr("State")}</th>
               <th>A</th>
               <th>B</th>
               <th>Change</th>
@@ -243,13 +369,13 @@ function ComparisonStates({
               disabled={currentPage === 0}
               onClick={() => setPage(currentPage - 1)}
             >
-              Previous
+              {tr("Previous")}
             </button>
             <button
               disabled={currentPage === lastPage}
               onClick={() => setPage(currentPage + 1)}
             >
-              Next
+              {tr("Next")}
             </button>
           </div>
         )}

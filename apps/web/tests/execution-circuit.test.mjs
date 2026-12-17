@@ -77,3 +77,42 @@ test("missing circuit IDs and selection during submission cannot change executio
     "",
   );
 });
+
+test("pending execution never defaults to draft and a restored rerun preserves edits", () => {
+  const job = {
+    id: "job1",
+    name: "original",
+    status: "completed",
+    result: { qubits: 2 },
+    request: { source: "x q[0];", seed: 0, shots: 128 },
+  };
+  const state = {
+    ...fixture(),
+    jobs: [job],
+    pendingCircuitId: "job-circuit:job1",
+  };
+  assert.match(executionSourceBlockedReason(state), /previous circuit/);
+  const restore = workspaceReducer(state, {
+    type: "prepare-rerun",
+    id: "job1",
+    created: 1,
+    restore: true,
+  });
+  assert.equal(restore.execution.source, job.request.source);
+  assert.equal(restore.shots, 1024);
+  assert.equal(restore.pendingCircuitId, undefined);
+  assert.equal(executionSourceBlockedReason(restore), "");
+  const next = workspaceReducer(state, {
+    type: "prepare-rerun",
+    id: "job1",
+    created: 1,
+  });
+  assert.equal(next.shots, 128);
+  assert.equal(next.seed, 0);
+  assert.equal(next.source, state.source);
+  assert.equal(
+    workspaceReducer(state, { type: "execution-circuit", id: null })
+      .pendingCircuitId,
+    undefined,
+  );
+});

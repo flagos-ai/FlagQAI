@@ -9,7 +9,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'local'))
 from workspace_server.execution_capabilities import execution_capabilities
 
 class CapabilityTests(unittest.TestCase):
-    def report(self, accelerators=(), platforms=(), sdk_file=None):
+    def report(self, accelerators=(), platforms=(), sdk_file=None, options_class=None):
         registry=ModuleType('flagquantum.runtime.backend_registry')
         registry.capability_summary=lambda *args,**kwargs:{'accelerators':accelerators}
         compute=ModuleType('flagquantum.compute')
@@ -18,9 +18,22 @@ class CapabilityTests(unittest.TestCase):
         def run(*args,options,**kwargs):
             if options.mode=='stabilizer':raise RuntimeError('Missing optional dependency')
             return SimpleNamespace(runtime={'mode':options.mode,'device':options.device},counts=[{'00':8}])
-        fq=SimpleNamespace(__file__=sdk_file,__version__='fixture',Circuit=lambda _:circuit,counts=lambda:None,ExecutionOptions=lambda **kwargs:SimpleNamespace(**kwargs),run=run)
+        fq=SimpleNamespace(__file__=sdk_file,__version__='fixture',Circuit=lambda _:circuit,counts=lambda:None,ExecutionOptions=options_class or (lambda **kwargs: SimpleNamespace(**kwargs)),run=run)
         with patch.dict(sys.modules,{'flagquantum.runtime.backend_registry':registry,'flagquantum.compute':compute}):
             return execution_capabilities(fq)
+
+    def test_legacy_mode_and_method_constructor_both_require_runtime_confirmation(self):
+        def legacy(*, mode, **kwargs):
+            return SimpleNamespace(mode=mode, **kwargs)
+
+        def renamed(*, method, **kwargs):
+            return SimpleNamespace(mode=method, **kwargs)
+
+        for constructor in (legacy, renamed):
+            with self.subTest(constructor=constructor):
+                row = self.report(options_class=constructor)['devices'][0]['methods'][0]
+                self.assertTrue(row['available'], row.get('reason'))
+                self.assertEqual(row['runtime']['mode'], row['id'])
 
     def test_qpu_catalog_only_inspects_local_modules_without_loading_providers(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -65,3 +65,13 @@ test("indentation leaves browser modifier shortcuts and IME composition alone", 
   ])
     assert.equal(isIndentShortcut({ ...event, ...extra }), false);
 });
+
+test("two-space indentation round trips selected lines", () => {
+  const source = "a\nb";
+  const edit = indent(source, 0, 3, false, 2);
+  assert.equal(edit.source, "  a\n  b");
+  assert.equal(
+    indent(edit.source, 0, edit.source.length, true, 2).source,
+    source,
+  );
+});

@@ -1,0 +1,103 @@
+.fq-workspace.fq-ui-controls .fq-studio {
+  & .fq-source-pane:not([hidden]):has(.fq-analysis) {
+    grid-template-rows: 40px minmax(96px, 1fr) auto 34px;
+  }
+  & .fq-analysis {
+    background: var(--wash);
+    border-top: 1px solid var(--rule);
+    max-height: min(30vh, 220px);
+    overflow: auto;
+    padding: 0 16px;
+    font-size: 12px;
+    color: var(--quiet);
+    & summary {
+      cursor: pointer;
+      padding: 9px 0;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    & summary span {
+      display: inline-block;
+      margin-left: 18px;
+      color: var(--quiet);
+      font-weight: 400;
+    }
+    & b {
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+    }
+    & [data-conflict="true"],
+    & [data-conflict="true"] b,
+    & button.fq-problem {
+      color: light-dark(#ae341c, #ffa993);
+    }
+    & button.fq-problem {
+      display: block;
+      height: auto;
+      min-height: 24px;
+      white-space: normal;
+      text-align: left;
+      padding: 3px 0;
+      background: none;
+      border: none;
+      box-shadow: none;
+      font-size: 12px;
+    }
+    & .fq-registers {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 4px;
+    }
+    & .fq-registers button {
+      display: flex;
+      gap: 8px;
+      align-items: baseline;
+      min-height: 32px;
+      padding: 4px 9px;
+      font-size: 12px;
+      max-width: 100%;
+      overflow: auto;
+      background: var(--paper);
+      box-shadow: none;
+    }
+    & .fq-registers button:hover {
+      border-color: var(--mark);
+    }
+    & small,
+    & span {
+      color: var(--quiet);
+      font-weight: 400;
+    }
+    & code {
+      color: var(--mark);
+      font-size: 11px;
+    }
+    & p {
+      font-size: 11px;
+      line-height: 1.5;
+      color: var(--quiet);
+      margin: 8px 0 10px;
+    }
+  }
+  & .fq-plan-undo {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: var(--mark);
+    padding: 8px 12px;
+    background: var(--wash);
+    margin-block: 8px;
+    font-size: 12px;
+  }
+  & .fq-plan-undo button {
+    margin-left: auto;
+  }
+  & .fq-explore .fq-plan-table button.fq-apply {
+    background: var(--mark);
+    color: var(--paper);
+    border-radius: 6px;
+    font-weight: 600;
+    padding-inline: 10px;
+  }
+}

@@ -22,6 +22,8 @@ def project_synthesis(ir, instructions):
             return {}
         if node.get('line') is not None and (type(node['line']) is not int or node['line'] < 1):
             return {}
+        if node.get("column") is not None and (type(node["column"]) is not int or node["column"] < 0):
+            return {}
         catalog[node['id']] = dict(node)
     origins = []
     for gate in ir.instructions:
@@ -76,5 +78,43 @@ def project_synthesis(ir, instructions):
             used.update(wires)
             registers.append({'name': name, 'wires': [mapping[w] for w in wires]})
     annotated = [{**gate, 'source_ids': list(keys)} for gate, keys in zip(instructions, origins)]
-    return {'instructions': annotated, 'hierarchy': root, 'registers': registers, 'synthesis_sources': list(catalog.values()),
+    for gate, item in zip(ir.instructions, annotated):
+        if gate.metadata.get("routing_phase") in ("forward", "restore"):
+            item["generated"] = "routing"
+        elif gate.metadata.get("flagquantum.synthesis.generated") == "input_preparation":
+            item["generated"] = "input_preparation"
+    # The existing hierarchy indexes the final sequence. Keep the pre-target
+    # tape separate so the Quantum view cannot mix the two index spaces.
+    def logical_snapshot():
+        import math
+        raw = manifest.get("logical_gates")
+        if not isinstance(raw, (list, tuple)) or not 0 < len(raw) <= 2000:
+            return {}
+        gates = []
+        for row in raw:
+            if not isinstance(row, Mapping):
+                return {}
+            name, wires = row.get("name"), row.get("wires")
+            params, ids = row.get("params"), row.get("source_ids")
+            if (not isinstance(name, str) or not 0 < len(name) <= 128
+                    or not isinstance(wires, (list, tuple)) or not wires
+                    or not all(type(w) is int and 0 <= w < ir.n_wires for w in wires)
+                    or not isinstance(params, Mapping)
+                    or not all(isinstance(k, str) and type(v) in (int,float) and abs(v) < math.inf for k,v in params.items())
+                    or not isinstance(ids, (list, tuple))
+                    or not all(isinstance(key, str) and key in catalog for key in ids)):
+                return {}
+            item = dict(name=name, wires=list(wires), params=dict(params), source_ids=list(ids))
+            if row.get("preparation") is True:
+                item["generated"] = "input_preparation"
+            gates.append(item)
+        data = {"synthesis_logical": gates}
+        ports = manifest.get("registers")
+        if isinstance(ports, Mapping) and ports and all(
+            isinstance(ws, (tuple, list)) and all(type(w) is int and 0 <= w < ir.n_wires for w in ws)
+            for ws in ports.values()
+        ):
+            data["synthesis_ports"] = sorted({w for ws in ports.values() for w in ws})
+        return data
+    return {**logical_snapshot(), 'instructions': annotated, 'hierarchy': root, 'registers': registers, 'synthesis_sources': list(catalog.values()),
             'logical_instructions': annotated}

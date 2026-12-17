@@ -1,0 +1,207 @@
+.fq-workspace .fq-synthesis-result {
+  container-type: inline-size;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  padding: 16px;
+  font-size: var(--control-text);
+  font-variant-numeric: tabular-nums;
+}
+.fq-synthesis-result small,
+.fq-compare-note,
+.fq-resource-heading label {
+  color: var(--quiet);
+  font-size: var(--label-text);
+  overflow-wrap: anywhere;
+}
+.fq-workspace .fq-synthesis-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 16px 0;
+}
+.fq-workspace .fq-synthesis-metrics > div {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  background: var(--wash);
+  border-radius: 8px;
+}
+.fq-workspace .fq-synthesis-metrics dt {
+  color: var(--quiet);
+}
+.fq-workspace .fq-synthesis-metrics dd {
+  color: var(--ink);
+  font-size: 20px;
+  font-weight: 600;
+}
+.fq-resource-heading,
+.fq-resource-heading label,
+.fq-gate-finder,
+.fq-gate-step,
+.fq-gate-choices {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.fq-resource-heading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.fq-resource-heading label {
+  white-space: nowrap;
+}
+.fq-workspace.fq-ui-controls :is(.fq-resource-heading, .fq-gate-finder) select {
+  height: 30px;
+  min-height: 30px;
+  max-width: min(280px, 55cqi);
+  min-width: 0;
+  width: auto;
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+.fq-resource-chart {
+  max-height: 230px;
+  overflow: auto;
+  margin: 8px 0 12px;
+}
+.fq-resource-chart [role="row"] {
+  display: grid;
+  grid-template-columns: minmax(48px, 1fr) 5fr;
+  gap: 10px;
+  align-items: center;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.fq-resource-chart[data-compare="true"] [role="row"] {
+  grid-template-columns: minmax(44px, 1fr) 2fr 2fr minmax(94px, 1fr);
+}
+.fq-resource-chart [role="row"]:first-child {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--paper);
+  font-size: 11px;
+  color: var(--quiet);
+}
+.fq-resource-chart [role="row"] > * {
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fq-resource-chart [role="row"] > *:first-child {
+  text-align: left;
+}
+.fq-resource-chart [role="cell"] {
+  position: relative;
+  isolation: isolate;
+  line-height: 22px;
+  padding-inline: 4px;
+}
+.fq-resource-chart i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--mark);
+  opacity: 0.17;
+  z-index: -1;
+  border-radius: 4px;
+}
+.fq-resource-chart :nth-child(3) > i {
+  background: var(--quiet);
+}
+.fq-resource-delta {
+  color: var(--quiet);
+  font-weight: 500;
+}
+.fq-resource-delta[data-direction="-1"] {
+  color: var(--success);
+}
+.fq-resource-delta[data-direction="1"] {
+  color: var(--mark);
+}
+@container (max-width:500px) {
+  .fq-workspace .fq-synthesis-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fq-resource-chart[data-compare="true"] [role="row"] {
+    gap: 3px;
+    grid-template-columns: 1fr 1fr 1fr 94px;
+  }
+}
+.fq-workspace.fq-ui-controls .fq-find-toggle,
+.fq-workspace.fq-ui-controls .fq-gate-finder button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: var(--control-radius);
+  font-size: var(--control-text);
+  min-height: 26px;
+  padding: 3px 7px;
+  white-space: nowrap;
+}
+.fq-workspace.fq-ui-controls .fq-find-toggle {
+  margin-left: auto;
+}
+.fq-workspace.fq-ui-controls
+  :is(
+    .fq-find-toggle[aria-expanded="true"],
+    .fq-gate-finder button[aria-pressed="true"],
+    .fq-gate-finder button:hover
+  ) {
+  background: var(--tint);
+  color: var(--mark);
+}
+.fq-gate-finder {
+  flex: none;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  background: var(--wash);
+  border-block: 1px solid var(--rule);
+  color: var(--quiet);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.fq-gate-choices {
+  overflow: auto;
+  flex: 1 1 132px;
+  gap: 5px;
+}
+.fq-gate-choices button span {
+  color: var(--quiet);
+}
+.fq-gate-step {
+  margin-left: auto;
+  gap: 4px;
+}
+.fq-gate-step button:first-of-type svg {
+  transform: rotate(180deg);
+}
+.fq-workspace .fq-circuit-symbol [data-circuit-selection="gate"] {
+  stroke: var(--mark);
+  stroke-width: 2.5px;
+}
+.fq-workspace.fq-ui-controls .fq-resource-chart .fq-inspect-gate {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  color: var(--mark);
+  background: transparent;
+  font-size: 12px;
+  padding: 0;
+  border: 0;
+  min-height: 22px;
+  height: auto;
+}
+.fq-workspace .fq-resource-chart .fq-inspect-gate:hover {
+  text-decoration: underline;
+}
+.fq-workspace .fq-wire-label {
+  fill: var(--quiet);
+}

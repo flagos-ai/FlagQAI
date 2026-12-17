@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("legacy synthesis navigation preserves Notebook, Python and chat drafts without executing", async ({
+test("Synthesis navigation preserves Notebook, Python and chat drafts without executing", async ({
   page,
 }) => {
   let submissions = 0;
@@ -54,6 +54,14 @@ test("legacy synthesis navigation preserves Notebook, Python and chat drafts wit
   await page.evaluate(() => {
     location.hash = "synthesis";
   });
+  await expect(page).toHaveURL(/#synthesis$/);
+  await expect(
+    page.getByRole("region", { name: "Synthesis workspace" }),
+  ).toBeVisible();
+  await rail.getByRole("button", { name: "Model", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Circuits & resources", exact: true })
+    .click();
   await expect(page).toHaveURL(/#model$/);
   await expect(
     page.getByRole("region", { name: "Compilation results", exact: true }),
@@ -61,8 +69,8 @@ test("legacy synthesis navigation preserves Notebook, Python and chat drafts wit
   await expect(editor).toHaveValue(pythonDraft);
   await expect(chat).toHaveValue("Keep this unsent question.");
   await expect(
-    rail.getByRole("button", { name: "SYNTHESIS", exact: true }),
-  ).toHaveCount(0);
+    rail.getByRole("button", { name: "Synthesis", exact: true }),
+  ).toBeVisible();
   await page
     .getByRole("group", { name: "Source language" })
     .getByRole("button", { name: "Notebook", exact: true })

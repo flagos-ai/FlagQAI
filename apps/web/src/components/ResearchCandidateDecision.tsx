@@ -1,3 +1,4 @@
+import { useLocale } from "./Locale";
 import { useEffect, useRef, useState } from "react";
 import {
   researchRunsAPI,
@@ -33,6 +34,7 @@ export function ResearchCandidateDecision({
   onChange: (run: ResearchRun) => void;
   onReload: () => void;
 }) {
+  const { t: tr } = useLocale();
   const [pending, setPending] = useState<{
     key: string;
     payload: CandidateDecision;
@@ -123,7 +125,7 @@ export function ResearchCandidateDecision({
             <h2>{title}</h2>
           </header>
           <p>
-            Run {run.id.slice(-8)} · Baseline revision {projectRevision}
+            {tr("Run")} {run.id.slice(-8)} · Baseline revision {projectRevision}
           </p>
           <p>
             Source <code title={sourceHash}>{sourceHash.slice(0, 12)}</code>
@@ -149,7 +151,7 @@ export function ResearchCandidateDecision({
           )}
           <footer>
             <button disabled={busy} onClick={close}>
-              Cancel
+              {tr("Cancel")}
             </button>
             <button
               className="primary"

@@ -1,3 +1,4 @@
+import { useLocale } from "./Locale";
 import { useEffect, useRef, useState } from "react";
 import { reproductionAPI, type Verification } from "../api/reproduction";
 import { pythonAPI, type PythonRun } from "../api/python-runs";
@@ -14,6 +15,7 @@ export function Reproduction({
   packageId?: string;
   archived?: ArchivedVerification[];
 }) {
+  const { t: tr } = useLocale();
   const [records, setRecords] = useState<Verification[]>([]),
     [error, setError] = useState(""),
     [loadError, setLoadError] = useState(""),
@@ -301,9 +303,9 @@ export function Reproduction({
                 <thead>
                   <tr>
                     <th>Artifact</th>
-                    <th>Circuit</th>
+                    <th>{tr("Circuit")}</th>
                     <th>Measurements</th>
-                    <th>Counts</th>
+                    <th>{tr("Counts")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -380,7 +382,7 @@ export function Reproduction({
           {logs && logs.id === record.run_id && (
             <details open>
               <summary>
-                Run {logs.id} · {logs.status}
+                {tr("Run")} {logs.id} · {logs.status}
               </summary>
               <pre>
                 {logs.logs.map((log) => log.text).join("") ||

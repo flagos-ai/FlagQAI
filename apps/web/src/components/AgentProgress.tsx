@@ -1,3 +1,4 @@
+import { useLocale } from "./Locale";
 import { useEffect, useRef, useState } from "react";
 import type {
   SessionTodoItem,
@@ -23,6 +24,7 @@ function Child({
   child: ChildActivity;
   sessionId?: string;
 }) {
+  const { t: tr } = useLocale();
   const [page, setPage] = useState<SubagentTranscriptPage | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -112,7 +114,7 @@ function Child({
         <div className="fq-child-history-actions">
           <button disabled={busy || !sessionId} onClick={() => void load()}>
             {busy
-              ? "Loading…"
+              ? tr("Loading…")
               : page
                 ? "Refresh transcript"
                 : "Load transcript"}

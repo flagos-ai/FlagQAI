@@ -1,7 +1,26 @@
 # Optional React quantum workspace
 
 This source application is enabled by the owner's explicit 2026-10-29 product decision.
-It is separate from the CLI release artifact and introduces no alternative Agent runtime.
+The Web workspace and optional Agent sidecars are separate from the native CLI
+release artifact. DeepSeek Harness remains the default backend.
+
+## Synthesis Studio
+
+Open Synthesis → Programs and choose Fourier transform, Polynomial or GHZ.
+Review the full generated script before running it on the selected compute node.
+The Source, Circuit and Concept views share the current program. Optimize offers
+plan comparison and Agent-assisted edits. Agent requests may consume provider
+credits. Optimization history is stored in the current browser origin.
+
+Gate highlighting requires a compiler that writes `flagquantum.synthesis-source.v1`
+and per-gate origins to the saved archive. The stock SDK at `0c88d5af` displays
+circuits without links and accepts only logical or line topology. For source
+links, rings, grids and custom chip edges, follow the
+[Studio SDK setup](../../packages/quantum-workspace/studio-sdk/README.md).
+CI checks the stock SDK first and uses the extension only on its Studio host.
+Logical gates, hardware layouts and calibration also depend on the selected
+SDK and the evidence present in each archive. A successful check of sampled
+inputs does not prove general unitary equivalence.
 
 ## Build and run locally
 
@@ -23,8 +42,11 @@ Open http://127.0.0.1:4187. `FQ_PORT=4188 pnpm web` selects another loopback por
 `pnpm web` checks prerequisites, reuses a healthy native Agent service on 4096 or
 starts the existing CLI's `flagqai serve`, then starts the workspace host. Ctrl-C
 stops only processes started by this launcher. Existing services are never killed
-or replaced. This entry sends no model prompt, installs no dependency and creates
-no alternative Agent runtime. `pnpm web --no-agent` starts only the workbench.
+or replaced. This entry sends no model prompt and installs no dependency.
+If Codex or Claude Code is installed, the launcher starts the external Agent
+service on an OS-assigned loopback port. DSH remains the default.
+Use `pnpm web --no-external-agent` for DSH only or `pnpm web --no-agent`
+to skip starting all Agent services.
 
 `pnpm web:doctor` checks assets, Node/Python, Agent readiness and the local `.fqx`
 reader without starting services. `pnpm web:doctor --probe` additionally checks
@@ -54,8 +76,9 @@ Use **View circuit** for the full Quantum view or select two saved archives for
 comparison. Output and circuit resources remember their heights independently.
 
 Constraint verification, compiler optimization and harmonic-grid examples are in
-**Templates**. The original upstream file tree stays in **Examples**. Old
-`#synthesis` links open Model's resource view. Notebook continues to display its
+**Templates**. The original upstream file tree stays in **Examples**. The
+`#synthesis` route opens Studio. Select **Circuits & resources** in Model to
+inspect the current run without leaving the editor. Notebook continues to display its
 own cell outputs and preserves independent drafts when switching views.
 
 Set `FQ_AGENT_SDK_PREFLIGHT=1` for a quantum workbench that requires a
@@ -135,12 +158,12 @@ The database remains a local computation history, not an Agent session log.
 
 ## Agent boundary
 
-The Agent panel connects through `packages/sdk` to the native FlagQAI local service.
+By default the Agent panel connects through `packages/sdk` to the native FlagQAI local service.
 Start `flagqai serve --port 4096`, then choose **Connect** in the dock. The Python
 workspace host proxies a bounded set of session APIs to loopback port 4096
 (`FQ_HARNESS_PORT` overrides it for isolated development). It restricts sessions to
 the repository working directory and rejects foreign origins. No model request is
-sent automatically, and provider credentials remain in the native Harness.
+sent automatically, and DSH provider credentials remain in the native Harness.
 
 Native `session.view` projections drive incremental replies, reasoning disclosures,
 tool arguments, live output, final results and rollback. Permission and question
@@ -920,6 +943,138 @@ Historical replay, Follow Off, failed runs and incomplete collection never trigg
 that automatic transition. Other cases offer **Compare results** for explicit
 selection. Coalesced follow navigation avoids intermediate page flashes, and a
 comparison stays open when later code/run notices arrive.
+
+### Optional Codex and Claude Code backends
+
+Run `pnpm web:install` after updating, then `pnpm web:build` and `pnpm web`.
+The launcher searches absolute PATH directories for `codex` and `claude`.
+Explicit executable paths take precedence. `pnpm web:doctor` reports discoveries
+without starting either CLI. Models & providers lists runtime and login readiness.
+If automatic startup fails, the workbench continues with DSH. For a fixed
+external service port, set `FQ_EXTERNAL_AGENT_PORT` to a free port distinct
+from the workbench and DSH ports. An occupied explicit port fails startup.
+Direct `serve.py` callers still manage their own Agent services.
+
+Selecting an Agent and clicking **Start new chat** opens a session
+owned by that backend. The Providers form accepts separate saved connections
+for DSH, Codex, and Claude Code. Saving a provider selects it and its first model
+for new chats on that backend. Existing chats retain their original provider route.
+
+- Codex requires a compatible `codex app-server` on PATH, or a binary selected
+  by `FQ_CODEX_EXECUTABLE`. Its saved gateways must support OpenAI Responses.
+  With no FlagQAI provider selected, it can use its existing native login.
+- Claude requires a separately installed Claude Code executable. The optional
+  Web dependency `@anthropic-ai/claude-agent-sdk` provides its server-side
+  `core` export. The Web install excludes the bundled platform executables.
+  Set `FQ_CLAUDE_SDK` to the entry point if installed apart from
+  the workspace. `FQ_CLAUDE_EXECUTABLE` can select an existing CLI binary.
+  Its gateways must support Anthropic Messages. Add the API key or gateway
+  token in Providers. The service also recognizes existing API credentials in
+  its environment when no FlagQAI provider has been selected.
+- External provider settings are private local files. Set
+  `FQ_EXTERNAL_PROVIDER_DIRECTORY` to keep them in a chosen directory outside
+  the Agent workspace. The service never returns saved keys in API responses.
+- Set `FQ_FLAGQUANTUM_MCP` to the installed FlagQuantum MCP executable when
+  it is absent from PATH. Both external backends use the local MCP server.
+- FlagQAI opens and resumes sessions created in this workbench. The external
+  backends currently support text turns, tool approvals, and cancellation.
+  The editor's automatic Agent-to-workbench actions and DSH provider/model
+  controls require DSH.
+
+The sidecar reuses the compiled CLI session projector and stores its history
+and delivery metadata beside the workspace database. `FQ_AGENT_SESSION_VIEW`
+can point to the compiled projector of an installed FlagQAI CLI.
+
+### Shared CLI, Web, and Desktop service
+
+The three clients use the same workspace API, Agent backend registry, saved
+providers, and server-owned sessions. Run `pnpm workspace:serve` to supervise
+the local service stack in the foreground. The CLI and macOS Desktop can also
+start the stack on demand. The launcher reuses an existing matching service.
+
+```sh
+pnpm workspace:cli --backends
+pnpm workspace:cli --backend codex
+pnpm workspace:cli --backend claude --session SESSION_ID
+pnpm workspace:desktop:build /absolute/path/to/FlagQAI.app
+```
+
+The CLI command wraps the installed FlagQAI CLI's `attach` frontend. It uses
+the shared workspace directory. Pass `--resource RESOURCE_ID` to attach to
+an already-open server session, or `--session SESSION_ID` to resume it when
+the session has no live resource. The Agent history in Web and Desktop lists
+sessions created by the CLI. UI drafts and preferences remain client-local.
+
+## Research mode
+
+With a connected DSH or Codex chat, select **Run → Research**. Set the maximum number of rounds, wall-clock minutes and estimated tokens. Send a single goal. For example, ask the Agent to compare independent readout flips at probabilities 0, 0.1, 0.2 and 0.5 on a three-qubit path using depth-one QAOA and a uniform control.
+
+The local workspace service manages one active study across Web and Desktop. Closing the window leaves it running. Use the Research bar under the editor to select a study, pause after a round, resume, cancel or download the report. On a service restart, interrupted studies are marked paused for review. A running Agent turn may need to be requested again. Check Python history if submission was interrupted. Errors consume rounds. The final summary may use another Agent turn. The token estimate counts UTF-8 bytes divided by three for study prompts, instructions and final replies. It excludes prior context, hidden reasoning and provider overhead. Checks happen between turns and a reply can exceed the estimate. Use provider limits for strict spending control.
+
+Research executes a restricted numerical Python subset on the selected Python runner. The runner must have FlagQuantum and PyTorch. The wrapper permits up to 10 qubits, 512 gates per circuit, 80 simulations and 80 emitted points per attempt. It checks the syntax tree and restricts calls. These checks do not provide OS-level process isolation. Use an isolated runner for untrusted workloads. Agent permissions remain those of the selected session. The Agent receives measurements and short failure diagnostics. The cut helper models independent classical readout flips after ideal simulation. Generated metrics and conclusions still require scientific review.
+
+Select Workspace to see project files, the editor, the Agent and the Research bar. On narrow windows toggle the Agent to reveal the editor. In **Experiments**, search by the eight-character study ID for saved Python runs. Reproduce is available for successful snapshots matching the current wrapper. Replays use the currently selected environment. The service stores the goal, supplied context, code, measurements and report data in the workspace studies database. The browser renders the HTML report from those records. The task picker lists the latest 100 studies.
+
+## Review disk changes
+
+Open a project or share a model, then select **Changes** in the header. The service observes existing UTF-8 Python and OpenQASM files up to 32 KiB in the current project tree and the linked shared model. It compares the last reviewed version with disk, including edits from other programs. The first observed version is the baseline. New files start with their first observed contents. This view does not track deletions or renames.
+
+Choose Accept or Reject for every changed block, then Apply choices. Accept file keeps the disk contents. Reject file writes the review base back to disk. Accept all and Reject all cover the pending files listed in the dialog. Concurrent changes invalidate the selection. A batch checks every revision before writing and attempts to revert completed writes on failure. Review is retrospective. External file tools can already have written the code before you open Changes.
+
+Select a file and a previous snapshot from Version history to preview and restore it. The workspace database retains up to 40 recent distinct observed revisions per file plus the review base. Edits between polls can be missed. Unsaved drafts stay in the editor. Draft comparison and Undo in draft operate only on browser drafts. Live diff compares streamed Python previews with the current editor and is read-only.
+
+## Synthesis chip profiles
+
+Open Synthesis → Constraints → Target chip. Select a preset or import a UTF-8
+JSON file up to 32 KiB. The profile library lives in this browser. Importing
+an existing name replaces its library entry. The generated Python script also
+includes the selected profile for reproducible runs.
+
+```json
+{
+  "name": "Example linear device",
+  "readout": [0.01, 0.02, 0.015],
+  "edges": [[0, 1, 0.004], [1, 2, 0.006]]
+}
+```
+
+Each readout index is a physical site. Supply 2–16 sites and a connected
+graph. Each undirected edge appears once as [site, site, two-qubit error].
+All rates are fractions from 0 to 1. The Pittsburgh preset averages the two
+readout error directions and uses the snapshot CZ error for each edge.
+
+Automatic placement evaluates the original numbering and up to one greedy
+connected ordering per starting site. The script compiles each distinct
+renumbered graph with FlagQuantum and minimizes the sum of one readout rate
+per circuit wire and one link rate per two-qubit instruction. Ties favor fewer
+two-qubit operations, then fewer total instructions. This heuristic excludes
+single-qubit errors and correlations. It provides neither a probability nor a
+global optimum guarantee. For the separate density-matrix simulation, choose
+No chip selected and enable Noise model.
+
+Mapping shows the circuit wire (W) to physical site (P) assignment from the
+run log. Circuit files keep the SDK wire order. Keep the mapping alongside
+the circuit when exporting. Explore compares automatic and original layouts
+under both compiler objectives. No device job is submitted.
+
+### Comparing devices
+
+Select a target chip in Constraints. In Explore, check additional devices to
+evaluate the same source under each profile. Each device gets four trials
+(width and depth, each with automatic and fixed placement), or eight with
+both gate bases enabled. Failed runs and incomplete placement records stay
+out of the ranking. The default ranking minimizes error cost to four decimal
+places, then routing SWAPs, width, depth, gates and two-qubit gates. Changing
+the priority moves the selected metric to the front. The chart compares only
+its two selected axes.
+
+Cross-chip estimates assume comparable calibration data. A synthetic profile
+is useful for testing the workflow. The chip score does not simulate a noisy
+output distribution. Use the separate snapshot simulation for TVD.
+
+Choose a baseline in the table and Compare on another row to inspect both
+mappings and the two gate sequences. Blue links are used by the compiled
+circuit. Amber highlights differences by wire number or instruction index.
 
 
 ### Automatic synthesis circuit collection

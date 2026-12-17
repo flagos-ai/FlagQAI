@@ -53,7 +53,7 @@ test("Follow Agent previews streamed Python without touching the draft or starti
   try {
     await writeFile(hold, "observe partial source");
     await writeFile(holdModel, "observe complete source");
-    await page.getByRole("button", { name: "EXECUTION", exact: true }).click();
+    await page.getByRole("button", { name: "Execution", exact: true }).click();
     await submit();
     await expect(page).toHaveURL(/#model$/);
     await expect(preview).toContainText("Agent writing Python · Read-only");

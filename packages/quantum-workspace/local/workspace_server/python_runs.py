@@ -48,7 +48,7 @@ class PythonRuns:
                 run['collection_status'] = 'failed'
                 collection_error(run, '', 'Service restarted before artifact collection completed. No task was resubmitted.')
                 self.store.put(run)
-        self.pool = ThreadPoolExecutor(max_workers=1)
+        self.pool = ThreadPoolExecutor(max_workers=2)
         self.lock = threading.RLock()
         self.active = {}
         self.recollecting = set()
@@ -149,7 +149,7 @@ with tempfile.TemporaryDirectory(prefix='fq-sdk-preflight-') as directory:
         return self.submit({'source': bundle['files'][bundle['entry']],
                             'name': data.get('name') or bundle['entry']}, bundle=bundle, checked=checked)
 
-    def submit(self, data, bundle=None, checked=None):
+    def submit(self, data, bundle=None, checked=None, *, isolated=False):
         diagnostic = self.validate(data.get('source'))
         # The selected runtime is authoritative for syntax (it may be newer than the host).
         environments = getattr(self.quantum, 'environments', None)
@@ -163,6 +163,8 @@ with tempfile.TemporaryDirectory(prefix='fq-sdk-preflight-') as directory:
         else:
             selected = self.settings
             environment = self.environment(selected)
+        if isolated and (selected.compute_transport != 'local' or not selected.macos_python_isolation):
+            raise ValueError('Automatic repair requires the isolated local macOS runner.')
         synthesis = None
         if data.get('synthesis_path') is not None:
             from .synthesis_files import snapshot
@@ -393,7 +395,11 @@ with tempfile.TemporaryDirectory(prefix='fq-sdk-preflight-') as directory:
                         run['truncated'] = True
                 elif event['type'] == 'runtime': run['runtime'] = event
                 elif event['type'] == 'phase': run['phase'] = event['phase']
-                elif event['type'] == 'synthesis-capture': run['automatic_capture'] = {'files': event['files']}
+                elif event['type'] == 'synthesis-capture':
+                    run['automatic_capture'] = {'files': event['files']}
+                    layouts = event.get('layouts')
+                    if isinstance(layouts, dict) and len(json.dumps(layouts)) <= 4096:
+                        run['automatic_capture']['layouts'] = layouts
                 elif event['type'] == 'artifact': artifact = event['value']
                 elif event['type'] == 'artifact-error':
                     collection_error(run, event.get('name', ''), event['message'])

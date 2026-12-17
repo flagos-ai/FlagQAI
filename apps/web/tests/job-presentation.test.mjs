@@ -112,3 +112,31 @@ test("state search matches saved keys literally without changing original counts
   );
   assert.equal(JSON.stringify(counts), before);
 });
+
+test("source and status grouping preserve filtered rows, and ties are explicit", async () => {
+  const { leadingState } = await import("../src/state/job-presentation.ts");
+  const jobs = [
+    { id: "a", name: "a", status: "failed" },
+    { id: "b", name: "b", status: "completed", experiment: { python_run: {} } },
+    {
+      id: "c",
+      name: "c",
+      status: "completed",
+      experiment: { filename: "test.fqx" },
+    },
+  ];
+  assert.deepEqual(
+    jobGroups(jobs, "", "all", new Date(), "source").map(([label]) => label),
+    ["Circuit runs", "Python", "Imported .fqx"],
+  );
+  assert.equal(
+    jobGroups(jobs, "", "completed", new Date(), "status")[0][1].length,
+    2,
+  );
+  assert.deepEqual(leadingState({ "00": 10, "01": 10, 11: 4 }), {
+    state: "00",
+    ties: 2,
+    peak: 10,
+  });
+  assert.equal(leadingState({}), null);
+});

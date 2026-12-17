@@ -12,3 +12,18 @@ export async function workspaceAgentConfig(
     throw new Error("Cannot load the local Agent workspace configuration.");
   return response.json();
 }
+
+export async function providerLatency(
+  agent: string,
+  route: string,
+  model: string,
+) {
+  const response = await fetch("/api/agent/provider-latency", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ agent, route, model }),
+    signal: AbortSignal.timeout(70000),
+  });
+  const data = await response.json();
+  return { ok: response.ok, firstTextMs: data.firstTextMs, error: data.error };
+}

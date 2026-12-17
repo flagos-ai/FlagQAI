@@ -16,6 +16,7 @@ test("library view and creation preserve drafts and never submit work", async ({
       .map((item) => item.id)
       .sort();
   const before = await runs();
+  await page.getByRole("button", { name: "Models", exact: true }).click();
   await page.getByRole("button", { name: "Examples", exact: true }).click();
   await page.reload();
   await expect(

@@ -3,9 +3,11 @@ import type { CompiledProgram } from "../contracts/quantum-workspace";
 export function CircuitSources({
   compiled,
   ids,
+  offset = 0,
 }: {
   compiled: CompiledProgram;
   ids?: string[];
+  offset?: number;
 }) {
   if (!ids?.length) return null;
   const sources = compiled.synthesis_sources?.filter((source) =>
@@ -25,7 +27,10 @@ export function CircuitSources({
           <li key={source.id}>
             {source.operation || source.label || source.id}
             {source.action ? ` · ${source.action}` : ""}
-            {source.line ? ` · captured source line ${source.line}` : ""}
+            {source.line && source.line > offset
+              ? ` · ${offset ? "source" : "captured source"} line ${source.line - offset}`
+              : ""}
+            {source.column && source.line ? " · col " + source.column : null}
           </li>
         ))}
       </ul>

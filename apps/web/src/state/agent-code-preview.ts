@@ -16,7 +16,7 @@ export type AgentCodePreview = {
 
 // Decode complete characters from an unfinished JSON string. Never evaluate
 // model output, invent missing characters, or parse nested strings as fields.
-function stringAt(text: string, start: number) {
+export function stringAt(text: string, start: number) {
   if (text[start] !== '"') return;
   let value = "",
     i = start + 1;

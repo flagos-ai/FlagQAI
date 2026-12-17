@@ -82,9 +82,9 @@ run bindings, and changed project dependencies prevent a current-version label.
 
 The output dock remembers its selected view. Circuit resources have an independent
 remembered height, while Output retains its compact mode and manual height.
-The old Synthesis navigation item and compiler sidebar are removed. Legacy
-`#synthesis` links select Model's resource view; verification and scientific
-examples live in Templates. See
+The Synthesis navigation item and `#synthesis` links open Studio. Model keeps
+its own resource panel selection. Verification and scientific examples are
+also available in Templates. See
 [Model compilation acceptance](../acceptance/MODEL_COMPILATION_WORKSPACE_2026-11-25.md).
 
 Quantum's library uses compact snapshot rows with name/time, qubits/depth, and

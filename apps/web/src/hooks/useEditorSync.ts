@@ -1,3 +1,4 @@
+import { useDiskReviews } from "./useDiskReviews";
 import { projectsAPI } from "../api/projects";
 import { useEffect, useRef, useState } from "react";
 import { editorFiles } from "../api/editor-files";
@@ -79,6 +80,7 @@ export function useEditorSync(
       setSharing(false);
     }
   };
-  return { share, sharing, error };
+  const reviews = useDiskReviews(state, dispatch);
+  return { share, sharing, error, reviews };
 }
 export type EditorSync = ReturnType<typeof useEditorSync>;

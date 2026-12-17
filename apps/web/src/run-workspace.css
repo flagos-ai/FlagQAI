@@ -1,0 +1,121 @@
+.fq-run-overview,
+.fq-shot-presets,
+.fq-workspace.fq-ui-controls .fq-run-again,
+.fq-workspace.fq-ui-controls .fq-job-group button {
+  display: flex;
+  align-items: center;
+  gap: var(--panel-gap);
+  font-size: var(--control-text);
+}
+.fq-run-overview,
+.fq-shot-presets {
+  flex-wrap: wrap;
+  color: var(--quiet);
+  margin-bottom: 12px;
+}
+.fq-run-overview {
+  justify-content: space-between;
+  gap: 10px;
+}
+.fq-run-overview > div {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.fq-run-overview strong {
+  font-size: 17px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.fq-run-overview small {
+  font-size: 12px;
+}
+.fq-run-overview > span {
+  background: var(--paper);
+  padding: 5px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  overflow-wrap: anywhere;
+}
+.fq-shot-presets {
+  margin: 20px 0 10px;
+}
+.fq-shot-presets strong {
+  color: var(--ink);
+  margin-right: 5px;
+}
+.fq-workspace.fq-ui-controls :is(.fq-shot-presets button, .fq-run-again) {
+  border-radius: var(--control-radius);
+  font-size: var(--control-text);
+  min-height: 30px;
+  padding: 5px 11px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+}
+.fq-workspace.fq-ui-controls
+  :is(
+    .fq-shot-presets button[aria-pressed="true"],
+    .fq-shot-presets button:hover,
+    .fq-run-again:hover
+  ) {
+  color: var(--mark);
+  background: var(--tint);
+  border-color: var(--mark);
+}
+.fq-workspace.fq-ui-controls .fq-execution-settings input[aria-invalid="true"] {
+  border-color: light-dark(#b63526, #ff928a);
+}
+.fq-workspace .fq-execution-settings [role="alert"] {
+  font-size: 12px;
+  color: light-dark(#9d3224, #ffb4ad);
+}
+.fq-workspace.fq-ui-controls .fq-jobs-search label {
+  flex-basis: 100%;
+  min-height: 32px;
+}
+.fq-workspace.fq-ui-controls .fq-jobs-search select {
+  flex: 1 1 100px;
+  padding-right: 24px;
+  height: 32px;
+}
+.fq-workspace .fq-jobs-list .fq-job-group {
+  padding: 0;
+  margin: 5px 0;
+}
+.fq-workspace.fq-ui-controls .fq-job-group button {
+  width: 100%;
+  justify-content: flex-start;
+  color: var(--quiet);
+  background: transparent;
+  border: 0;
+  min-height: 28px;
+  padding: 4px 7px;
+  font-weight: 550;
+  border-radius: var(--control-radius);
+}
+.fq-workspace.fq-ui-controls .fq-job-group button:hover {
+  background: var(--tint);
+  color: var(--mark);
+}
+.fq-job-group button[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.fq-job-group button span {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+}
+.fq-jobs-no-match button {
+  display: block;
+  margin-top: 8px;
+}
+.fq-workspace .fq-jobs-redesign .fq-job-metrics .fq-leading-state dd {
+  font-family: ui-monospace, monospace;
+  font-size: 17px;
+  letter-spacing: 0;
+}
+.fq-leading-state small {
+  color: var(--mark);
+  font-size: 12px;
+}

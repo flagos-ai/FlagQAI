@@ -1,3 +1,4 @@
+import { useLocale } from "./Locale";
 import { useResearchRuns } from "../hooks/useResearchRuns";
 import type { ResearchRunSummary } from "../api/research-runs";
 import type { WorkspaceAction } from "../contracts/quantum-workspace";
@@ -15,6 +16,7 @@ export function ResearchRunList({
   dispatch: React.Dispatch<WorkspaceAction>;
   empty?: React.ReactNode;
 }) {
+  const { t: tr } = useLocale();
   const { runs, error, reload } = useResearchRuns(selectedId);
   const term = query.trim().toLowerCase();
   const visible = runs.filter(
@@ -44,7 +46,7 @@ export function ResearchRunList({
         <p className="fq-jobs-no-match" role="alert">
           {error}{" "}
           <button className="link" onClick={reload}>
-            Retry
+            {tr("Retry")}
           </button>
         </p>
       )}

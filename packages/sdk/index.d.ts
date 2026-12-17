@@ -109,6 +109,7 @@ export interface ProviderDraft {
   apiKey?: string;
 }
 export interface ProviderState {
+  active?: string | null;
   available: boolean;
   ready: boolean;
   catalog: Array<{ route: string; label: string }>;
@@ -268,9 +269,9 @@ export interface FlagQaiClient {
   readonly baseUrl: string;
   health(options?: RequestOptions): Promise<Health>;
   listBackends(options?: RequestOptions): Promise<BackendResource[]>;
-  listProviders(options?: RequestOptions): Promise<ProviderState>;
-  discoverProviderModels(input: ProviderDraft, options?: RequestOptions): Promise<Array<{ id: string; name?: string; contextWindow?: number; maxTokens?: number }>>;
-  configureProvider(input: ProviderDraft & { models: string[] }, options?: RequestOptions): Promise<ProviderResource>;
+  listProviders(options?: RequestOptions & { backendId?: string }): Promise<ProviderState>;
+  discoverProviderModels(input: ProviderDraft, options?: RequestOptions & { backendId?: string }): Promise<Array<{ id: string; name?: string; contextWindow?: number; maxTokens?: number }>>;
+  configureProvider(input: ProviderDraft & { models: string[] }, options?: RequestOptions & { backendId?: string }): Promise<ProviderResource>;
   listSessionModels(id: string, options?: RequestOptions): Promise<{ available: boolean; current?: { provider?: string; model: string }; models: Array<{ provider?: string; id: string; label: string }> }>;
   switchSessionModel(id: string, input: { provider?: string; model: string }, options?: RequestOptions): Promise<SessionResource>;
   listSessions(options?: RequestOptions): Promise<SessionCatalogResource[]>;

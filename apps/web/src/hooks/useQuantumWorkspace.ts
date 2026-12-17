@@ -50,6 +50,18 @@ export function useQuantumWorkspace() {
       live = false;
     };
   }, []);
+  // Resolve IDs only after local archives or job history have loaded. Never
+  // silently substitute the editor draft for an unavailable execution source.
+  useEffect(() => {
+    const id = state.pendingCircuitId;
+    if (!id || state.page !== "execution" || state.busy) return;
+    if (state.programs.some(program => program.id === id)) {
+      dispatch({ type: "execution-circuit", id });
+    } else if (id.startsWith("job-circuit:")) {
+      const job = state.jobs.find(item => "job-circuit:" + item.id === id);
+      if (job) dispatch({ type: "prepare-rerun", id: job.id, created: Date.now(), restore: true });
+    }
+  }, [state.page, state.busy, state.pendingCircuitId, state.jobs, state.programs]);
   const [backupStatus, setBackupStatus] = useState<BackupStatus>({
     saved: true,
   });
@@ -77,12 +89,8 @@ export function useQuantumWorkspace() {
       const hash = location.hash.slice(1);
       dispatch({
         type: "navigate",
-        page:
-          hash === "synthesis"
-            ? "synthesis"
-            : restoreWorkspace(workspaceStorage, hash).page,
+        page: restoreWorkspace(workspaceStorage, hash).page,
       });
-      if (hash === "synthesis") history.replaceState(null, "", "#model");
     };
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);

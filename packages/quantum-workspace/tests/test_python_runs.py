@@ -40,6 +40,12 @@ class PythonRunCase(unittest.TestCase):
 
 
 class PythonTests(PythonRunCase):
+    def test_repair_requires_isolation_before_submission(self):
+        with patch.object(self.runs.pool, 'submit') as submit:
+            with self.assertRaisesRegex(ValueError, 'isolated local'):
+                self.runs.submit({'source': 'print(42)'}, isolated=True)
+            submit.assert_not_called()
+
     def test_phase_reader_ignores_symlinks_and_oversized_progress_files(self):
         for setup in (
             "Path('.synthesis-stage.json').write_text('{\"phase\":\"computing\"}' + ' ' * 300)",
@@ -451,6 +457,25 @@ program = synth.synthesize(polynomial, inputs={"x": synth.UInt(1), "y": synth.UI
         self.assertEqual([item['filename'] for item in run['experiments']], ['chosen.fqx'])
         saved = self.runs.experiments.get(run['experiments'][0]['id'])['program']
         self.assertEqual(saved['experiment']['python_run']['capture_method'], 'explicit')
+
+    def test_explicit_plan_uses_physical_registers_without_inventing_origins(self):
+        source = self.SOURCE.replace('max_qubits=16', 'max_qubits=16, topology="line"')
+        source += """layout = program.selection.selected.target.layout
+import json
+print(json.dumps({k: [layout.physical_of(w) for w in v] for k, v in program.registers.items()}))
+fq.save('mapped.fqx', program.execution)
+"""
+        run = self.wait(self.runs.submit({'source': source})['id'])
+        self.assertEqual(len(run['experiments']), 1, run)
+        compiled = self.runs.experiments.get(run['experiments'][0]['id'])['program']['compiled']
+        expected = json.loads(''.join(log['text'] for log in run['logs'] if log['stream'] == 'stdout'))
+        self.assertEqual({r['name']: r['wires'] for r in compiled['registers']}, expected)
+
+    def test_registers_require_the_exact_digest_and_disjoint_bounded_wires(self):
+        from workspace_server.experiments import captured_registers
+        for ports in ({'x': [0, 0]}, {'x': [True]}, {'x': [2]}, {'x': [0], 'y': [0]}, {'x': []}):
+            self.assertEqual(captured_registers({'layouts': {'a': ports}}, 'a', 2), [])
+        self.assertEqual(captured_registers({'layouts': {'a': {'x': [0]}}}, 'b', 2), [])
 
     def test_capture_error_does_not_fail_successful_research_code(self):
         source = "from flagquantum import synth\nsynth.Program.execution = property(lambda self: (_ for _ in ()).throw(ValueError('injected capture failure')))\n" + self.SOURCE + "print('research completed')\n"

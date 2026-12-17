@@ -57,7 +57,7 @@ fq.save("value-only.fqx", state.plan, result=value_only)
   }
 
   await page.reload();
-  await page.getByRole("button", { name: "JOBS", exact: true }).click();
+  await page.getByRole("button", { name: "Jobs", exact: true }).click();
   const returnedValue = page
     .locator("details")
     .filter({ has: page.getByText("Returned value", { exact: true }) });
@@ -81,6 +81,6 @@ fq.save("value-only.fqx", state.plan, result=value_only)
   await page.reload();
   await expect(returnedValue.locator("pre")).toContainText("0.625");
   expect(await runIds()).toEqual([...before, id].sort());
-  await page.getByRole("button", { name: "MODEL", exact: true }).click();
+  await page.getByRole("button", { name: "Model", exact: true }).click();
   await expect(editor).toHaveValue(draft);
 });

@@ -1,3 +1,4 @@
+import { useLocale } from "./Locale";
 import { useState } from "react";
 import type {
   WorkspaceAction,
@@ -16,10 +17,11 @@ export function EditorResultsTabs({
   onChange,
   outputLabel = "Output",
 }: {
-  value: "output" | "compilation";
+  value: "output" | "compilation" | undefined;
   onChange: (value: "output" | "compilation") => void;
   outputLabel?: string;
 }) {
+  const { chinese } = useLocale();
   return (
     <div
       className="fq-editor-result-tabs"
@@ -36,7 +38,7 @@ export function EditorResultsTabs({
         aria-pressed={value === "compilation"}
         onClick={() => onChange("compilation")}
       >
-        Circuits & resources
+        {chinese ? "电路与资源" : "Circuits & resources"}
       </button>
     </div>
   );

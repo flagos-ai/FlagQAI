@@ -1,6 +1,9 @@
 """Fixed SDK-side probes. Never contact a QPU, scheduler or model provider."""
 
 def execution_capabilities(fq):
+    # The SDK renamed the constructor argument. Runtime evidence still uses mode.
+    from inspect import signature
+    method_key = 'method' if 'method' in signature(fq.ExecutionOptions).parameters else 'mode'
     try:
         from flagquantum.runtime.backend_registry import capability_summary
         capabilities = dict(capability_summary('pytorch', refresh=True))
@@ -24,7 +27,7 @@ def execution_capabilities(fq):
             row = {'id':method, 'label':name, 'available':False}
             try:
                 result = fq.run(fq.Circuit(2).h(0).cx(0, 1), outputs=fq.counts(),
-                    options=fq.ExecutionOptions(mode=method, backend='pytorch', device=device,
+                    options=fq.ExecutionOptions(**{method_key: method}, backend='pytorch', device=device,
                         shots=8, seed=42, precision='complex64', allow_backend_fallback=False))
                 runtime = dict(result.runtime)
                 if runtime.get('mode') != method:

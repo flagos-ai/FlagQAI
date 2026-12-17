@@ -1,6 +1,19 @@
 /** Original navigation drawings authored for FlagQuantum; no third-party assets. */
 export function Icon({ name }: { name: string }) {
   const shapes: Record<string, React.ReactNode> = {
+    queue: (
+      <>
+        <path d="M4 6h16M4 12h9M4 18h7" />
+        <circle cx="18" cy="16" r="4" />
+        <path d="M18 14v2l1 1" />
+      </>
+    ),
+    plus: <path d="M5 12h14M12 5v14" />,
+    compare: <path d="M4 19V9m5 10V4m6 15v-7m5 7V7" />,
+    layers: <path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5" />,
+    experiments: (
+      <path d="M9 3h6M10 3v6L4 19q-1 2 2 2h12q3 0 2-2L14 9V3M7 14h10M11 17h.1" />
+    ),
     agent: (
       <>
         <path d="M5 4.5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-5 3v-3H5a2 2 0 0 1-2-2v-10a2 2 0 0 1 2-2Z" />
@@ -14,18 +27,13 @@ export function Icon({ name }: { name: string }) {
       </>
     ),
     synthesis: (
-      <>
-        <path d="M4 4h16M6.5 9h11M9 14h6M12 14v7m-3-3 3 3 3-3" />
-        <path d="M4 3v2m16-2v2M6.5 8v2m11-2v2M9 13v2m6-2v2" />
-      </>
+      <path d="m12 3 9 4.5-9 4.5-9-4.5zM3 12l9 4.5 9-4.5M3 16.5l9 4.5 9-4.5" />
     ),
     program: (
       <>
-        <path d="M3 6h4m6 0h8M3 12h18M3 18h11m6 0h1M17 12v3" />
-        <rect x="7" y="3" width="6" height="6" rx="1" />
-        <circle cx="17" cy="12" r="1.5" fill="currentColor" stroke="none" />
-        <circle cx="17" cy="18" r="3" />
-        <path d="M15.5 18h3M17 16.5v3" />
+        <ellipse cx="12" cy="12" rx="11.5" ry="4.5" transform="rotate(45 12 12)" />
+        <ellipse cx="12" cy="12" rx="11.5" ry="4.5" transform="rotate(-45 12 12)" />
+        <circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" />
       </>
     ),
     execution: (

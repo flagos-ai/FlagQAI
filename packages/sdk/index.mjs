@@ -162,6 +162,10 @@ export function createFlagQaiClient(options = {}) {
     signal,
   });
 
+  const providersPath = (backendId) => backendId && backendId !== "dsh"
+    ? `${API_PREFIX}/backends/${encodeURIComponent(backendId)}/providers`
+    : `${API_PREFIX}/providers`;
+
   return Object.freeze({
     baseUrl: baseUrl.href.replace(/\/$/, ""),
     async health(options = {}) {
@@ -171,13 +175,13 @@ export function createFlagQaiClient(options = {}) {
       return (await jsonRequest(`${API_PREFIX}/backends`, 200, { signal: options.signal })).backends;
     },
     async listProviders(options = {}) {
-      return jsonRequest(`${API_PREFIX}/providers`, 200, { signal: options.signal });
+      return jsonRequest(providersPath(options.backendId), 200, { signal: options.signal });
     },
     async discoverProviderModels(input, options = {}) {
-      return (await jsonRequest(`${API_PREFIX}/providers/discover`, 200, jsonBody(input, options.signal))).models;
+      return (await jsonRequest(providersPath(options.backendId) + "/discover", 200, jsonBody(input, options.signal))).models;
     },
     async configureProvider(input, options = {}) {
-      return (await jsonRequest(`${API_PREFIX}/providers`, 201, jsonBody(input, options.signal))).provider;
+      return (await jsonRequest(providersPath(options.backendId), 201, jsonBody(input, options.signal))).provider;
     },
     async listSessionModels(id, options = {}) {
       return jsonRequest(`${API_PREFIX}/sessions/${encodeURIComponent(id)}/models`, 200, { signal: options.signal });

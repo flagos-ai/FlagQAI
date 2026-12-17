@@ -1,3 +1,4 @@
+import { useLocale } from "./Locale";
 import { useRef, useState } from "react";
 import type { SessionCatalogResource } from "../../../../packages/sdk/index.d.ts";
 import { Modal } from "./Modal";
@@ -16,6 +17,7 @@ export function AgentHistory({
   agent: AgentConversation;
   onClose: () => void;
 }) {
+  const { t: tr } = useLocale();
   const history = useAgentHistory(),
     [query, setQuery] = useState(""),
     [selected, setSelected] = useState(""),
@@ -34,11 +36,63 @@ export function AgentHistory({
     !!Object.keys(agent.view.questions).length;
   const key = (s: { backendId: string; sessionId: string }) =>
     JSON.stringify([s.backendId, s.sessionId]);
+  type Mark = { pinned?: boolean; group?: string };
+  const storageKey = "fq-agent-organize-v1:" + agent.cwd;
+  const [marks, setMarks] = useState<Record<string, Mark>>(() => {
+    try {
+      const data = JSON.parse(localStorage.getItem(storageKey) ?? "{}");
+      return Object.fromEntries(
+        Object.entries<Mark>(data).filter(
+          ([, v]) =>
+            v &&
+            typeof v === "object" &&
+            (!v.group || typeof v.group === "string"),
+        ),
+      );
+    } catch {
+      return {};
+    }
+  });
+  const [saveError, setSaveError] = useState(false);
+  const [group, setGroup] = useState("");
+  const [grouping, setGrouping] = useState<{
+    id: string;
+    value: string;
+  } | null>(null);
+  function updateMark(id: string, patch: Mark) {
+    const next = { ...marks, [id]: { ...marks[id], ...patch } };
+    if (!next[id].group && !next[id].pinned) delete next[id];
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next));
+      setSaveError(false);
+    } catch {
+      setSaveError(true);
+      return;
+    }
+    setMarks(next);
+    setGrouping(null);
+    if (patch.group !== undefined) setGroup("");
+  }
   const hidden = new Set(history.trash.map(key)),
     all = filterSessionHistory(history.sessions, "", agent.cwd);
-  const sessions = filterSessionHistory(all, query, agent.cwd).filter(
-      (item) => hidden.has(key(item)) === showTrash,
+  const groups = Array.from(
+    new Set(
+      all
+        .map((item) => marks[key(item)]?.group)
+        .filter((g): g is string => !!g),
     ),
+  ).sort();
+  const sessions = filterSessionHistory(all, query, agent.cwd)
+      .filter(
+        (item) =>
+          hidden.has(key(item)) === showTrash &&
+          (showTrash || !group || marks[key(item)]?.group === group),
+      )
+      .sort((a, b) =>
+        showTrash
+          ? 0
+          : Number(!!marks[key(b)]?.pinned) - Number(!!marks[key(a)]?.pinned),
+      ),
     chosen = sessions.find((s) => key(s) === selected);
   const rename = async () => {
     if (
@@ -51,67 +105,90 @@ export function AgentHistory({
   };
   return (
     <Modal
-      className="fq-agent-settings-dialog fq-agent-history-dialog"
+      className="fq-agent-history-dialog"
       label="Resume Agent session"
       onClose={onClose}
       initialFocus={search}
     >
       <header>
-        <h2>Conversations</h2>
+        <h2>{tr("Conversations")}</h2>
         <CloseButton label="Close session history" onClick={onClose} />
       </header>
-      <p>
-        Native FlagQAI history for this workspace. Switching preserves the model
-        editor and its draft.
-      </p>
-      <nav aria-label="History views">
-        <button
-          aria-pressed={!showTrash}
-          className={!showTrash ? "selected" : ""}
-          onClick={() => {
-            setShowTrash(false);
-            setSelected("");
-            setEditing(null);
-          }}
-        >
-          History
-        </button>
-        <button
-          aria-pressed={showTrash}
-          className={showTrash ? "selected" : ""}
-          onClick={() => {
-            setShowTrash(true);
-            setSelected("");
-            setEditing(null);
-          }}
-        >
-          Trash ({all.filter((item) => hidden.has(key(item))).length})
-        </button>
-      </nav>
-      {showTrash && (
-        <p>
-          Web Trash hides entries from this workspace's History. Original
-          FlagQAI records remain intact; restore them here.
+      <div className="fq-history-toolbar">
+        <nav aria-label="History views">
+          <button
+            aria-pressed={!showTrash}
+            className={!showTrash ? "selected" : ""}
+            onClick={() => {
+              setShowTrash(false);
+              setSelected("");
+              setEditing(null);
+            }}
+          >
+            {tr("History")}
+          </button>
+          <button
+            aria-pressed={showTrash}
+            className={showTrash ? "selected" : ""}
+            onClick={() => {
+              setShowTrash(true);
+              setGrouping(null);
+              setGroup("");
+              setSelected("");
+              setEditing(null);
+            }}
+          >
+            Trash ({all.filter((item) => hidden.has(key(item))).length})
+          </button>
+        </nav>
+        <div className="fq-history-search">
+          <label>
+            <span className="fq-sr-only">{tr("Search conversations")}</span>
+            <input
+              ref={search}
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={tr("Search conversations")}
+            />
+          </label>
+          <button
+            disabled={history.loading || history.mutating}
+            onClick={() => void history.refresh()}
+          >
+            {tr("Refresh history")}
+          </button>
+        </div>
+      </div>
+      {saveError && (
+        <p role="alert">
+          Cannot save conversation preferences in this browser.
         </p>
       )}
-      <div className="fq-history-search">
-        <label>
-          Search conversations
-          <input
-            ref={search}
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Title, model, backend or session ID"
-          />
-        </label>
-        <button
-          disabled={history.loading || history.mutating}
-          onClick={() => void history.refresh()}
-        >
-          Refresh history
-        </button>
-      </div>
+      {!showTrash && (
+        <div className="fq-history-groups">
+          <select
+            aria-label="Filter by group"
+            value={group}
+            onChange={(e) => {
+              setGroup(e.target.value);
+              setSelected("");
+              setGrouping(null);
+            }}
+          >
+            <option value="">All groups</option>
+            {groups.map((g) => (
+              <option key={g}>{g}</option>
+            ))}
+          </select>
+          <datalist id="fq-history-groups">
+            {groups.map((g) => (
+              <option key={g} value={g} />
+            ))}
+          </datalist>
+          <small>Pins and groups are saved in this browser.</small>
+        </div>
+      )}
       {(history.error || agent.error) && (
         <p role="alert" className="fq-settings-error">
           {history.error || agent.error}
@@ -127,8 +204,10 @@ export function AgentHistory({
       )}
       <div
         className="fq-history-list"
-        role="radiogroup"
-        aria-label="Previous Agent conversations"
+        role={showTrash ? "region" : "radiogroup"}
+        aria-label={
+          showTrash ? "Trashed conversations" : "Previous Agent conversations"
+        }
       >
         {sessions.map((item) => {
           const reason = showTrash
@@ -148,7 +227,11 @@ export function AgentHistory({
             ),
             isEditing = editing && key(editing.item) === key(item);
           return (
-            <div key={key(item)} className="fq-history-row">
+            <div
+              key={key(item)}
+              className="fq-history-row"
+              data-selected={selected === key(item)}
+            >
               <label className={reason ? "unavailable" : ""} title={reason}>
                 <input
                   type="radio"
@@ -163,20 +246,44 @@ export function AgentHistory({
                 <span>
                   <strong>{item.title || "Untitled conversation"}</strong>
                   <small>
+                    {marks[key(item)]?.group && marks[key(item)].group + " · "}
                     {item.backendId}
                     {item.model ? " · " + item.model : ""}
-                    {item.branch ? " · " + item.branch : ""} · {item.kind}
+                    {item.branch ? " · " + item.branch : ""}
                   </small>
                   <small>
                     {item.updatedAt
                       ? new Date(item.updatedAt).toLocaleString()
-                      : "Update time unavailable"}{" "}
-                    · <code>{item.sessionId}</code>
+                      : "Update time unavailable"}
                   </small>
                   {reason && <small>{reason}</small>}
                 </span>
               </label>
-              {isEditing ? (
+              {grouping?.id === key(item) ? (
+                <form
+                  className="fq-history-rename"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    updateMark(grouping.id, { group: grouping.value.trim() });
+                  }}
+                >
+                  <input
+                    autoFocus
+                    list="fq-history-groups"
+                    maxLength={40}
+                    aria-label="Group name"
+                    placeholder="Leave blank to ungroup"
+                    value={grouping.value}
+                    onChange={(e) =>
+                      setGrouping({ ...grouping, value: e.target.value })
+                    }
+                  />
+                  <button type="button" onClick={() => setGrouping(null)}>
+                    {tr("Cancel")}
+                  </button>
+                  <button type="submit">Save group</button>
+                </form>
+              ) : isEditing ? (
                 <div className="fq-history-rename">
                   <input
                     autoFocus
@@ -213,6 +320,31 @@ export function AgentHistory({
                 </div>
               ) : (
                 <div className="fq-history-actions">
+                  {!showTrash && (
+                    <>
+                      <button
+                        aria-pressed={!!marks[key(item)]?.pinned}
+                        onClick={() =>
+                          updateMark(key(item), {
+                            pinned: !marks[key(item)]?.pinned,
+                          })
+                        }
+                      >
+                        {marks[key(item)]?.pinned ? "Unpin" : "Pin"}
+                      </button>
+                      <button
+                        onClick={() => {
+                          setEditing(null);
+                          setGrouping({
+                            id: key(item),
+                            value: marks[key(item)]?.group ?? "",
+                          });
+                        }}
+                      >
+                        Group
+                      </button>
+                    </>
+                  )}
                   <button
                     disabled={
                       !!renameReason || history.mutating || history.loading
@@ -221,10 +353,11 @@ export function AgentHistory({
                     aria-label={"Rename " + item.title}
                     onClick={() => {
                       agent.clearError();
+                      setGrouping(null);
                       setEditing({ item, title: item.title });
                     }}
                   >
-                    Rename
+                    {tr("Rename")}
                   </button>
                   {showTrash ? (
                     <button
@@ -233,7 +366,7 @@ export function AgentHistory({
                       aria-label={"Restore " + item.title}
                       onClick={() => void history.setTrashed(item, false)}
                     >
-                      Restore
+                      {tr("Restore")}
                     </button>
                   ) : (
                     <button
@@ -248,7 +381,7 @@ export function AgentHistory({
                         setDeleting(item);
                       }}
                     >
-                      Delete
+                      {tr("Delete")}
                     </button>
                   )}
                 </div>
@@ -267,7 +400,7 @@ export function AgentHistory({
         )}
       </div>
       <footer>
-        <button onClick={onClose}>Close</button>
+        <button onClick={onClose}>{tr("Close")}</button>
         {!showTrash && (
           <button
             className="primary"
@@ -281,13 +414,13 @@ export function AgentHistory({
               if (chosen && (await agent.choose(chosen))) onClose();
             }}
           >
-            Resume selected session
+            {tr("Resume selected session")}
           </button>
         )}
       </footer>
       {deleting && (
         <Modal
-          className="fq-agent-settings-dialog fq-history-confirm"
+          className="fq-history-confirm"
           label="Confirm conversation deletion"
           onClose={() => {
             if (!history.mutating) setDeleting(null);
@@ -318,7 +451,7 @@ export function AgentHistory({
               disabled={history.mutating}
               onClick={() => setDeleting(null)}
             >
-              Cancel
+              {tr("Cancel")}
             </button>
             <button
               className="danger-text"

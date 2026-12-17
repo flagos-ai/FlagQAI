@@ -34,7 +34,7 @@ for name, circuit in (
   });
   const draft = "# Keep this unsaved comparison draft\nprint('draft')\n";
   await editor.fill(draft);
-  await page.getByRole("button", { name: "JOBS", exact: true }).click();
+  await page.getByRole("button", { name: "Jobs", exact: true }).click();
   for (const name of ["follow-baseline", "follow-variant"]) {
     await page
       .getByRole("checkbox", { name: "Compare " + name, exact: true })
@@ -118,7 +118,7 @@ for name, circuit in (
   await expect(page).toHaveURL(/#model$/);
   await expect(editor).toHaveValue(source);
 
-  await page.getByRole("button", { name: "EXECUTION", exact: true }).click();
+  await page.getByRole("button", { name: "Execution", exact: true }).click();
   await expect.poll(() => context?.page).toBe("execution");
   const next = await agentAction("python.run", {
     name: "Follow from Execution",
@@ -130,9 +130,9 @@ for name, circuit in (
   );
   await expect(composer).toHaveValue("Do not send this draft");
 
-  await page.getByRole("button", { name: "JOBS", exact: true }).click();
+  await page.getByRole("button", { name: "Jobs", exact: true }).click();
   await expect(comparison).toBeVisible();
-  await page.getByRole("button", { name: "MODEL", exact: true }).click();
+  await page.getByRole("button", { name: "Model", exact: true }).click();
   const edited = source + "# My notes on this Agent version\n";
   await editor.fill(edited);
   await expect

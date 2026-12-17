@@ -1,3 +1,4 @@
+import { useLocale } from "./Locale";
 import type { AgentCommand } from "../state/agent-commands";
 export const COMMAND_MENU_ID = "fq-agent-command-menu";
 export function AgentCommandMenu({
@@ -13,10 +14,11 @@ export function AgentCommandMenu({
   onHover: (index: number) => void;
   disabledReason?: (command: AgentCommand) => string | undefined;
 }) {
+  const { t: tr } = useLocale();
   return (
     <div className="fq-command-popover">
       <div className="fq-command-heading">
-        Commands <span>↑↓ select · Enter open · Tab complete</span>
+        {tr("Commands")} <span>↑↓ select · Enter open · Tab complete</span>
       </div>
       <div id={COMMAND_MENU_ID} role="listbox" aria-label="Agent commands">
         {commands.map((command, index) => (

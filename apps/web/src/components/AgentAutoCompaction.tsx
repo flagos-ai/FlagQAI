@@ -1,3 +1,4 @@
+import { useLocale } from "./Locale";
 import { useEffect, useState } from "react";
 import type { AgentConversation } from "../hooks/useAgentConversation";
 import { useAutoCompaction } from "../hooks/useAutoCompaction";
@@ -10,6 +11,7 @@ export function AgentAutoCompaction({
   agent: AgentConversation;
   onClose: () => void;
 }) {
+  const { t: tr } = useLocale();
   const { policy, setPolicy, error } = useAutoCompaction(agent.session?.id);
   const [enabled, setEnabled] = useState(false),
     [threshold, setThreshold] = useState("80"),
@@ -61,7 +63,7 @@ export function AgentAutoCompaction({
           ? `${policy.enabled ? "On" : "Off"} · ${Math.round(policy.thresholdRatio * 100)}% ctx`
           : error
             ? "Unavailable"
-            : "Loading…"}
+            : tr("Loading…")}
       </div>
       {error && <p role="alert">{error}</p>}
       <label className="fq-auto-toggle">
@@ -110,7 +112,7 @@ export function AgentAutoCompaction({
           onClick={() => void save()}
           disabled={!policy || locked || !valid}
         >
-          {saving ? "Saving…" : "Save"}
+          {saving ? "Saving…" : tr("Save")}
         </button>
       </footer>
     </Modal>

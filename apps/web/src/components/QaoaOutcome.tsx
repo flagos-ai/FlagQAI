@@ -1,3 +1,4 @@
+import { useLocale } from "./Locale";
 import { ResearchRecord } from "./ResearchRecord";
 import type { ResearchTurn } from "../state/research-record";
 import { iterationPrompt } from "../state/qaoa-iteration";
@@ -28,6 +29,7 @@ export function QaoaOutcome({
   researchTurns: ResearchTurn[];
   onInspect: (id: string) => Promise<void>;
 }) {
+  const { t: tr } = useLocale();
   const [state, setState] = useState<{
     key: string;
     data?: Summary;
@@ -192,7 +194,7 @@ export function QaoaOutcome({
             </p>
             <dl>
               <div>
-                <dt>Run</dt>
+                <dt>{tr("Run")}</dt>
                 <dd>{run.id}</dd>
               </div>
               <div>
@@ -301,7 +303,7 @@ export function QaoaOutcome({
               />
             </label>
             <label>
-              Shots
+              {tr("Shots")}
               <input
                 aria-label="Iteration shots"
                 type="number"
@@ -313,7 +315,7 @@ export function QaoaOutcome({
               />
             </label>
             <label>
-              Seed
+              {tr("Seed")}
               <input
                 aria-label="Iteration seed"
                 type="number"

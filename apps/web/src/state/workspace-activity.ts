@@ -35,7 +35,7 @@ export function workspaceActivityGroups(actions: PlatformAction[]) {
 export function workspacePageLabel(page: string | undefined) {
   const labels: Record<string, string> = {
     model: "Model",
-    synthesis: "Model · circuits",
+    synthesis: "Synthesis",
     program: "Quantum",
     execution: "Execution",
     jobs: "Results",

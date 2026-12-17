@@ -46,7 +46,11 @@ export async function loadSynthesisFile(
   file: SynthesisFile,
   signal?: AbortSignal,
 ) {
-  const response = await fetch(file.url, { signal });
+  // Retry transient local server disconnects once. Never retry a cancelled or altered file.
+  const response = await fetch(file.url, { signal }).catch((error) => {
+    if (signal?.aborted || !(error instanceof TypeError)) throw error;
+    return fetch(file.url, { signal });
+  });
   if (!response.ok) throw Error("Cannot open the source file. Try again.");
   const bytes = await response.arrayBuffer();
   const digest = Array.from(

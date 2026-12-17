@@ -127,6 +127,7 @@ for (const [name, states] of [
     }
     // Exercise manually authored bounded circuits. The source library itself
     // mirrors upstream files and is covered by synthesis-library.spec.mjs.
+    await page.getByRole("button", { name: "Models", exact: true }).click();
     await page.getByRole("button", { name: "New Model", exact: true }).click();
     await page
       .getByRole("button", { name: "Gate-level circuit", exact: true })
@@ -170,7 +171,7 @@ for (const [name, states] of [
       results.getByRole("link", { name: "Download original .fqx ↓" }),
     ).toHaveAttribute("href", `/api/experiments/${record.id}/file`);
     if (name === "X State") {
-      await page.getByRole("button", { name: "MODEL", exact: true }).click();
+      await page.getByRole("button", { name: "Model", exact: true }).click();
       await expect(editor(page)).toHaveValue(/# Try: Remove circuit\.x\(0\)/);
       const variation = await runPython(
         page,
@@ -183,7 +184,7 @@ for (const [name, states] of [
       expect((await savedRecord(page, run)).job.result.counts).toEqual({
         1: 1024,
       });
-      await page.getByRole("button", { name: "JOBS", exact: true }).click();
+      await page.getByRole("button", { name: "Jobs", exact: true }).click();
       for (const job of [record.job, changed.job]) {
         await page
           .getByRole("checkbox", { name: `Compare ${job.name}`, exact: true })
@@ -230,7 +231,7 @@ test("refresh and navigation retain a selected historical result and newer draft
   await expect(
     page.getByRole("link", { name: "Download original .fqx ↓" }),
   ).toHaveAttribute("href", `/api/experiments/${reference.id}/file`);
-  await page.getByRole("button", { name: "MODEL", exact: true }).click();
+  await page.getByRole("button", { name: "Model", exact: true }).click();
   await expect(editor(page)).toHaveValue(draft);
   await expect(page.getByLabel("Python run history")).toHaveValue(first.id);
 });
@@ -502,7 +503,7 @@ fq.save("statevector_only.fqx", result.plan, result=result)
   );
   expect(vectorRun.status).toBe("completed");
   const vectorRecord = await savedRecord(page, vectorRun);
-  await page.getByRole("button", { name: "JOBS", exact: true }).click();
+  await page.getByRole("button", { name: "Jobs", exact: true }).click();
   await page
     .getByRole("button", {
       name: "Open job " + vectorRecord.job.name,
@@ -668,8 +669,10 @@ test("scripted Agent streams tools, survives lost receipt + refresh, and protect
     exact: true,
   });
   await expect(
-    settings.getByRole("combobox", { name: "Agent backend", exact: true }),
-  ).toBeDisabled();
+    settings
+      .getByRole("navigation", { name: "Agent backends", exact: true })
+      .getByRole("button", { pressed: true }),
+  ).toHaveCount(1);
   await expect(
     settings.getByRole("button", { name: "Providers", exact: true }),
   ).toBeVisible();
@@ -788,7 +791,7 @@ test("scripted Agent streams tools, survives lost receipt + refresh, and protect
   await workSummary.click();
   await expect(page.locator(".fq-cli-tool").first()).toBeVisible();
   expect((await get(page, controlURL)).submissionCount).toBe(before + 1);
-  await page.getByRole("button", { name: "MODEL", exact: true }).click();
+  await page.getByRole("button", { name: "Model", exact: true }).click();
   await expect(editor(page)).toHaveValue(draft);
   await expect(input).toHaveValue("Keep this newer unsent chat draft.");
   await page
@@ -816,6 +819,7 @@ test("project files, native Agent edits, draft review and multi-file SDK snapsho
       "from helper import prepare\ncircuit = prepare(fq)",
     );
   const helper = "def prepare(fq):\n    return fq.Circuit(2).h(0).cx(0, 1)\n";
+  await page.getByRole("button", { name: "Editor tools" }).click();
   await page
     .getByRole("button", { name: "Open project workspace", exact: true })
     .click();
@@ -962,7 +966,7 @@ test("project files, native Agent edits, draft review and multi-file SDK snapsho
   ).toBeVisible();
   await page.reload();
   await expect(page).toHaveURL(/#program$/);
-  await page.getByRole("button", { name: "MODEL", exact: true }).click();
+  await page.getByRole("button", { name: "Model", exact: true }).click();
   await expect(editor(page)).toHaveValue(local);
   await page
     .getByRole("button", {
@@ -970,6 +974,7 @@ test("project files, native Agent edits, draft review and multi-file SDK snapsho
       exact: true,
     })
     .click();
+  await page.getByRole("button", { name: "Editor tools" }).click();
   await page
     .getByRole("button", { name: "Open project workspace", exact: true })
     .click();
@@ -989,6 +994,7 @@ test("workspace restores file view and folds; keyboard file search and save-and-
     "# " +
     "long comment ".repeat(100);
   const helper = "# Project helper\nVALUE = 1\n";
+  await page.getByRole("button", { name: "Editor tools" }).click();
   await page
     .getByRole("button", { name: "Open project workspace", exact: true })
     .click();
@@ -996,7 +1002,7 @@ test("workspace restores file view and folds; keyboard file search and save-and-
     name: "Local files",
     exact: true,
   });
-  await expect(localFiles.getByRole("heading")).toHaveText("Local files");
+  await expect(localFiles.getByRole("heading")).toHaveText("Open a workspace");
   await localFiles
     .getByRole("button", { name: "Open project", exact: true })
     .click();
@@ -1387,8 +1393,8 @@ test("workspace restores file view and folds; keyboard file search and save-and-
   await expect.poll(view).toEqual(position);
   await expect(tabs).toHaveText(order);
   await expect(folder).not.toHaveAttribute("open");
-  await page.getByRole("button", { name: "QUANTUM", exact: true }).click();
-  await page.getByRole("button", { name: "MODEL", exact: true }).click();
+  await page.getByRole("button", { name: "Quantum", exact: true }).click();
+  await page.getByRole("button", { name: "Model", exact: true }).click();
   await expect.poll(view).toEqual(position);
   await page
     .getByRole("button", { name: "Switch to helper.py", exact: true })
@@ -1852,7 +1858,7 @@ test("failed run → Agent repair → review and undo → changed SDK result rem
   await expect(
     page.getByRole("link", { name: "Download original .fqx ↓" }),
   ).toHaveAttribute("href", `/api/experiments/${original.id}/file`);
-  await page.getByRole("button", { name: "MODEL", exact: true }).click();
+  await page.getByRole("button", { name: "Model", exact: true }).click();
   await expect(editor(page)).toHaveValue(draft);
   await page
     .getByRole("button", { name: "Review changes", exact: true })
@@ -1864,7 +1870,7 @@ test("failed run → Agent repair → review and undo → changed SDK result rem
   const staleResult = previousSourceStatus(page);
   await expect(staleResult).toHaveCount(0);
   await page
-    .getByRole("button", { name: "Undo Agent change", exact: true })
+    .getByRole("button", { name: "Undo in draft", exact: true })
     .click();
   await expect(editor(page)).toHaveValue(draft);
   await expect(staleResult).toBeVisible();
@@ -1905,7 +1911,7 @@ test("failed run → Agent repair → review and undo → changed SDK result rem
     await expect(recoveredResult.getByRole("table")).toContainText(
       count.toLocaleString("en-US"),
     );
-  await page.getByRole("button", { name: "MODEL", exact: true }).click();
+  await page.getByRole("button", { name: "Model", exact: true }).click();
   await expect(editor(page)).toHaveValue(changed);
   await page.getByLabel("Python run history").selectOption(failed.id);
   await expect(
@@ -2147,7 +2153,7 @@ test("Follow Agent from Execution handles the first action batch, cold archive f
     const follow = page.getByRole("switch", { name: /Follow Agent/ });
     if ((await follow.getAttribute("aria-checked")) !== "true")
       await follow.click();
-    await page.getByRole("button", { name: "EXECUTION", exact: true }).click();
+    await page.getByRole("button", { name: "Execution", exact: true }).click();
     const input = page.getByRole("textbox", {
       name: "Message FlagQAI",
       exact: true,
@@ -2196,7 +2202,7 @@ test("Follow Agent from Execution handles the first action batch, cold archive f
       page.getByRole("status", { name: "Connected", exact: true }),
     ).toBeVisible();
     await follow.click();
-    await page.getByRole("button", { name: "EXECUTION", exact: true }).click();
+    await page.getByRole("button", { name: "Execution", exact: true }).click();
     await input.fill("follow acceptance");
     await page
       .getByRole("button", { name: "Send message", exact: true })
@@ -2214,7 +2220,7 @@ test("Follow Agent from Execution handles the first action batch, cold archive f
     await page
       .getByRole("button", { name: "Show model library", exact: true })
       .click();
-    await page.getByRole("button", { name: "MODEL", exact: true }).click();
+    await page.getByRole("button", { name: "Model", exact: true }).click();
     await expect(
       page.getByRole("button", {
         name: /Draft · Python Bell pair/,
@@ -2247,7 +2253,7 @@ test("comparison task opens a durable side-by-side experiment with real gate and
   const follow = page.getByRole("switch", { name: /Follow Agent/ });
   if ((await follow.getAttribute("aria-checked")) !== "true")
     await follow.click();
-  await page.getByRole("button", { name: "EXECUTION", exact: true }).click();
+  await page.getByRole("button", { name: "Execution", exact: true }).click();
   await page
     .getByRole("textbox", { name: "Message FlagQAI", exact: true })
     .fill("comparison acceptance");
@@ -2553,7 +2559,7 @@ test("comparison task opens a durable side-by-side experiment with real gate and
   await expect(
     page.getByRole("combobox", { name: "Python run history", exact: true }),
   ).toHaveValue(a.program.origin.run_id);
-  await page.getByRole("button", { name: "MODEL", exact: true }).click();
+  await page.getByRole("button", { name: "Model", exact: true }).click();
   await page
     .getByRole("button", { name: "Show model library", exact: true })
     .click();
@@ -2577,7 +2583,7 @@ test("Jobs prioritizes results, filters history and compares only explicitly sel
   const a = await savedRecord(page, first),
     b = await savedRecord(page, second);
   await editor(page).fill(draft);
-  await page.getByRole("button", { name: "JOBS", exact: true }).click();
+  await page.getByRole("button", { name: "Jobs", exact: true }).click();
   await page
     .getByRole("button", { name: `Open job ${b.job.name}`, exact: true })
     .click();
@@ -2610,12 +2616,18 @@ test("Jobs prioritizes results, filters history and compares only explicitly sel
     (await page.locator(".fq-job-row.selected").boundingBox()).height,
   ).toBeLessThanOrEqual(60);
   const searchBounds = await page
-    .getByRole("textbox", { name: "Search jobs", exact: true })
+    .getByRole("searchbox", { name: "Search jobs", exact: true })
     .boundingBox();
   const filterBounds = await page
     .getByRole("combobox", { name: "Filter jobs by status", exact: true })
     .boundingBox();
-  expect(Math.abs(searchBounds.y - filterBounds.y)).toBeLessThan(5);
+  const groupBounds = await page
+    .getByRole("combobox", { name: "Group jobs by", exact: true })
+    .boundingBox();
+  expect(searchBounds.y + searchBounds.height).toBeLessThanOrEqual(
+    filterBounds.y,
+  );
+  expect(Math.abs(groupBounds.y - filterBounds.y)).toBeLessThan(5);
   await page.screenshot({
     path: testInfo.outputPath("compact-jobs-results.png"),
     fullPage: true,
@@ -2797,7 +2809,7 @@ test("Jobs prioritizes results, filters history and compares only explicitly sel
     path: testInfo.outputPath("jobs-results.png"),
     fullPage: true,
   });
-  await page.getByRole("button", { name: "MODEL", exact: true }).click();
+  await page.getByRole("button", { name: "Model", exact: true }).click();
   await expect(editor(page)).toHaveValue(draft);
 });
 
@@ -2816,7 +2828,7 @@ fq.save("jobs_many_states.fqx", result.plan, result=result)
   );
   const record = await savedRecord(page, run);
   expect(Object.keys(record.job.result.counts)).toHaveLength(64);
-  await page.getByRole("button", { name: "JOBS", exact: true }).click();
+  await page.getByRole("button", { name: "Jobs", exact: true }).click();
   await page
     .getByRole("button", { name: `Open job ${record.job.name}`, exact: true })
     .click();
@@ -2968,7 +2980,7 @@ fq.save("jobs_many_states.fqx", result.plan, result=result)
     page.getByText("No matching jobs. Try another search or status."),
   ).toBeVisible();
   await expect(results.getByRole("table")).toContainText("111111");
-  await page.getByRole("button", { name: "MODEL", exact: true }).click();
+  await page.getByRole("button", { name: "Model", exact: true }).click();
   const variantRun = await runPython(
     page,
     run.source
@@ -2977,7 +2989,7 @@ fq.save("jobs_many_states.fqx", result.plan, result=result)
   );
   const variant = await savedRecord(page, variantRun);
   await editor(page).fill(draft);
-  await page.getByRole("button", { name: "JOBS", exact: true }).click();
+  await page.getByRole("button", { name: "Jobs", exact: true }).click();
   await page.getByLabel("Search jobs").fill("");
   await page
     .getByRole("checkbox", { name: `Compare ${record.job.name}`, exact: true })
@@ -3053,7 +3065,7 @@ fq.save("jobs_many_states.fqx", result.plan, result=result)
   await expect(
     findings.getByLabel("Sort compared states", { exact: true }),
   ).toHaveValue("change");
-  await page.getByRole("button", { name: "MODEL", exact: true }).click();
+  await page.getByRole("button", { name: "Model", exact: true }).click();
   await expect(editor(page)).toHaveValue(draft);
 });
 
@@ -3308,7 +3320,7 @@ for i in range(600):
     history.release();
     await expect(status).toHaveText("Collecting results…");
     await expect(status).toHaveText("Completed");
-    await page.getByRole("button", { name: "JOBS", exact: true }).click();
+    await page.getByRole("button", { name: "Jobs", exact: true }).click();
     await page
       .getByRole("button", { name: `Open job ${record.job.name}`, exact: true })
       .click();
@@ -3319,9 +3331,9 @@ for i in range(600):
     await results.getByRole("button", { name: "Table", exact: true }).click();
     await results.getByRole("button", { name: "Counts", exact: true }).click();
     await results.getByLabel("Sort measurement states").selectOption("state");
-    await page.getByRole("button", { name: "MODEL", exact: true }).click();
+    await page.getByRole("button", { name: "Model", exact: true }).click();
     await expect(editor(page)).toHaveValue(slow);
-    await page.getByRole("button", { name: "JOBS", exact: true }).click();
+    await page.getByRole("button", { name: "Jobs", exact: true }).click();
     await expect(
       results.getByRole("button", { name: "Table", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
@@ -3380,6 +3392,7 @@ test("model import explains invalid files and preserves the newest draft during 
   });
   if ((await agent.getAttribute("aria-expanded")) === "true")
     await agent.click();
+  await page.getByRole("button", { name: "Models", exact: true }).click();
   await page.getByRole("button", { name: "Examples", exact: true }).click();
   const examples = page.getByRole("region", {
     name: "FlagQuantum synthesis files",
@@ -3466,7 +3479,7 @@ test("model import explains invalid files and preserves the newest draft during 
   await modelSearch.press("Escape");
   await expect(modelSearch).toHaveValue("");
   await expect(editor(page)).toHaveValue(draft);
-  await page.getByRole("button", { name: "TEMPLATES", exact: true }).click();
+  await page.getByRole("button", { name: "Templates", exact: true }).click();
   const description = page.getByRole("textbox", {
     name: "Template description",
     exact: true,
@@ -3517,7 +3530,7 @@ test("model import explains invalid files and preserves the newest draft during 
     fullPage: true,
   });
   await expect(editor(page)).toHaveValue(draft);
-  await page.getByRole("button", { name: "MODELS", exact: true }).click();
+  await page.getByRole("button", { name: "Models", exact: true }).click();
   for (const [name, buffer, message] of [
     ["empty.py", Buffer.alloc(0), "This file is empty"],
     [
@@ -3635,12 +3648,12 @@ fq.save("${filename}", result.plan, result=result)
     await expect(
       page.getByRole("link", { name: "Download original .fqx ↓" }),
     ).toHaveAttribute("href", `/api/experiments/${record.id}/file`);
-    await page.getByRole("button", { name: "MODEL", exact: true }).click();
+    await page.getByRole("button", { name: "Model", exact: true }).click();
     await expect(editor(page)).toHaveValue(source);
     records.push(record);
   }
   await editor(page).fill(draft);
-  await page.getByRole("button", { name: "JOBS", exact: true }).click();
+  await page.getByRole("button", { name: "Jobs", exact: true }).click();
   for (const record of records)
     await page
       .getByRole("checkbox", {
@@ -3664,7 +3677,7 @@ fq.save("${filename}", result.plan, result=result)
     path: testInfo.outputPath("parameterized-bell-comparison.png"),
     fullPage: true,
   });
-  await page.getByRole("button", { name: "MODEL", exact: true }).click();
+  await page.getByRole("button", { name: "Model", exact: true }).click();
   await expect(editor(page)).toHaveValue(draft);
 });
 
@@ -4138,7 +4151,7 @@ fq.save("viewport.fqx", result.plan, result=result)
   await expect(gateSearch).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(reference).toHaveCount(0);
-  await page.getByRole("button", { name: "MODEL", exact: true }).click();
+  await page.getByRole("button", { name: "Model", exact: true }).click();
   await expect(editor(page)).toHaveValue(draft);
 });
 
@@ -4257,12 +4270,13 @@ test("compact editor output preserves manual heights and keeps file actions avai
   });
   await expect(resize).toHaveAttribute("aria-valuenow", "328");
   const toolbar = page.locator(".fq-model-toolbar");
-  await expect(toolbar.locator(".fq-editor-sync")).toBeVisible();
+  const status = page.locator(".fq-editor-status");
+  await expect(status.locator(".fq-editor-sync")).toBeVisible();
   await expect(
     toolbar.getByRole("button", { name: "Save", exact: true }),
   ).toBeVisible();
   await expect(
-    toolbar.getByRole("button", { name: "Share with Agent", exact: true }),
+    status.getByRole("button", { name: "Share with Agent", exact: true }),
   ).toBeVisible();
   await runPython(page, bell);
   const fullHeight = await editor(page).evaluate(
@@ -4447,7 +4461,9 @@ test("Execution separates common settings from advanced options without losing s
     fullPage: true,
   });
   await page.setViewportSize({ width: 1440, height: 1000 });
-  // After refresh, choose the archived circuit directly from Execution.
+  // Execution restores the last circuit. Explicitly return to the Python draft.
+  await expect(circuit).toHaveValue(record.id);
+  await circuit.selectOption("");
   await expect(circuit).toHaveValue("");
   await expect(source).toBeHidden();
   await expect(submit).toBeDisabled();
@@ -4486,7 +4502,7 @@ test("Execution separates common settings from advanced options without losing s
     Object.values(job.result.counts).reduce((sum, count) => sum + count, 0),
   ).toBe(64);
   expect(Object.keys(job.result.counts).sort()).toEqual(["00", "11"]);
-  await page.getByRole("button", { name: "QUANTUM", exact: true }).click();
+  await page.getByRole("button", { name: "Quantum", exact: true }).click();
   await page.getByRole("button", { name: "Run again", exact: true }).click();
   await circuit.selectOption("");
   await expect(submit).toBeDisabled();
@@ -4502,14 +4518,21 @@ test("Execution separates common settings from advanced options without losing s
 test("Synthesis shows source-bound compilation status and reusable results without replacing drafts", async ({
   page,
 }, testInfo) => {
-  const pythonDraft = await editor(page).inputValue();
-  await page.evaluate(() => {
-    location.hash = "synthesis";
+  const sidebar = page.getByRole("separator", {
+    name: "Resize left sidebar",
+    exact: true,
   });
+  const handle = await sidebar.boundingBox();
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + 50);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + handle.width / 2 + 40, handle.y + 50);
+  await page.mouse.up();
+  await expect(sidebar).toHaveAttribute("aria-valuenow", "320");
+  const pythonDraft = await editor(page).inputValue();
+  await page
+    .getByRole("button", { name: "Circuits & resources", exact: true })
+    .click();
   await expect(page).toHaveURL(/#model$/);
-  await expect(
-    page.getByRole("button", { name: "SYNTHESIS", exact: true }),
-  ).toHaveCount(0);
   const panel = page.getByRole("region", {
     name: "Compilation results",
     exact: true,
@@ -4562,7 +4585,7 @@ test("Synthesis shows source-bound compilation status and reusable results witho
     .getByRole("button", { name: "Select Source check", exact: true })
     .press("Enter");
   await expect(page.locator(".fq-node-details")).toContainText("Lines 6–7");
-  await page.getByRole("button", { name: "MODEL", exact: true }).click();
+  await page.getByRole("button", { name: "Model", exact: true }).click();
   await expect(panel).toBeVisible();
   const resize = page.getByRole("separator", {
     name: "Resize compilation results",
@@ -4763,9 +4786,9 @@ test("Quantum compact list preserves explicit information-panel choices and manu
     path: testInfo.outputPath("compact-quantum-list-narrow.png"),
     fullPage: true,
   });
-  await page.getByRole("button", { name: "MODEL", exact: true }).click();
+  await page.getByRole("button", { name: "Model", exact: true }).click();
   await expect(editor(page)).toHaveValue(draft);
-  await page.getByRole("button", { name: "QUANTUM", exact: true }).click();
+  await page.getByRole("button", { name: "Quantum", exact: true }).click();
   await expect(panel).toBeHidden();
 });
 
@@ -4775,7 +4798,7 @@ test("Execution backend uses service metadata and preserves folded limits and ma
   await page.getByRole("button", { name: "OpenQASM", exact: true }).click();
   const original = await editor(page).inputValue();
   const actual = await get(page, "/api/health");
-  await page.getByRole("button", { name: "EXECUTION", exact: true }).click();
+  await page.getByRole("button", { name: "Execution", exact: true }).click();
   const backend = page.getByRole("region", {
     name: "Compute backend",
     exact: true,
@@ -4886,7 +4909,7 @@ test("Execution backend uses service metadata and preserves folded limits and ma
     path: testInfo.outputPath("compact-execution-backend-narrow.png"),
     fullPage: true,
   });
-  await page.getByRole("button", { name: "MODEL", exact: true }).click();
+  await page.getByRole("button", { name: "Model", exact: true }).click();
   await expect(editor(page)).toHaveValue(original);
 });
 
@@ -4968,7 +4991,7 @@ test("QAOA Max-Cut reference: scripted Agent orchestration, real optimization, c
       exact: true,
     }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "MODEL", exact: true }).click();
+  await page.getByRole("button", { name: "Model", exact: true }).click();
   await expect(editor(page)).toHaveValue(draft);
   const failedAttempt = (await get(page, "/api/python/runs")).find(
     (item) => !previousRuns.has(item.id) && item.status === "failed",
@@ -5140,11 +5163,11 @@ test("QAOA Max-Cut reference: scripted Agent orchestration, real optimization, c
     path: testInfo.outputPath("qaoa-exact-replay.png"),
     fullPage: true,
   });
-  await page.getByRole("button", { name: "MODEL", exact: true }).click();
+  await page.getByRole("button", { name: "Model", exact: true }).click();
   await expect(editor(page)).toHaveValue(draft);
   if ((await agent.getAttribute("aria-expanded")) === "true")
     await agent.click();
-  await page.getByRole("button", { name: "MODELS", exact: true }).click();
+  await page.getByRole("button", { name: "Models", exact: true }).click();
   await page.getByRole("button", { name: "New Model", exact: true }).click();
   await page
     .getByRole("button", { name: "Gate-level circuit", exact: true })
@@ -5277,7 +5300,7 @@ test("QAOA Max-Cut reference: scripted Agent orchestration, real optimization, c
         .getByRole("region", { name: "Experiment progress", exact: true })
         .last(),
     ).toContainText("Earlier run issues · 1");
-    await page.getByRole("button", { name: "MODEL", exact: true }).click();
+    await page.getByRole("button", { name: "Model", exact: true }).click();
     await expect(editor(page)).toHaveValue(draft);
     const latestOutcome = page
       .getByRole("region", { name: "QAOA outcome", exact: true })
@@ -5782,7 +5805,7 @@ test("QAOA Max-Cut reference: scripted Agent orchestration, real optimization, c
         exact: true,
       }),
     ).toHaveValue(variantID);
-    await page.getByRole("button", { name: "MODEL", exact: true }).click();
+    await page.getByRole("button", { name: "Model", exact: true }).click();
     await expect(editor(page)).toHaveValue(draft);
     await version.scrollIntoViewIfNeeded();
     await page.screenshot({
@@ -5946,7 +5969,7 @@ test("reviewed Agent snapshots save independently, reject stale validation and r
     failing,
   );
   await page
-    .getByRole("button", { name: "Undo Agent change", exact: true })
+    .getByRole("button", { name: "Undo in draft", exact: true })
     .click();
   await expect(editor(page)).toHaveValue(local);
   await page.reload();
@@ -5992,7 +6015,7 @@ test("reviewed Agent snapshots save independently, reject stale validation and r
   );
   await expect(editor(page)).toHaveValue(merged);
   await page
-    .getByRole("button", { name: "Undo Agent change", exact: true })
+    .getByRole("button", { name: "Undo in draft", exact: true })
     .click();
   await expect(editor(page)).toHaveValue(local);
   await page.reload();
@@ -6049,7 +6072,7 @@ test("reviewed OpenQASM compilation uses the accepted snapshot instead of the pr
     .first()
     .click();
   await expect(page).toHaveURL(/#program$/, { timeout: 90000 });
-  await page.getByRole("button", { name: "MODEL", exact: true }).click();
+  await page.getByRole("button", { name: "Model", exact: true }).click();
   await expect(editor(page)).toHaveValue(proposal);
   const programs = await page.evaluate(
     () => JSON.parse(localStorage.getItem("fq-react-workspace-v1")).programs,
@@ -6061,7 +6084,7 @@ test("reviewed OpenQASM compilation uses the accepted snapshot instead of the pr
     ),
   ).toBe(true);
   await page
-    .getByRole("button", { name: "Undo Agent change", exact: true })
+    .getByRole("button", { name: "Undo in draft", exact: true })
     .click();
   await expect(editor(page)).toHaveValue(local);
 });
@@ -6220,7 +6243,7 @@ async function maxcutUserJourney(page, testInfo, weighted) {
   ).toBe(1024);
 
   await page
-    .getByRole("button", { name: "Undo Agent change", exact: true })
+    .getByRole("button", { name: "Undo in draft", exact: true })
     .click();
   await expect(editor(page)).toHaveValue(local);
   const outcome = page
@@ -6255,7 +6278,7 @@ async function maxcutUserJourney(page, testInfo, weighted) {
   await expect(
     page.getByRole("combobox", { name: "Variant experiment", exact: true }),
   ).toHaveValue(reviewedOptimized.id);
-  await page.getByRole("button", { name: "MODEL", exact: true }).click();
+  await page.getByRole("button", { name: "Model", exact: true }).click();
   await expect(editor(page)).toHaveValue(local);
   await outcome.click();
   const verification = research.getByRole("region", {
