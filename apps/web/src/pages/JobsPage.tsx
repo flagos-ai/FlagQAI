@@ -1,3 +1,4 @@
+import { JobSummary, LeadingState } from "../components/JobSummary";
 import { jobCircuit, linkedCircuit } from "../state/circuit-context";
 import { ExperimentCenter } from "../components/ExperimentCenter";
 import { QuafuExecution } from "../components/QuafuExecution";
@@ -31,7 +32,6 @@ import type {
 } from "../contracts/quantum-workspace";
 import { download, jobMeasurementCSV } from "../state/exports";
 import {
-  leadingState,
   distributionRows,
   jobCounts,
   jobStatus,
@@ -53,17 +53,10 @@ export function JobsPage({
     if (!historyHost) return null;
     return state.jobSource === "python" ? (
       <div className="fq-python-history">
-        <div className="fq-pane-title">
-          {tr("Python runs")}
-          <button className="fq-control-icon" aria-label={tr("Refresh")} onClick={()=>refresh(n=>n+1)}>
-            <UIIcon name="refresh" size={15}/>
-          </button>
-        </div>
-        <ExperimentCenter dispatch={dispatch} revision={revision} historyHost={historyHost} />
+        <ExperimentCenter onRefresh={() => refresh(n => n + 1)} dispatch={dispatch} revision={revision} historyHost={historyHost} />
       </div>
     ) : (
       <div className="fq-hardware-history">
-        <div className="fq-pane-title">{chinese?"真机任务":"Hardware jobs"} · QUAFU</div>
         <QuafuExecution historyHost={historyHost} />
       </div>
     );
@@ -191,7 +184,6 @@ function JobResults({
   const vector = result
     ? amplitudes(job.experiment?.state, result.qubits)
     : undefined;
-  const leader = leadingState(recorded);
   const observedStates = Object.keys(recorded).length;
   const rows = distributionRows(recorded, sort, query);
   const filtering = !!query.trim();
@@ -252,27 +244,16 @@ function JobResults({
       aria-label={tr("Job results")}
     >
       <div className="fq-job-content">
-        <header className="fq-job-heading">
-          <div className="fq-job-identity">
-            <h1>{job.name}</h1>
-            <div className="fq-job-subtitle">
-              <span className="fq-job-status">
-                <i className={"fq-job-dot " + job.status} />
-                {jobStatus(job)}
-                {job.experiment && (
-                  <span>
-                    {" "}
-                    · {job.experiment.python_run ? "Python" : "Imported .fqx"}
-                  </span>
-                )}
-              </span>
-              {job.experiment && (
-                <time>
-                  {new Date(job.experiment.imported_at).toLocaleString()}
-                </time>
-              )}
-            </div>
-          </div>
+        <JobSummary
+          name={job.name}
+          id={job.id}
+          status={job.status}
+          label={jobStatus(job)}
+          source={job.experiment
+            ? job.experiment.python_run ? "Python · .fqx" : tr("Imported .fqx")
+            : tr("Circuit jobs")}
+          time={job.experiment && new Date(job.experiment.imported_at).toLocaleString()}
+        >
           {result && (total > 0 || vector) && (
             <ResultsStudio
               key={job.id + ":" + measurementIndex + ":" + batchIndex}
@@ -318,7 +299,7 @@ function JobResults({
                 );
             }}
           />
-        </header>
+        </JobSummary>
         {result?.execution_requested && (
           <div
             className="fq-execution-evidence"
@@ -364,26 +345,7 @@ function JobResults({
                   : observedStates.toLocaleString()}
               </dd>
             </div>
-            {leader && total > 0 && (
-              <div className="fq-leading-state">
-                <dt>{leader.ties > 1 ? "Tied for first" : tr("Top state")}</dt>
-                <dd
-                  title={
-                    leader.ties > 1
-                      ? `${leader.ties} states with ${leader.peak} counts each`
-                      : leader.state
-                  }
-                >
-                  {leader.ties > 1 ? `${leader.ties} states` : leader.state}
-                </dd>
-                <small>
-                  {((100 * leader.peak) / total).toLocaleString(undefined, {
-                    maximumSignificantDigits: 4,
-                  })}
-                  %{leader.ties > 1 ? " each" : ""}
-                </small>
-              </div>
-            )}
+            <LeadingState counts={recorded} total={total} />
             {job.experiment?.measurements.length === 1 && measurement && (
               <div
                 className="fq-job-single-measurement"

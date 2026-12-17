@@ -154,7 +154,12 @@ test("QUAFU history in Jobs is opt-in, account scoped and read-only", async ({
   await button("Load QUAFU history").click();
   await page.getByRole("button", { name: /Chip A.*q-123/ }).click();
   await button("Check status & results").click();
-  await expect(page.getByText("Finished · q-123")).toBeVisible();
+  const summary = page.locator(".fq-hardware-history .fq-job-heading");
+  await expect(summary.getByRole("heading", { name: "Chip A" })).toBeVisible();
+  await expect(summary.locator(".fq-job-status")).toHaveText("Finished");
+  await expect(summary.locator("code")).toHaveText("q-123");
+  await expect(summary.getByRole("button", { name: "Copy job ID" })).toBeVisible();
+  await expect(page.locator(".fq-leading-state")).toContainText("50% each");
   await expect(page.getByRole("link", { name: "Download JSON" })).toBeVisible();
   await expect(button("Review hardware job")).toHaveCount(0);
   await expect(
@@ -162,10 +167,16 @@ test("QUAFU history in Jobs is opt-in, account scoped and read-only", async ({
   ).toHaveCount(2);
   await expect(page.getByText(/Hard quota/)).toHaveCount(0);
   await page.screenshot({ path: info.outputPath("hardware.png") });
+  await button("Switch to dark theme").click();
+  await page.setViewportSize({ width: 1024, height: 650 });
+  await expect(summary.getByRole("button", { name: "Copy job ID" })).toBeInViewport();
+  await expect(summary).toHaveJSProperty("scrollWidth", await summary.evaluate((el) => el.clientWidth));
+  await page.screenshot({ path: info.outputPath("hardware-dark.png"), animations: "disabled" });
   await page
     .getByRole("combobox", { name: "Account", exact: true })
     .selectOption("two");
-  await expect(page.getByText("Finished · q-123")).toHaveCount(0);
+  await expect(summary).toHaveCount(0);
+  await expect(page.getByLabel("Measured states")).toHaveCount(0);
   await expect(page.getByLabel("QUAFU history", { exact: true })).toHaveCount(
     0,
   );

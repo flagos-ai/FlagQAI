@@ -157,7 +157,7 @@
   container-type: inline-size;
 }
 .fq-workspace .fq-jobs-redesign .fq-job-content {
-  padding: 16px clamp(14px, 3cqi, 38px) 24px;
+  padding: 12px clamp(14px, 3cqi, 38px) 24px;
 }
 .fq-workspace .fq-jobs-redesign .fq-job-heading {
   justify-content: flex-start;
@@ -221,16 +221,16 @@
   grid-template-columns: repeat(auto-fit, minmax(min(132px, 100%), 1fr));
   gap: 16px 0;
   background: var(--wash);
-  border-radius: 14px;
-  margin: 12px 0 8px;
-  padding: 11px 0;
+  border-radius: 10px;
+  margin: 8px 0 4px;
+  padding: 7px 0;
   font-variant-numeric: tabular-nums;
 }
 .fq-workspace .fq-jobs-redesign .fq-job-metrics > div {
   display: grid;
   align-content: start;
   padding: 0 20px;
-  gap: 4px;
+  gap: 2px;
   border-inline-start: 1px solid var(--rule);
 }
 .fq-workspace .fq-jobs-redesign .fq-job-metrics > div:first-child {

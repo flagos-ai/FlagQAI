@@ -7,13 +7,13 @@
     background: var(--wash);
     border: 1px solid var(--rule);
     border-radius: 8px;
-    flex-wrap: wrap;
+    container-type: inline-size;
   }
   & .fq-job-sources button {
-    flex: 1 0 auto;
-    padding: 4px 6px;
+    flex: 1 1 auto;
+    padding: 4px clamp(1px, 2cqi, 6px);
     min-height: 28px;
-    white-space: nowrap;
+    white-space: normal;
     background: transparent;
     border: none;
     font-size: 12px;
@@ -63,9 +63,6 @@
     background: var(--tint);
     color: var(--mark);
   }
-  & .fq-python-history .fq-pane-title {
-    justify-content: space-between;
-  }
   & .fq-python-history .fq-ex-center {
     flex: 1;
     min-height: 0;
@@ -85,9 +82,6 @@
     padding: 0;
     min-width: 0;
     margin: 0;
-  }
-  & .fq-hardware-history .fq-qpu-jobs {
-    max-width: 780px;
   }
   & .fq-hardware-history .fq-qpu-jobs pre {
     max-height: 45vh;
@@ -113,9 +107,6 @@
   }
   & .fq-job-source-list .fq-quafu .fq-qpu-actions button {
     font-size: 12px;
-  }
-  & .fq-hardware-history .fq-qpu-jobs {
-    justify-items: start;
   }
   &
     .fq-hardware-history
@@ -144,5 +135,119 @@
   }
   & .fq-hardware-history summary {
     cursor: pointer;
+  }
+}
+
+/* Shared result header, with the action row wrapping below on narrow panes. */
+.fq-workspace.fq-ui-controls {
+  & .fq-jobs-redesign .fq-job-heading {
+    align-items: flex-start;
+    gap: 12px;
+  }
+  & .fq-job-heading .fq-job-identity {
+    gap: 2px 12px;
+  }
+  & .fq-job-heading .fq-job-status {
+    margin: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  & .fq-job-status[data-tone="failed"] {
+    color: var(--ui-negative);
+  }
+  & .fq-job-heading .fq-job-subtitle {
+    flex-basis: 100%;
+    min-width: 0;
+    color: var(--quiet);
+    font-size: 12px;
+    line-height: 1.5;
+    margin: 0;
+  }
+  & .fq-result-id {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    gap: 4px;
+  }
+  & .fq-result-id code {
+    color: inherit;
+    font-size: 11px;
+    max-width: 24ch;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    user-select: all;
+  }
+  & .fq-result-id[data-failed="true"] code {
+    max-width: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  & .fq-job-heading .fq-result-id button {
+    display: inline-grid;
+    place-items: center;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    min-height: 24px;
+    height: 24px;
+    width: 24px;
+    padding: 0;
+    color: var(--quiet);
+  }
+  & .fq-result-id button:hover {
+    color: var(--mark);
+    background: var(--tint);
+  }
+  & .fq-job-source-list .fq-quafu .fq-qpu-actions:has(input) button {
+    width: 100%;
+  }
+  & .fq-run-search {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+  }
+  & .fq-run-search input {
+    min-width: 0;
+    flex: 1;
+  }
+  & :is(.fq-python-history, .fq-hardware-history) {
+    background: var(--paper);
+  }
+  & .fq-python-history .ex-body > section,
+  & .fq-hardware-history .fq-qpu-jobs {
+    width: 100%;
+    max-width: 1400px;
+    padding: 12px clamp(14px, 3%, 38px) 24px;
+    margin: 0 auto;
+    min-width: 0;
+    background: var(--paper);
+    color: var(--ink);
+  }
+  & .fq-hardware-history .fq-qpu-jobs {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: stretch;
+  }
+  & .fq-hardware-history .fq-job-heading > a {
+    padding: 7px 12px;
+    color: var(--ink);
+    border: 1px solid var(--rule);
+    border-radius: var(--control-radius);
+    text-decoration: none;
+  }
+  & .fq-hardware-history .fq-count-bars {
+    padding: 16px;
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+  }
+  & .fq-hardware-history .fq-count-bars small {
+    color: var(--quiet);
+    margin-right: 10px;
+  }
+  & .fq-python-history .fq-job-metrics dd {
+    font-size: 17px;
+  }
+  & .fq-python-history .fq-job-heading .ex-actions {
+    margin: 0;
   }
 }

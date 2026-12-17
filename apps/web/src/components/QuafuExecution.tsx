@@ -1,3 +1,4 @@
+import { JobSummary, LeadingState } from "./JobSummary";
 import { ResultsStudio } from "./ResultsStudio";
 import { probabilityPlot } from "../state/studio";
 import { createPortal } from "react-dom";
@@ -202,6 +203,62 @@ export function QuafuExecution({
     settings(false);
     void run("accounts");
   }
+  const receipt = connected?.jobs.find((item) => item.job === result?.job);
+  const lookup = connected && (
+    <div className="fq-qpu-actions">
+      {!historyHost && connected.jobs.length > 0 && (
+        <select
+          aria-label="QUAFU history"
+          value={job}
+          onChange={(e) => {
+            setJob(e.target.value);
+            show(undefined);
+          }}
+        >
+          <option value="">{t("Recent jobs", "最近任务")}</option>
+          {connected.jobs.map((j) => (
+            <option key={j.job} value={j.job}>
+              {j.device} · {j.shots} · {j.job}
+            </option>
+          ))}
+        </select>
+      )}
+      <input
+        aria-label="QUAFU job ID"
+        placeholder="Job ID"
+        value={job}
+        onChange={(e) => {
+          fail("");
+          setJob(e.target.value.trim());
+          show(undefined);
+        }}
+      />
+      <button disabled={!job} onClick={() => run("status")}>
+        {t("Check status & results", "查询状态和结果")}
+      </button>
+    </div>
+  );
+  const download = result?.counts && connected && (
+    <a
+      download={"quafu-" + job + ".json"}
+      href={
+        "data:application/json;charset=utf-8," +
+        encodeURIComponent(
+          JSON.stringify(
+            {
+              ...result,
+              bit_order: "c0_rightmost",
+              receipt,
+            },
+            null,
+            2,
+          ),
+        )
+      }
+    >
+      {t("Download JSON", "下载 JSON")}
+    </a>
+  );
   const controls = (
     <fieldset className="fq-quafu" disabled={busy}>
       {!plan && (
@@ -257,6 +314,7 @@ export function QuafuExecution({
           <small>
             {selected?.name} · {connected.owner}
           </small>
+          {lookup}
           <div className="ex-list" role="group" aria-label="QUAFU history">
             {!connected.jobs.length && (
               <p>
@@ -411,7 +469,10 @@ export function QuafuExecution({
     </fieldset>
   );
   return (
-    <section aria-label="QUAFU">
+    <section
+      aria-label="QUAFU"
+      className={historyHost ? "fq-jobs-redesign" : undefined}
+    >
       {historyHost ? createPortal(controls, historyHost) : controls}
       {historyHost && !connected && (
         <div className="fq-hardware-empty">
@@ -429,55 +490,76 @@ export function QuafuExecution({
       <fieldset className="ex-history" disabled={busy}>
         {connected && !plan && (
           <div className="fq-qpu-card fq-qpu-jobs">
-            <h3>{t("Look up job", "查询任务")}</h3>
-            <div className="fq-qpu-actions">
-              {!historyHost && connected.jobs.length > 0 && (
-                <select
-                  aria-label="QUAFU history"
-                  value={job}
-                  onChange={(e) => {
-                    setJob(e.target.value);
-                    show(undefined);
-                  }}
-                >
-                  <option value="">{t("Recent jobs", "最近任务")}</option>
-                  {connected.jobs.map((j) => (
-                    <option key={j.job} value={j.job}>
-                      {j.device} · {j.shots} · {j.job}
-                    </option>
-                  ))}
-                </select>
-              )}
-              <input
-                aria-label="QUAFU job ID"
-                placeholder="Job ID"
-                value={job}
-                onChange={(e) => {
-                  fail("");
-                  setJob(e.target.value.trim());
-                  show(undefined);
-                }}
-              />
-              <button disabled={!job} onClick={() => run("status")}>
-                {t("Check status & results", "查询状态和结果")}
-              </button>
-            </div>
+            {!historyHost && (
+              <>
+                <h3>{t("Look up job", "查询任务")}</h3>
+                {lookup}
+              </>
+            )}
+            {historyHost && !result && (
+              <div className="fq-hardware-empty">
+                <h2>{t("Look up job", "查询任务")}</h2>
+                <p>
+                  {t(
+                    "Choose a saved job or enter its ID, then check status and results.",
+                    "选择历史任务或输入任务编号，再查询状态和结果。",
+                  )}
+                </p>
+              </div>
+            )}
             {result && (
               <>
-                <p role="status">
-                  {result.status} · {result.job}
-                </p>
+                {historyHost ? (
+                  <JobSummary
+                    name={receipt?.device || t("Hardware job", "真机任务")}
+                    status={result.status}
+                    id={result.job}
+                    source={"QUAFU · " + connected.owner}
+                  >
+                    {result.counts && (
+                      <ResultsStudio
+                        plot={probabilityPlot(
+                          "QUAFU · " + result.job,
+                          result.counts,
+                        )}
+                      />
+                    )}
+                    {download}
+                  </JobSummary>
+                ) : (
+                  <p role="status">
+                    {result.status} · {result.job}
+                  </p>
+                )}
                 {result.counts && (
                   <>
-                    <strong>
-                      {result.shots} shots · c0 {t("rightmost", "在最右侧")}
-                    </strong>
+                    {!historyHost && (
+                      <strong>
+                        {result.shots} shots · c0 {t("rightmost", "在最右侧")}
+                      </strong>
+                    )}
                     {historyHost && (
                       <>
+                        <dl className="fq-job-metrics">
+                          <div>
+                            <dt>{t("Shots", "采样次数")}</dt>
+                            <dd>{result.shots?.toLocaleString() ?? "—"}</dd>
+                          </div>
+                          <div>
+                            <dt>{t("Observed states", "观测状态数")}</dt>
+                            <dd>{Object.keys(result.counts).length}</dd>
+                          </div>
+                          <LeadingState
+                            counts={result.counts}
+                            total={result.shots ?? 0}
+                          />
+                        </dl>
                         <div
                           className="fq-count-bars"
                           aria-label={t("Measured states", "测量结果")}
                         >
+                          <h3>{t("Measured states", "测量结果")}</h3>
+                          <small>c0 {t("rightmost", "在最右侧")}</small>
                           {Object.keys(result.counts).length > 10 && (
                             <small>{t("Top 10 states", "前 10 个状态")}</small>
                           )}
@@ -501,12 +583,6 @@ export function QuafuExecution({
                               </div>
                             ))}
                         </div>
-                        <ResultsStudio
-                          plot={probabilityPlot(
-                            "QUAFU · " + result.job,
-                            result.counts,
-                          )}
-                        />
                       </>
                     )}
                     {historyHost ? (
@@ -517,27 +593,7 @@ export function QuafuExecution({
                     ) : (
                       <pre>{JSON.stringify(result.counts, null, 2)}</pre>
                     )}
-                    <a
-                      download={"quafu-" + job + ".json"}
-                      href={
-                        "data:application/json;charset=utf-8," +
-                        encodeURIComponent(
-                          JSON.stringify(
-                            {
-                              ...result,
-                              bit_order: "c0_rightmost",
-                              receipt: connected.jobs.find(
-                                (j) => j.job === job,
-                              ),
-                            },
-                            null,
-                            2,
-                          ),
-                        )
-                      }
-                    >
-                      {t("Download JSON", "下载 JSON")}
-                    </a>
+                    {!historyHost && download}
                   </>
                 )}
               </>

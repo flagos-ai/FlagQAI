@@ -109,6 +109,19 @@ print(result.counts)
         .click();
       await page.getByLabel("Search Python runs").fill("Bell experiment");
       history = page.getByRole("region", { name: "Python runs" });
+      const summary = history.locator(".fq-job-heading");
+      await expect(summary.getByRole("heading", { name: "Bell experiment" })).toBeVisible();
+      await expect(summary.locator(".fq-job-status")).toHaveText("Completed");
+      await expect(summary.getByRole("button", { name: "Copy job ID" })).toBeVisible();
+      await expect(history.locator(".fq-job-metrics")).toContainText("Experiment files");
+      await page.evaluate(() => {
+        Object.defineProperty(navigator, "clipboard", {
+          value: { writeText: async (text) => { window.copiedRunId = text; } },
+        });
+      });
+      await summary.getByRole("button", { name: "Copy job ID" }).click();
+      expect(await page.evaluate(() => window.copiedRunId)).toBe(id);
+      await expect(summary.getByText("Copied", { exact: true })).toBeVisible();
     }
     await expect(history.getByRole("link", { name: /bell-hub/ })).toBeVisible();
     await page.screenshot({ path: info.outputPath(hash + ".png") });

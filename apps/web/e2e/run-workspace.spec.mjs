@@ -26,6 +26,10 @@ test("review a local job, group history and prepare a rerun without editing or s
   await expect(page).toHaveURL(/#jobs$/);
   await expect(button("Review & rerun")).toBeVisible({ timeout: 20000 });
   await expect(page.locator(".fq-leading-state")).toContainText("100%");
+  const heading = page.locator(".fq-job-heading");
+  await expect(heading.locator(".fq-job-status")).toHaveText("Completed");
+  await expect(heading.getByRole("button", { name: "Copy job ID" })).toBeVisible();
+  await expect(heading.locator("code")).not.toBeEmpty();
   await label("Group jobs by").selectOption("source");
   const group = page.getByRole("button", { name: /^Circuit runs/ });
   await group.click();
