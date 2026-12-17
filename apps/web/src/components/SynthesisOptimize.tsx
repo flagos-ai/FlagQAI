@@ -1,3 +1,4 @@
+import { matchesStudioOutput } from "../state/studio-output";
 import { OptimizationHistory, statusText } from "./OptimizationHistory";
 import { saveSearch, type SearchRecord } from "../state/optimization-history";
 import {
@@ -192,7 +193,10 @@ export function SynthesisOptimize({
             "Compilation or collection failed.",
         );
       const program = view.state.programs.find(
-        (p) => p.origin?.run_id === r.id && p.origin.source === recipe.source,
+        (p) =>
+          p.origin?.run_id === r.id &&
+          p.origin.source === recipe.source &&
+          matchesStudioOutput(p, recipe.outputFile),
       );
       if (!program) {
         if (

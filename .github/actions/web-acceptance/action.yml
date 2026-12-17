@@ -52,6 +52,16 @@ runs:
         MKL_NUM_THREADS: '2'
       shell: bash
       run: python packages/quantum-workspace/tests/sdk_acceptance.py --report apps/web/sdk-results/acceptance.json
+    - name: Build and check the isolated Studio compiler extension
+      id: studio
+      shell: bash
+      run: |
+        studio="$(mktemp -d "$RUNNER_TEMP/flagqai-studio.XXXXXXXX")/sdk"
+        dir=packages/quantum-workspace/studio-sdk
+        python "$dir/prepare.py" .ci-flagquantum-sdk "$studio"
+        PYTHONPATH="$studio" python "$dir/test_gate_origins.py"
+        PYTHONPATH="$studio" python "$dir/test_hardware_targets.py"
+        echo "path=$studio" >> "$GITHUB_OUTPUT"
     - name: Compile scripted native Agent fixture
       shell: bash
       run: pnpm --dir apps/cli run compile
@@ -70,6 +80,7 @@ runs:
         fi
     - name: Browser workbench acceptance (real SDK, scripted Agent, no model calls)
       env:
+        FQ_STUDIO_SDK: ${{ steps.studio.outputs.path }}
         FQ_SCIENTIFIC_GRID_SDK: compatible
         FQ_SYNTHESIS_REPORT_SDK: compatible
       shell: bash

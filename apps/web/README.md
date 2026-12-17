@@ -13,8 +13,11 @@ plan comparison and Agent-assisted edits. Agent requests may consume provider
 credits. Optimization history is stored in the current browser origin.
 
 Gate highlighting requires a compiler that writes `flagquantum.synthesis-source.v1`
-and per-gate origins to the saved archive. The Web CI pin `0c88d5af` lacks
-that extension. A circuit can still be displayed without source links.
+and per-gate origins to the saved archive. The stock SDK at `0c88d5af` displays
+circuits without links and accepts only logical or line topology. For source
+links, rings, grids and custom chip edges, follow the
+[Studio SDK setup](../../packages/quantum-workspace/studio-sdk/README.md).
+CI checks the stock SDK first and uses the extension only on its Studio host.
 Logical gates, hardware layouts and calibration also depend on the selected
 SDK and the evidence present in each archive. A successful check of sampled
 inputs does not prove general unitary equivalence.

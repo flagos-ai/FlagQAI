@@ -135,16 +135,18 @@ ${arithmetic ? "" : "SIZE = " + size + "\n"}
     topology=${settings.chip ? "_links" : args.topology},
     max_qubits=${Math.min(width, settings.chip?.readout.length ?? width)},${depth ? "\n    max_depth=" + Number(depth) + "," : ""}${args.basis}
 )`;
+  const outputFile = filename + ".fqx";
   const source = `${preamble}${definition}
 
 ${settings.chip ? placementScript(settings.chip, !settings.fixedLayout, call) : "program = " + call}
 print(program.report["resources"])
-${settings.calibration ? noiseScript : ""}fq.save("${filename}.fqx", program.execution)
+${settings.calibration ? noiseScript : ""}fq.save("${outputFile}", program.execution)
 `;
   return {
     name,
     body,
     source,
+    outputFile,
     bodyOffset: preamble.split("\n").length - 1,
     python: true,
     highLevel: true,

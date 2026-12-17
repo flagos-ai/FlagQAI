@@ -1,3 +1,4 @@
+import { matchesStudioOutput } from "../state/studio-output";
 import { useRef } from "react";
 import { CircuitPreview } from "../components/ExperimentComparison";
 import { CodeExample } from "../components/CodeExample";
@@ -88,6 +89,7 @@ export function SynthesisPage({
     python
       ? program.origin?.language === "python" &&
         program.origin.source === source &&
+        matchesStudioOutput(program, input.outputFile) &&
         program.origin.project?.id === project?.id &&
         (!project || program.origin.project?.entry === project.path)
       : program.source === source,

@@ -292,7 +292,12 @@ for (const backendId of ["dsh", "codex"])
         code: "ENOENT",
       });
     } finally {
-      child.kill("SIGTERM");
-      await rm(root, { recursive: true, force: true });
+      // Restoring the turn triggers an asynchronous file refresh through the proxy.
+      try {
+        await page.unrouteAll({ behavior: "wait" });
+      } finally {
+        child.kill("SIGTERM");
+        await rm(root, { recursive: true, force: true });
+      }
     }
   });
