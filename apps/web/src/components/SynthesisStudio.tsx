@@ -48,7 +48,7 @@ export function SynthesisStudio({
   dispatch,
   py,
   run,
-  result,
+  result: recentResult,
   blocked,
   inspectGate,
 }: {
@@ -65,6 +65,16 @@ export function SynthesisStudio({
   const { chinese: cn } = useLocale();
   const { settings, input, draft, edit } = studio;
   const { body, name, source } = input;
+  const batch = useExploration(studio, state, py, blocked);
+  // Intermediate candidates can evict the winner from recent history.
+  const result =
+    recentResult ??
+    batch.rows.find(
+      (row) =>
+        row.source === source &&
+        row.runId &&
+        row.program?.origin?.run_id === row.runId,
+    )?.program;
   const [tab, setTab] = useState<
     | "source"
     | "circuit"
@@ -264,7 +274,6 @@ export function SynthesisStudio({
       },
     ];
   }, [circuit, cn]);
-  const batch = useExploration(studio, state, py, blocked);
   const pending =
     !!batch.active ||
     py.submitting ||
