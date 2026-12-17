@@ -392,30 +392,23 @@ export function NotebookWorkspace({
     >
       <div className="fq-notebook-topbar">
         <header>
-          <div className="fq-notebook-document-icon">
-            <UIIcon name="book" size={20} />
-          </div>
-          <div className="fq-notebook-document-title">
-            <h2 title={session?.title || "Notebook workspace"}>
-              {session?.title || "Notebook workspace"}
-            </h2>
-            <div className="fq-notebook-document-meta">
-              <span>{cells.length} cells</span>
-              <span className="fq-notebook-save-state" data-dirty={dirty}>
-                {session
-                  ? dirty
-                    ? "Local changes"
-                    : "Saved copy"
-                  : "Connecting…"}
-              </span>
-              <span
-                className="fq-notebook-kernel"
-                data-kernel={session?.kernel || "connecting"}
-              >
-                <span className="fq-notebook-status-dot" aria-hidden="true" />
-                Python · {session?.kernel || "connecting"}
-              </span>
-            </div>
+          <h2 className="fq-sr-only">{session?.title || "Notebook workspace"}</h2>
+          <div className="fq-notebook-document-meta">
+            <span>{cells.length} cells</span>
+            <span className="fq-notebook-save-state" data-dirty={dirty}>
+              {session
+                ? dirty
+                  ? "Local changes"
+                  : "Saved copy"
+                : "Connecting…"}
+            </span>
+            <span
+              className="fq-notebook-kernel"
+              data-kernel={session?.kernel || "connecting"}
+            >
+              <span className="fq-notebook-status-dot" aria-hidden="true" />
+              Python · {session?.kernel || "connecting"}
+            </span>
           </div>
         </header>
         <div

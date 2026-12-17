@@ -1101,16 +1101,7 @@ export function ModelPage({
         className="fq-model-center"
         data-notebook={notebookEditor.active}
       >
-        <div
-          className={
-            notebookEditor.active
-              ? "fq-pane-title"
-              : "fq-toolbar fq-model-toolbar fq-source-bar"
-          }
-        >
-          <span className="fq-editor-mode-label">
-            {notebookEditor.active ? "NOTEBOOK" : tr("MODEL EDITOR")}
-          </span>
+        <div className="fq-toolbar fq-model-toolbar fq-source-bar">
           <div
             className="fq-language-tabs"
             role="group"
@@ -1212,6 +1203,7 @@ export function ModelPage({
                   <span className="fq-model-command-label">{tr("Reference")}</span>
                 </button>
                 <button
+                  className="fq-source-settings"
                   aria-label={tr("Configuration")}
                   title={
                     isPython ? tr("Python environment") : tr("Synthesis configuration")
@@ -1301,15 +1293,6 @@ export function ModelPage({
               </button>
             </div>
           )}
-          <button
-            title={focus ? tr("Exit focus mode") : tr("Focus model editor")}
-            className="fq-control-icon"
-            aria-pressed={focus}
-            aria-label={tr("Focus model editor")}
-            onClick={() => setFocus(!focus)}
-          >
-            <UIIcon name={focus ? "restore" : "expand"} />
-          </button>
           {!notebookEditor.active && !target && (
             <button
               className="fq-open-edit"
@@ -1320,6 +1303,15 @@ export function ModelPage({
               {tr("AI Edit")}
             </button>
           )}
+          <button
+            title={focus ? tr("Exit focus mode") : tr("Focus model editor")}
+            className="fq-control-icon"
+            aria-pressed={focus}
+            aria-label={tr("Focus model editor")}
+            onClick={() => setFocus(!focus)}
+          >
+            <UIIcon name={focus ? "restore" : "expand"} />
+          </button>
           <ToolbarMenu
             label={tr("Editor tools")}
             className="fq-editor-tools"

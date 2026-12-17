@@ -1778,7 +1778,7 @@
   width: min(1100px, calc(100vw - 24px));
 }
 .fq-model-center[data-notebook="true"]
-  > :not(.fq-pane-title):not(.fq-notebook-inline) {
+  > :not(.fq-source-bar):not(.fq-notebook-inline) {
   display: none;
 }
 .fq-notebook-inline {
@@ -1800,22 +1800,6 @@
   max-width: 1180px;
   margin-inline: auto;
 }
-.fq-model-center[data-notebook="true"] > .fq-pane-title {
-  height: auto;
-  flex: 0 0 auto;
-  flex-wrap: wrap;
-  justify-content: flex-start;
-  gap: 6px;
-  padding: 6px 12px;
-}
-.fq-model-center[data-notebook="true"]
-  > .fq-pane-title
-  > .fq-editor-mode-label {
-  display: none;
-}
-.fq-model-center[data-notebook="true"] > .fq-pane-title > .fq-language-tabs {
-  flex-shrink: 0;
-}
 .fq-notebook-picker {
   position: relative;
   flex: 1;
@@ -1828,7 +1812,7 @@
   gap: 8px;
   width: 100%;
   min-width: 0;
-  min-height: 28px;
+  min-height: 30px;
   padding: 4px 8px;
   border: 1px solid var(--ui-line) !important;
   border-radius: 6px;
@@ -2368,41 +2352,17 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 16px;
-  padding: 8px clamp(12px, 3cqw, 32px);
+  padding: 4px var(--panel-gap);
   border-bottom: 1px solid var(--ui-line);
-  background: light-dark(#f5f6f8, #26282c);
+  background: var(--wash);
   z-index: 5;
 }
 .fq-notebook-topbar > header {
   display: flex;
-  flex: 1 1 250px;
+  flex: 1 1 230px;
   align-items: center;
   gap: 9px;
   min-width: 0;
-}
-.fq-notebook-document-icon {
-  display: grid;
-  place-items: center;
-  flex: 0 0 30px;
-  height: 30px;
-  border: 1px solid var(--ui-line);
-  border-radius: 8px;
-  background: var(--ui-hover);
-  color: light-dark(#375172, #b9c9dd);
-}
-.fq-notebook-document-title {
-  flex: 1;
-  min-width: 0;
-}
-.fq-notebook-topbar h2 {
-  margin: 0;
-  font-size: 15px;
-  line-height: 1.5;
-  font-weight: 600;
-  letter-spacing: -0.15px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .fq-notebook-document-meta {
   display: flex;
@@ -2576,15 +2536,11 @@
     gap: 4px;
   }
 }
-@container (max-width: 420px) {
-  .fq-notebook-document-icon,
+@container (max-width: 620px) {
   .fq-notebook-save-label,
   .fq-notebook-reference > span,
   .fq-notebook-topbar .fq-notebook-menu > summary > span {
     display: none;
-  }
-  .fq-notebook-topbar h2 {
-    font-size: 14px;
   }
   .fq-notebook-document-meta {
     gap: 8px;

@@ -30,6 +30,18 @@
   margin-right: auto;
   flex-shrink: 0;
 }
+/* Keep shared controls anchored as the active language and action labels change. */
+.fq-workspace.fq-ui-controls .fq-source-bar .fq-language-tabs button {
+  font-weight: 600;
+}
+.fq-workspace.fq-ui-controls .fq-source-bar .fq-language-tabs button:focus-visible {
+  outline-offset: -2px;
+}
+@container (min-width: 980px) {
+  .fq-source-bar .fq-source-settings {
+    min-inline-size: 112px;
+  }
+}
 .fq-workspace .fq-model-toolbar.fq-source-bar .fq-editor-tools {
   margin: 0;
 }
@@ -62,7 +74,7 @@
   color: var(--ink);
 }
 .fq-workspace.fq-ui-controls .fq-source-bar .fq-model-commands .fq-run-primary {
-  min-inline-size: 0;
+  min-inline-size: 110px;
   white-space: nowrap;
   padding: 5px 10px;
 }
@@ -120,6 +132,9 @@
   font-size: var(--label-text);
 }
 @container (max-width: 809px) {
+  .fq-workspace.fq-ui-controls .fq-source-bar .fq-model-commands .fq-run-primary {
+    min-inline-size: 102px;
+  }
   .fq-source-bar .fq-save-label {
     display: none;
   }
@@ -143,6 +158,11 @@
   }
 }
 @container (max-width: 669px) {
+  .fq-workspace .fq-source-bar .fq-notebook-picker {
+    order: 1;
+    flex-basis: 100%;
+    max-width: none;
+  }
   .fq-workspace .fq-source-bar .fq-model-commands {
     order: 1;
     flex-basis: 100%;
