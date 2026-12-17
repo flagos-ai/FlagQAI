@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useLocale } from "./Locale";
 import { ResultsStudio } from "./ResultsStudio";
 import { groupPoints } from "../state/studio";
@@ -18,12 +19,14 @@ export function ExperimentCenter({
   target,
   consume,
   onClose,
+  historyHost,
 }: {
   dispatch: React.Dispatch<WorkspaceAction>;
-  onClose: () => void;
+  onClose?: () => void;
+  historyHost?: HTMLDivElement;
   revision: number;
   target?: string;
-  consume: (value: undefined) => void;
+  consume?: (value: undefined) => void;
 }) {
   const { t: tr } = useLocale();
   const [runs, setRuns] = useState<PythonRun[]>([]),
@@ -45,7 +48,7 @@ export function ExperimentCenter({
     setQuery("");
     setOnly("all");
     setNotice("");
-    consume(undefined);
+    consume?.(undefined);
   }, [target, consume]);
   useEffect(() => {
     let live = true;
@@ -168,7 +171,7 @@ export function ExperimentCenter({
         dispatch({ type: "compare-experiments" });
         dispatch({ type: "job", id: record.job.id });
       }
-      onClose();
+      onClose?.();
     });
   }
   function compare(left: string, right: string) {
@@ -185,56 +188,59 @@ export function ExperimentCenter({
       for (const record of records)
         dispatch({ type: "import-experiment", record });
       dispatch({ type: "compare-experiments", left, right });
-      onClose();
+      onClose?.();
     });
   }
+  const list = (
+    <aside>
+      <input
+        type="search"
+        placeholder="Find a run or ID"
+        aria-label={historyHost ? "Search Python runs" : "Search experiments"}
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+      />
+      <select
+        aria-label="Run status"
+        value={only}
+        onChange={(e) => setOnly(e.target.value)}
+      >
+        <option value="all">All runs</option>
+        {[
+          "completed",
+          "running",
+          "queued",
+          "failed",
+          "timed_out",
+          "cancelled",
+        ].map((s) => (
+          <option key={s}>{s}</option>
+        ))}
+      </select>
+      <div className="ex-list">
+        {filtered.map((r) => (
+          <button
+            key={r.id}
+            aria-current={r.id === id}
+            disabled={busy}
+            onClick={() => {
+              pick(r.id);
+              setNotice("");
+            }}
+          >
+            <strong>{r.name}</strong>
+            <small>
+              {pythonRunTime(r.created_at)} · {r.status}
+            </small>
+          </button>
+        ))}
+      </div>
+    </aside>
+  );
   return (
     <div className="fq-ex-center" role="region" aria-label={tr("Python runs")}>
       <div className="ex-body">
-        <aside>
-          <input
-            type="search"
-            placeholder="Find a run or ID"
-            aria-label="Search experiments"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          <select
-            aria-label="Run status"
-            value={only}
-            onChange={(e) => setOnly(e.target.value)}
-          >
-            <option value="all">All runs</option>
-            {[
-              "completed",
-              "running",
-              "queued",
-              "failed",
-              "timed_out",
-              "cancelled",
-            ].map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
-          <div className="ex-list">
-            {filtered.map((r) => (
-              <button
-                key={r.id}
-                aria-current={r.id === id}
-                disabled={busy}
-                onClick={() => {
-                  pick(r.id);
-                  setNotice("");
-                }}
-              >
-                <strong>{r.name}</strong>
-                <small>
-                  {pythonRunTime(r.created_at)} · {r.status}
-                </small>
-              </button>
-            ))}
-          </div>
-        </aside>
+        {historyHost ? createPortal(list, historyHost) : list}
         <section key={id}>
           {listError && <p role="alert">{listError}</p>}
           {error && <p role="alert">{error}</p>}
@@ -267,7 +273,7 @@ export function ExperimentCenter({
                       className="primary"
                       onClick={() => {
                         dispatch({ type: "navigate", page: "model" });
-                        onClose();
+                        onClose?.();
                       }}
                     >
                       {tr("Open Model")}

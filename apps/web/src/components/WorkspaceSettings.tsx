@@ -217,8 +217,8 @@ export function QuickStart({
       "experiments",
       cn ? "查看实验结果" : "Explore experiments",
       cn
-        ? "在 Python 运行记录里打开已保存的电路和测量结果，或到队列创建研究。"
-        : "Open saved circuits and measurements from Python runs, or start a study in Queue.",
+        ? "查看和比较研究结果，或到队列创建研究。"
+        : "Inspect and compare studies, or start a study in Queue.",
     ],
   ] as const;
   return (

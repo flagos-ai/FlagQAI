@@ -41,12 +41,6 @@ export function JobsLibrary({
   const groups = jobGroups(state.jobs, query, status, new Date(), grouping);
   return (
     <>
-      <div className="fq-pane-title">
-        {tr("Jobs")}
-        {state.jobs.length > 0 && (
-          <span className="fq-jobs-total">{state.jobs.length}</span>
-        )}
-      </div>
       <div className="fq-jobs-search">
         <label>
           <UIIcon name="search" size={14} />

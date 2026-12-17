@@ -288,6 +288,7 @@ export type WorkspaceState = {
   jobs: QuantumJob[];
   selectedJobId: string | null;
   selectedResearchRunId?: string;
+  jobSource?: "circuits" | "python" | "hardware";
   runHost?: "synthesis" | "program" | "jobs";
   execution: ProgramSnapshot | null;
   pendingCircuitId?: string;
@@ -375,6 +376,7 @@ export type WorkspaceAction =
   | { type: "import-agent-program"; program: ProgramSnapshot }
   | { type: "jobs"; jobs: QuantumJob[] }
   | { type: "merge-jobs"; jobs: QuantumJob[] }
+  | { type: "job-source"; source: NonNullable<WorkspaceState["jobSource"]> }
   | { type: "job"; id: string }
   | { type: "research-run"; id?: string }
   | { type: "busy"; value: boolean }

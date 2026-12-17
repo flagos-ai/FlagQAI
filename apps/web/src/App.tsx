@@ -21,7 +21,7 @@ import { ComputeEnvironment } from "./components/ComputeEnvironment";
 import { ResearchPackages } from "./components/ResearchPackages";
 import { WorkspaceBackupNotice } from "./components/WorkspaceBackupNotice";
 import { WorkspaceBackups } from "./components/WorkspaceBackups";
-import { JobsLibrary } from "./components/JobsLibrary";
+import { JobSources } from "./components/JobSources";
 import {
   ThemeButton,
   WorkspaceTheme,
@@ -133,12 +133,13 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
         navigate("model");
         setNotebookEditor(v => ({...v, active:false}));
         break;
-      case "experiments": setExperiments("Python runs"); break;
+      case "experiments": setExperiments("Studies"); break;
     }
   };
   const { toggle } = useContext(WorkspaceTheme);
 
   const [gateTarget, setGateTarget] = useState<{id: string; index: number}>();
+  const [jobListHost, setJobListHost] = useState<HTMLDivElement | null>(null);
   const [experiments, setExperiments] = useState<ExperimentView>();
   const [range, setRange] = useState<{ start: number; end: number }>();
   const [pendingAttachment, setPendingAttachment] = useState<AgentAttachment>();
@@ -683,7 +684,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
         </>
       );
     if (state.page === "jobs")
-      return <JobsLibrary state={state} dispatch={dispatch} />;
+      return <JobSources state={state} dispatch={dispatch} setHost={setJobListHost} />;
     if (synthInput)
       return <SynthesisPanel studio={studio} dispatch={dispatch} state={state}
         backend={synthInput.python ? python.environment?.transport : backendLabel}
@@ -772,7 +773,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
                 study.setOpen(true);
               },
             ],
-            ["Experiments", () => setExperiments("Python runs")],
+            ["Experiments", () => setExperiments("Studies")],
             ["Research Center", () => setExperiments("Studies")],
             ["Research queue", () => setExperiments("Queue")],
             [parked ? restoreLabel : tr("Open remote folder"), () => openRemote("")],
@@ -935,7 +936,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
           <button
             title={tr("Experiments")}
             aria-label={tr("Experiments")}
-            onClick={() => { if (returnLocal()) setExperiments("Python runs"); }}
+            onClick={() => { if (returnLocal()) setExperiments("Studies"); }}
           >
             <Icon name="experiments" />
             <span>{tr("Experiments")}</span>
@@ -1136,7 +1137,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
             />
           )}
           {state.page === "jobs" && (
-            <JobsPage state={state} dispatch={dispatch} openExperiments={() => openDestination("experiments")} />
+            <JobsPage historyHost={jobListHost} state={state} dispatch={dispatch} openExperiments={() => openDestination("experiments")} />
           )}
           {synthInput && (
             <SynthesisPage

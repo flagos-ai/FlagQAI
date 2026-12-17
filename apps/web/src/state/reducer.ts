@@ -132,6 +132,7 @@ function reduceWorkspace(
     case "compare-experiments":
       return {
         ...state,
+        jobSource: "circuits",
         selectedResearchRunId: undefined,
         comparison:
           action.left && action.right && action.left !== action.right
@@ -512,6 +513,7 @@ function reduceWorkspace(
       return {
         ...state,
         page: action.page,
+        jobSource: action.page === "jobs" && state.page === "jobs" ? state.jobSource : undefined,
         runHost: undefined,
         selectedProgramId:
           action.page === "program" &&
@@ -671,15 +673,28 @@ function reduceWorkspace(
           ? state.selectedJobId
           : action.jobs[0]?.id || null,
       };
+    case "job-source":
+      if (state.page !== "jobs") return state;
+      return {
+        ...state,
+        jobSource: action.source,
+        runHost: undefined,
+        execution: null,
+        pendingCircuitId: undefined,
+        selectedResearchRunId: undefined,
+        comparison: undefined,
+      };
     case "job":
       return {
         ...state,
+        jobSource: "circuits",
         selectedJobId: action.id,
         selectedResearchRunId: undefined,
       };
     case "research-run":
       return {
         ...state,
+        jobSource: "circuits",
         page: "jobs",
         comparison: undefined,
         selectedResearchRunId: action.id,

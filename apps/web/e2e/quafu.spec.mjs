@@ -115,3 +115,65 @@ test("QUAFU review binds the selected account and requires a separate confirmati
   ).toHaveAttribute("download", "quafu-job1.json");
   expect(calls.filter((c) => c.action === "submit")).toHaveLength(1);
 });
+
+test("QUAFU history in Jobs is opt-in, account scoped and read-only", async ({
+  page,
+}, info) => {
+  const calls = [];
+  await page.route("**/api/quafu", (route) => {
+    const data = route.request().postDataJSON();
+    calls.push(data);
+    const json = {
+      accounts: {
+        accounts: [
+          { id: "one", name: "Personal" },
+          { id: "two", name: "Work" },
+        ],
+      },
+      connect: {
+        owner: "owner1",
+        quota: null,
+        devices: [],
+        jobs: [{ job: "q-123", device: "Chip A", shots: 1024 }],
+      },
+      status: {
+        job: "q-123",
+        status: "Finished",
+        shots: 1024,
+        counts: { "00": 512, 11: 512 },
+      },
+    }[data.action];
+    return route.fulfill({ json });
+  });
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await page.goto("/#jobs");
+  await button("Real QPU").click();
+  await expect(page.getByText("QUAFU job history")).toBeVisible();
+  expect(calls).toEqual([]);
+  await button("Load accounts").click();
+  await button("Load QUAFU history").click();
+  await page.getByRole("button", { name: /Chip A.*q-123/ }).click();
+  await button("Check status & results").click();
+  await expect(page.getByText("Finished · q-123")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Download JSON" })).toBeVisible();
+  await expect(button("Review hardware job")).toHaveCount(0);
+  await expect(
+    page.getByLabel("Measured states").getByRole("meter"),
+  ).toHaveCount(2);
+  await expect(page.getByText(/Hard quota/)).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("hardware.png") });
+  await page
+    .getByRole("combobox", { name: "Account", exact: true })
+    .selectOption("two");
+  await expect(page.getByText("Finished · q-123")).toHaveCount(0);
+  await expect(page.getByLabel("QUAFU history", { exact: true })).toHaveCount(
+    0,
+  );
+  expect(calls).toEqual([
+    { action: "accounts" },
+    { action: "connect", account: "one" },
+    { action: "status", account: "one", owner: "owner1", job: "q-123" },
+  ]);
+  await button("Circuits").click();
+  await expect(page.getByLabel("Search jobs")).toBeVisible();
+});

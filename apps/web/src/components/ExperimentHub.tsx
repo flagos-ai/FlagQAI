@@ -11,7 +11,7 @@ import { ExperimentCenter } from "./ExperimentCenter";
 import { ResearchCenter } from "./ResearchCenter";
 import { StudyQueue } from "./StudyQueue";
 
-const views = ["Python runs", "Studies", "Queue"] as const;
+const views = ["Studies", "Queue", "Python runs"] as const;
 export type ExperimentView = (typeof views)[number];
 export type QueueView = "Tasks" | "New study" | "Compare";
 export function ExperimentHub({
@@ -30,6 +30,7 @@ export function ExperimentHub({
   const [queue, setQueue] = useState<QueueView>("Tasks");
   const [revision, refresh] = useState(0);
   const [study, setStudy] = useState<string>();
+  const [linked, setLinked] = useState(false);
   const [run, setRun] = useState<string>();
   const count = jobs.list.filter((row) => pendingStudy(row.status)).length;
   const start = () => {
@@ -49,17 +50,19 @@ export function ExperimentHub({
           {tr("Experiments")}
         </h2>
         <nav aria-label="Experiment views">
-          {views.map((name, i) => (
-            <button
-              key={name}
-              aria-pressed={view === name}
-              onClick={() => switchTo(name)}
-            >
-              <Icon name={["model", "layers", "queue"][i]} />
-              {tr(name)}
-              {name === "Queue" && count > 0 && <span>{count}</span>}
-            </button>
-          ))}
+          {views.map((name, i) =>
+            name === "Python runs" && !linked ? null : (
+              <button
+                key={name}
+                aria-pressed={view === name}
+                onClick={() => switchTo(name)}
+              >
+                <Icon name={["layers", "queue", "model"][i]} />
+                {tr(name)}
+                {name === "Queue" && count > 0 && <span>{count}</span>}
+              </button>
+            ),
+          )}
         </nav>
         <button
           className="fq-control-icon"
@@ -74,15 +77,17 @@ export function ExperimentHub({
         </button>
         <CloseButton label="Close experiments" onClick={close} />
       </header>
-      <Activity mode={view === "Python runs" ? "visible" : "hidden"}>
-        <ExperimentCenter
-          dispatch={dispatch}
-          onClose={close}
-          revision={revision}
-          target={run}
-          consume={setRun}
-        />
-      </Activity>
+      {linked && (
+        <Activity mode={view === "Python runs" ? "visible" : "hidden"}>
+          <ExperimentCenter
+            dispatch={dispatch}
+            onClose={close}
+            revision={revision}
+            target={run}
+            consume={setRun}
+          />
+        </Activity>
+      )}
       <Activity mode={view === "Studies" ? "visible" : "hidden"}>
         <ResearchCenter
           jobs={jobs}
@@ -92,6 +97,7 @@ export function ExperimentHub({
           consume={setStudy}
           start={start}
           showRun={(id) => {
+            setLinked(true);
             setRun(id);
             switchTo("Python runs");
           }}

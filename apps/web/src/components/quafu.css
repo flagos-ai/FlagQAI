@@ -1,4 +1,4 @@
-.fq-workspace.fq-ui-controls[data-execution] {
+.fq-workspace.fq-ui-controls:is([data-execution], :has(.fq-hardware-history)) {
   & .fq-quafu {
     display: flex;
     flex-direction: column;

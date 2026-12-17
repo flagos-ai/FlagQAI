@@ -1,0 +1,148 @@
+.fq-workspace.fq-ui-controls {
+  & .fq-job-sources {
+    display: flex;
+    gap: 2px;
+    margin: 10px 10px 4px;
+    padding: 3px;
+    background: var(--wash);
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    flex-wrap: wrap;
+  }
+  & .fq-job-sources button {
+    flex: 1 0 auto;
+    padding: 4px 6px;
+    min-height: 28px;
+    white-space: nowrap;
+    background: transparent;
+    border: none;
+    font-size: 12px;
+    color: var(--quiet);
+  }
+  & .fq-job-sources button[aria-pressed="true"] {
+    background: var(--paper);
+    color: var(--mark);
+    box-shadow: 0 1px 4px #0002;
+    font-weight: 600;
+  }
+  & :is(.fq-python-history, .fq-job-source-list, .fq-hardware-history) {
+    --ex-line: var(--rule);
+    --ex-fill: var(--wash);
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    font-size: 13px;
+    line-height: 1.5;
+    overflow: auto;
+  }
+  & .fq-job-source-list aside {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    min-height: 0;
+    flex: 1;
+  }
+  & .fq-job-source-list :is(input, select) {
+    width: 100%;
+    min-width: 0;
+    min-height: 32px;
+    font-size: 12px;
+  }
+  & .fq-job-source-list .ex-list {
+    overflow: auto;
+    min-height: 80px;
+  }
+  & .fq-job-source-list .ex-list small {
+    display: block;
+    color: var(--quiet);
+  }
+  & .fq-job-source-list .ex-list button[aria-current="true"] {
+    background: var(--tint);
+    color: var(--mark);
+  }
+  & .fq-python-history .fq-pane-title {
+    justify-content: space-between;
+  }
+  & .fq-python-history .fq-ex-center {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+  }
+  & .fq-python-history .ex-body {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+  }
+  & .fq-python-history .ex-body > section {
+    flex: 1;
+    overflow: auto;
+  }
+  & .fq-hardware-history .ex-history {
+    border: 0;
+    padding: 0;
+    min-width: 0;
+    margin: 0;
+  }
+  & .fq-hardware-history .fq-qpu-jobs {
+    max-width: 780px;
+  }
+  & .fq-hardware-history .fq-qpu-jobs pre {
+    max-height: 45vh;
+  }
+  & .fq-hardware-empty {
+    margin: 10vh auto 0;
+    text-align: center;
+    color: var(--quiet);
+    max-width: 420px;
+    padding: 24px;
+  }
+  & .fq-hardware-empty h2 {
+    font-size: 17px;
+    color: var(--ink);
+  }
+  & .fq-job-source-list .fq-quafu {
+    padding: 10px;
+    gap: 10px;
+    border: none;
+  }
+  & .fq-job-source-list .fq-quafu .fq-qpu-actions {
+    gap: 4px;
+  }
+  & .fq-job-source-list .fq-quafu .fq-qpu-actions button {
+    font-size: 12px;
+  }
+  & .fq-hardware-history .fq-qpu-jobs {
+    justify-items: start;
+  }
+  &
+    .fq-hardware-history
+    .fq-qpu-jobs
+    :is(.fq-qpu-actions, details, .fq-count-bars) {
+    width: 100%;
+  }
+  & .fq-count-bars > div {
+    display: grid;
+    grid-template-columns: minmax(40px, 20%) minmax(60px, 1fr) auto;
+    gap: 12px;
+    align-items: center;
+    font-variant-numeric: tabular-nums;
+    margin: 8px 0;
+  }
+  & .fq-count-bars code {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  & .fq-count-bars meter {
+    width: 100%;
+    height: 16px;
+  }
+  & .fq-count-bars meter::-webkit-meter-optimum-value {
+    background: var(--mark);
+  }
+  & .fq-hardware-history summary {
+    cursor: pointer;
+  }
+}

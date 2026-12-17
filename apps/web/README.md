@@ -919,9 +919,26 @@ labels omit decorative character glyphs; accessible names and keyboard shortcuts
 identify the actual command. Circuit detail presets show selection until the
 hierarchy is manually changed or its mode switches.
 
+### Job history and studies
+
+Use **Jobs** to inspect individual runs. Choose a source in the left sidebar.
+
+- **Circuits** shows simulator jobs and saved circuit results. Use **Review & rerun**
+  to review the original source, shots and seed before submitting a new job.
+- **Python** searches runs by name or ID and filters by status. Inspect the source
+  snapshot and logs, open a saved circuit in Quantum, or view its recorded result.
+- **Real QPU** shows QUAFU receipts. Select **Load accounts**, choose the saved
+  account, then select **Load QUAFU history** to verify the account with QUAFU.
+  Choose a receipt or enter an ID and select **Check status & results**.
+  Changing accounts clears the previous selection and results.
+
+**Experiments** opens **Studies** for research and comparison. Use **Queue** to
+create or monitor a study. Selecting a round opens its linked Python run without
+discarding an unfinished study form.
+
 ### Experiment comparison
 
-Jobs offers **Compare experiments** for two saved `.fqx` results. The comparison
+**Jobs → Circuits** offers **Compare experiments** for two saved `.fqx` results. The comparison
 keeps both circuits, recorded counts, measurement/batch selection and provenance
 in one view. Gate sequence differences include operands and parameters (bounded
 to 200 operations); previews show up to 16 operations and six qubits. Counts use
@@ -1012,7 +1029,7 @@ The local workspace service manages one active study across Web and Desktop. Clo
 
 Research executes a restricted numerical Python subset on the selected Python runner. The runner must have FlagQuantum and PyTorch. The wrapper permits up to 10 qubits, 512 gates per circuit, 80 simulations and 80 emitted points per attempt. It checks the syntax tree and restricts calls. These checks do not provide OS-level process isolation. Use an isolated runner for untrusted workloads. Agent permissions remain those of the selected session. The Agent receives measurements and short failure diagnostics. The cut helper models independent classical readout flips after ideal simulation. Generated metrics and conclusions still require scientific review.
 
-Select Workspace to see project files, the editor, the Agent and the Research bar. On narrow windows toggle the Agent to reveal the editor. In **Experiments**, search by the eight-character study ID for saved Python runs. Reproduce is available for successful snapshots matching the current wrapper. Replays use the currently selected environment. The service stores the goal, supplied context, code, measurements and report data in the workspace studies database. The browser renders the HTML report from those records. The task picker lists the latest 100 studies.
+Select Workspace to see project files, the editor, the Agent and the Research bar. On narrow windows toggle the Agent to reveal the editor. In **Jobs → Python**, search by the eight-character study ID for saved Python runs. Reproduce is available for successful snapshots matching the current wrapper. Replays use the currently selected environment. The service stores the goal, supplied context, code, measurements and report data in the workspace studies database. The browser renders the HTML report from those records. The task picker lists the latest 100 studies.
 
 ## Review disk changes
 
@@ -1215,8 +1232,9 @@ python -m pip install -r packages/quantum-workspace/quafu-requirements.txt
    **Check status & results** retrieves a single-circuit result on demand.
    Download measurement counts as JSON with classical bit 0 on the right.
    The host keeps receipt metadata (owner ID, job ID, device, shots and source
-   digest) in a local SQLite sidecar ending in `.quafu`. The selector shows
-   the latest 25 receipts. This flow does not copy cloud jobs to simulator Jobs.
+   digest) in a local SQLite sidecar ending in `.quafu`. The **Jobs → Real QPU** list shows
+   the latest 25 local receipts for the verified owner. The complete cloud
+   history remains on QUAFU.
 
 The Web acceptance tests mock remote requests. They never require a QUAFU key
 or submit real jobs. Use the same dependencies for the backend test suite.

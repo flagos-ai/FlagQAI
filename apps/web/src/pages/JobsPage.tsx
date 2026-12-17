@@ -1,3 +1,5 @@
+import { ExperimentCenter } from "../components/ExperimentCenter";
+import { QuafuExecution } from "../components/QuafuExecution";
 import { useLocale } from "../components/Locale";
 import { ResultsStudio } from "../components/ResultsStudio";
 import { amplitudes, probabilityPlot } from "../state/studio";
@@ -42,8 +44,29 @@ export function JobsPage({
   state,
   dispatch,
   openExperiments,
-}: Props & { openExperiments: () => void }) {
+  historyHost,
+}: Props & { openExperiments: () => void; historyHost: HTMLDivElement|null }) {
   const { t: tr, chinese } = useLocale();
+  const [revision, refresh] = useState(0);
+  if (state.jobSource === "python" || state.jobSource === "hardware") {
+    if (!historyHost) return null;
+    return state.jobSource === "python" ? (
+      <div className="fq-python-history">
+        <div className="fq-pane-title">
+          {tr("Python runs")}
+          <button className="fq-control-icon" aria-label={tr("Refresh")} onClick={()=>refresh(n=>n+1)}>
+            <UIIcon name="refresh" size={15}/>
+          </button>
+        </div>
+        <ExperimentCenter dispatch={dispatch} revision={revision} historyHost={historyHost} />
+      </div>
+    ) : (
+      <div className="fq-hardware-history">
+        <div className="fq-pane-title">{chinese?"真机任务":"Hardware jobs"} · QUAFU</div>
+        <QuafuExecution historyHost={historyHost} />
+      </div>
+    );
+  }
   const job =
     state.jobs.find((item) => item.id === state.selectedJobId) || state.jobs[0];
   if (state.comparison)

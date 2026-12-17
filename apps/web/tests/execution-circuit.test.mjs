@@ -151,3 +151,20 @@ test("closing a docked run keeps the host page, and switching programs clears it
     assert.equal(switched.execution, null);
   }
 });
+
+test("changing job source clears rerun and comparison context without touching the draft", () => {
+  const state = {
+    ...fixture(), page: "jobs", runHost: "jobs",
+    execution: fixture().programs[0], selectedResearchRunId: "run",
+    comparison: { left: "a", right: "b" },
+  };
+  const history = workspaceReducer(state, {type: "job-source", source:"hardware"});
+  assert.equal(history.jobSource,"hardware");
+  assert.equal(history.execution,null);
+  assert.equal(history.runHost,undefined);
+  assert.equal(history.selectedResearchRunId,undefined);
+  assert.equal(history.comparison,undefined);
+  assert.equal(history.source,state.source);
+  const result = workspaceReducer(history,{type:"job",id:"circuit-1"});
+  assert.equal(result.jobSource,"circuits");
+});
