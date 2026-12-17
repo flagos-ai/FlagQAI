@@ -154,7 +154,7 @@ test("synthesis reports show recorded constraints, named outputs and actual reso
         exact: true,
       })
       .click();
-    await page.getByRole("button", { name: "Run again", exact: true }).click();
+    await page.getByRole("button", { name: "Run setup", exact: true }).click();
     await expect(
       page.locator(".ex-snapshot-name"),
     ).toHaveAttribute("data-circuit-id", archive.id);

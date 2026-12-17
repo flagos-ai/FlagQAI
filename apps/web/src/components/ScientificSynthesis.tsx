@@ -87,8 +87,7 @@ export function ScientificSynthesis({
                     {program ? (
                       <button
                         onClick={() => {
-                          dispatch({ type: "program", id: program.id });
-                          dispatch({ type: "navigate", page: "program" });
+                          dispatch({ type: "open-circuit", program: program });
                         }}
                       >
                         View circuit

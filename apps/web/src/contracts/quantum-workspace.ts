@@ -287,6 +287,7 @@ export type WorkspaceState = {
   pythonStyles?: Record<string, PythonStyle>;
   jobs: QuantumJob[];
   selectedJobId: string | null;
+  jobCircuits?: { job: string; circuit: string }[];
   selectedResearchRunId?: string;
   jobSource?: "circuits" | "python" | "hardware";
   runHost?: "synthesis" | "program" | "jobs";
@@ -372,6 +373,8 @@ export type WorkspaceAction =
   | { type: "model-panel"; panel: "output" | "compilation" }
   | { type: "compiled"; program: ProgramSnapshot; stayInModel?: boolean }
   | { type: "program"; id: string }
+  | { type: "open-circuit"; program: ProgramSnapshot }
+  | { type: "submitted"; job: QuantumJob; program: ProgramSnapshot | null }
   | { type: "recover-program"; program: ProgramSnapshot }
   | { type: "import-agent-program"; program: ProgramSnapshot }
   | { type: "jobs"; jobs: QuantumJob[] }

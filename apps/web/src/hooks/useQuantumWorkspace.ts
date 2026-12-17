@@ -187,9 +187,7 @@ export function useQuantumWorkspace() {
             state.seed,
             state.jobName || state.execution?.name || state.name,
           );
-      dispatch({ type: "merge-jobs", jobs: [job] });
-      dispatch({ type: "job", id: job.id });
-      dispatch({ type: "navigate", page: "jobs" });
+      dispatch({ type: "submitted", job, program: state.execution });
     } catch (error) {
       dispatch({
         type: "error",

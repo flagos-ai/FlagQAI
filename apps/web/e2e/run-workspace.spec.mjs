@@ -60,3 +60,34 @@ test("review a local job, group history and prepare a rerun without editing or s
   await expect(editor).toHaveValue(code + "// unsaved change");
   expect((await jobs()).length).toBe(before + 1);
 });
+
+test("circuit context follows the editor through synthesis, simulation and job review", async ({
+  page,
+}, info) => {
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await page.goto("/#model");
+  await button("OpenQASM").click();
+  const editor = page.getByLabel("Quantum model code editor", { exact: true });
+  const source = 'OPENQASM 2.0;\ninclude "qelib1.inc";\nqreg q[1];\ncreg c[1];\nx q[0];\nmeasure q[0] -> c[0];\n';
+  await editor.fill(source);
+  await button("Synthesis").click();
+  await button("Compile model →").click();
+  await expect(page).toHaveURL(/#program$/);
+  await button("Run setup").click();
+  const snapshot = page.locator(".ex-snapshot-name");
+  const id = await snapshot.getAttribute("data-circuit-id");
+  expect(id).toBeTruthy();
+  await button("Run simulation").click();
+  await expect(page).toHaveURL(/#jobs$/);
+  await expect(button("Review & rerun")).toBeVisible({ timeout: 20000 });
+  await page.screenshot({ path: info.outputPath("workflow.png") });
+  await button("Open in Circuits →").click();
+  await button("Run setup").click();
+  await expect(snapshot).toHaveAttribute("data-circuit-id", id);
+  await button("Editor").click();
+  await expect(editor).toHaveValue(source);
+  await editor.fill(source + "// later edit");
+  await button("Jobs").click();
+  await button("Open source in Editor ↗").click();
+  await expect(editor).toHaveValue(source);
+});

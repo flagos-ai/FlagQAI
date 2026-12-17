@@ -4372,7 +4372,7 @@ test("Execution separates common settings from advanced options without losing s
   const record = await savedRecord(page, run);
   await editor(page).fill(draft);
   await openCircuit(page, run);
-  await page.getByRole("button", { name: "Run again", exact: true }).click();
+  await page.getByRole("button", { name: "Run setup", exact: true }).click();
   const execution = page.getByRole("region", {
     name: "Execution configuration",
     exact: true,
@@ -4496,8 +4496,14 @@ test("Execution separates common settings from advanced options without losing s
     Object.values(job.result.counts).reduce((sum, count) => sum + count, 0),
   ).toBe(64);
   expect(Object.keys(job.result.counts).sort()).toEqual(["00", "11"]);
-  await page.getByRole("button", { name: "Circuits", exact: true }).click();
-  await page.getByRole("button", { name: "Run again", exact: true }).click();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Review & rerun" })).toBeVisible();
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  await expect(page.locator(".fq-job-code")).toContainText("Generated OpenQASM");
+  await page.getByRole("button", { name: "Results", exact: true }).click();
+  await page.getByRole("button", { name: "Open in Circuits →" }).click();
+  await page.getByRole("button", { name: "Run setup", exact: true }).click();
+  await expect(page.locator(".ex-snapshot-name")).toHaveAttribute("data-circuit-id", record.program.id);
   await expect(page).toHaveURL(/#program$/);
   await execution.getByRole("button", { name: "Close run configuration", exact: true }).click();
   await expect(page).toHaveURL(/#program$/);

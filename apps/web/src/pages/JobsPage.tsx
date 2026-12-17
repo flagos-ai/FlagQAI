@@ -1,3 +1,4 @@
+import { jobCircuit, linkedCircuit } from "../state/circuit-context";
 import { ExperimentCenter } from "../components/ExperimentCenter";
 import { QuafuExecution } from "../components/QuafuExecution";
 import { useLocale } from "../components/Locale";
@@ -23,10 +24,10 @@ import {
 import { SourceVersion } from "../components/SourceVersion";
 import { CodeExample } from "../components/CodeExample";
 import type {
+  ProgramSnapshot,
   QuantumJob,
   WorkspaceAction,
   WorkspaceState,
-  ProgramSnapshot,
 } from "../contracts/quantum-workspace";
 import { download, jobMeasurementCSV } from "../state/exports";
 import {
@@ -207,30 +208,41 @@ function JobResults({
     if (tableViewport.current) tableViewport.current.scrollTop = 0;
   }, [currentPage, sort, query, measurementIndex, batchIndex, view]);
   const entries = rows.slice(currentPage * 32, (currentPage + 1) * 32);
-  const source = job.origin?.source || job.request.source;
-  const language = job.origin?.language || "qasm";
-  const program: ProgramSnapshot | undefined =
-    state.programs.find((item) =>
-      job.experiment
-        ? item.experiment?.id === job.experiment.id
-        : item.source === job.request.source,
-    ) ||
-    (result
-      ? {
-          id: `job-circuit:${job.id}`,
-          name: job.name,
-          source: job.request.source,
-          compiled: result,
-          created: job.experiment?.imported_at || Date.now(),
-          origin: job.origin,
-          experiment: job.experiment,
-        }
-      : undefined);
+  const recent = linkedCircuit(state, job);
+  const archiveId = job.experiment?.id ??
+    state.jobCircuits?.find((link) => link.job === job.id)?.circuit;
+  const [archived, setArchived] = useState<ProgramSnapshot>();
+  // An older job can outlive the eight recent circuits.
+  useEffect(() => {
+    if (recent || !archiveId || !/^fqx-[a-f0-9]{32}$/.test(archiveId)) return;
+    const controller = new AbortController();
+    void readExperiment(archiveId, controller.signal)
+      .then(({ program }) => {
+        if (!controller.signal.aborted && program.id === archiveId)
+          setArchived(program);
+      })
+      .catch(() => {}); // The recorded job remains usable without its archive.
+    return () => controller.abort();
+  }, [archiveId, recent]);
+  const linked = recent ?? (archived && archived.id === archiveId &&
+    archived.source === job.request.source ? archived : undefined);
+  const program = linked ?? jobCircuit(state, job, Date.now());
+  const origin = job.origin ?? linked?.origin;
+  const source = origin?.source || job.request.source;
+  const language = origin?.language || "qasm";
   const openCircuit = () => {
-    if (!program) return;
-    dispatch({ type: "import-agent-program", program });
-    dispatch({ type: "program", id: program.id });
-    dispatch({ type: "navigate", page: "program" });
+    if (program) dispatch({ type: "open-circuit", program });
+  };
+  const openSource = () => {
+    if (state.source === source && (state.language || "qasm") === language) {
+      dispatch({ type: "navigate", page: "model" });
+    } else {
+      dispatch({
+        type: "model",
+        model: { name: linked?.name || job.name, source, language },
+        preserveDraft: true,
+      });
+    }
   };
   const elapsed =
     job.experiment?.python_run?.elapsed_seconds ?? result?.elapsed_seconds;
@@ -407,6 +419,16 @@ function JobResults({
                   : tr("Code")}
             </button>
           ))}
+          {tab === "results" && (
+            <div className="fq-job-links">
+              {program && (
+                <button onClick={openCircuit}>{tr("Open in Circuits →")}</button>
+              )}
+              {source.trim() && (
+                <button onClick={openSource}>{tr("Open source in Editor ↗")}</button>
+              )}
+            </div>
+          )}
         </nav>
         <div id={id + "-panel"} className="fq-job-tab-content">
           {tab === "results" && (
@@ -827,20 +849,12 @@ function JobResults({
                 code={source}
                 language={language}
                 actions={
-                  <button
-                    onClick={() =>
-                      dispatch({
-                        type: "model",
-                        model: { name: job.name, source, language },
-                        preserveDraft: true,
-                      })
-                    }
-                  >
+                  <button onClick={openSource}>
                     {tr("Open source in Editor ↗")}
                   </button>
                 }
               />
-              {job.origin && (
+              {origin && (
                 <details className="fq-job-details">
                   <summary>{tr("Generated OpenQASM")}</summary>
                   <CodeExample
@@ -860,7 +874,7 @@ function JobResults({
           </summary>
           <div>
             {job.experiment && <ExperimentDetails info={job.experiment} />}
-            <ProjectProvenance project={job.origin?.project} state={state} />
+            <ProjectProvenance project={origin?.project} state={state} />
             <SourceVersion
               label={tr("Recorded source")}
               source={source}

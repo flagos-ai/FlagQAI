@@ -15,6 +15,35 @@ import type {
 } from "../contracts/quantum-workspace";
 import { UIIcon } from "../components/UIIcon";
 
+export function synthesisSelection(
+  state: WorkspaceState,
+  studio: Studio,
+  py: PythonWorkspace,
+) {
+  const { input } = studio;
+  const { python, source } = input;
+  const project = input.recipe ? undefined : state.editorLink?.project;
+  const run =
+    python &&
+    py.run?.source === source &&
+    py.run.project?.id === project?.id &&
+    (!project || py.run.project?.entry === project.path)
+      ? py.run
+      : undefined;
+  const matches = state.programs.filter((program) =>
+    python
+      ? program.origin?.language === "python" &&
+        program.origin.source === source &&
+        matchesStudioOutput(program, input.outputFile) &&
+        program.origin.project?.id === project?.id &&
+        (!project || program.origin.project?.entry === project.path)
+      : program.source === source,
+  );
+  const fresh = run && matches.find((p) => p.origin?.run_id === run.id);
+  const current = fresh || studio.restoredProgram || matches[0];
+  return { run, fresh, current };
+}
+
 export function SynthesisPage({
   library,
   state,
@@ -84,29 +113,11 @@ export function SynthesisPage({
       dispatch({ type: "close-run" });
     }
   }, [input, state.runHost, dispatch]);
-  const project = input.recipe ? undefined : state.editorLink?.project;
-  const run =
-    python &&
-    py.run?.source === source &&
-    py.run.project?.id === project?.id &&
-    (!project || py.run.project?.entry === project.path)
-      ? py.run
-      : undefined;
+  const { run, fresh, current } = synthesisSelection(state, studio, py);
   const active = ["queued", "running"].includes(py.run?.status || "");
   const pending = python && (py.submitting || (active && !!run));
   const failed =
     run && ["failed", "timed_out", "cancelled"].includes(run.status);
-  const matches = state.programs.filter((program) =>
-    python
-      ? program.origin?.language === "python" &&
-        program.origin.source === source &&
-        matchesStudioOutput(program, input.outputFile) &&
-        program.origin.project?.id === project?.id &&
-        (!project || program.origin.project?.entry === project.path)
-      : program.source === source,
-  );
-  const fresh = run && matches.find((p) => p.origin?.run_id === run.id);
-  const current = fresh || studio.restoredProgram || matches[0];
   const blocked =
     state.busy ||
     projectBusy ||
@@ -165,8 +176,7 @@ export function SynthesisPage({
             : "Ready to compile";
   const openCircuit = () => {
     if (!result) return;
-    dispatch({ type: "program", id: result.id });
-    dispatch({ type: "navigate", page: "program" });
+    dispatch({ type: "open-circuit", program: result });
   };
   const openModel = () => dispatch({ type: "navigate", page: "model" });
   return (

@@ -50,7 +50,8 @@ export function ExecutionCircuit({
         {!state.runHost && (
           <optgroup label="Current draft">
             <option value="">
-              {chinese ? "当前编辑器" : "Current editor"}
+              {chinese ? "当前编辑器" : "Current editor"} · {state.name} ·{" "}
+              {state.language === "python" ? "Python" : "OpenQASM"}
             </option>
           </optgroup>
         )}

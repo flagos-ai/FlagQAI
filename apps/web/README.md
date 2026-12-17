@@ -73,6 +73,15 @@ The main navigation has five destinations. **Editor** (`#model`) is for authorin
 **Experiments** opens studies and the research queue over your current page.
 The command palette also recognizes the earlier Model and Quantum names.
 
+Opening Synthesis from Editor follows your current source. Select a recipe in
+**Programs** to work separately. From Synthesis, **Circuits** opens the matching
+output when available. **Run setup** reviews the selected circuit without
+submitting it. After simulator submission, Jobs links back to the circuit and
+its source. This browser remembers up to 100 job-to-circuit ID associations.
+If a linked archive is unavailable, Jobs uses the recorded OpenQASM instead of
+guessing which Python script produced it. **Review & rerun** restores the
+recorded circuit, shots and seed for review before a new submission.
+
 Editor keeps Python, OpenQASM and Notebook authoring in one workspace. OpenQASM
 Compile completes beside the editor in **Circuits & resources**. Python retains
 **Run Python**; edit synthesis constraints in the actual SDK calls and save the

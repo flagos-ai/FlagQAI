@@ -179,7 +179,7 @@ export function ProgramPage({
             onClick={() => program && dispatch({ type: "prepare-circuit-run", program })}
           >
             <UIIcon name="play" size={14} />
-            {program?.experiment ? tr("Run again") : tr("Execute")}
+            {chinese ? "运行配置" : "Run setup"}
           </button>
         </div>
         {c ? (

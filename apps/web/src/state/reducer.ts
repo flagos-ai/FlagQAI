@@ -1,3 +1,4 @@
+import { jobCircuit, selectCircuit } from "./circuit-context.ts";
 import {replaceDrafts} from "./search-replace.ts";
 import {captureChanges,rollback} from "./checkpoints.ts";
 import { applyBatch } from "./edit-batch.ts";
@@ -513,7 +514,6 @@ function reduceWorkspace(
       return {
         ...state,
         page: action.page,
-        jobSource: action.page === "jobs" && state.page === "jobs" ? state.jobSource : undefined,
         runHost: undefined,
         selectedProgramId:
           action.page === "program" &&
@@ -651,6 +651,43 @@ function reduceWorkspace(
             programs: [...state.programs, action.program].slice(0, 8),
             selectedProgramId: state.selectedProgramId || action.program.id,
           };
+    case "open-circuit":
+      return {
+        ...state,
+        ...selectCircuit(state, action.program),
+        page: "program",
+        zoom: 90,
+        execution: null,
+        pendingCircuitId: undefined,
+        runHost: undefined,
+      };
+    case "submitted": {
+      const { job, program } = action;
+      const links = state.jobCircuits ?? [];
+      const prior = program?.id.startsWith("job-circuit:")
+        ? links.find((link) => "job-circuit:" + link.job === program.id)
+        : undefined;
+      const circuit = prior?.circuit ?? program?.id;
+      const remaining = links.filter((link) => link.job !== job.id);
+      return {
+        ...state,
+        ...(program && !program.id.startsWith("job-circuit:")
+          ? selectCircuit(state, program)
+          : {}),
+        jobs: [job, ...state.jobs.filter((item) => item.id !== job.id)],
+        selectedJobId: job.id,
+        selectedResearchRunId: undefined,
+        comparison: undefined,
+        jobSource: "circuits",
+        jobCircuits: circuit && program?.source === job.request.source
+          ? [{ job: job.id, circuit }, ...remaining].slice(0, 100)
+          : remaining,
+        page: "jobs",
+        execution: null,
+        pendingCircuitId: undefined,
+        runHost: undefined,
+      };
+    }
     case "program":
       return state.programs.some((p) => p.id === action.id)
         ? { ...state, selectedProgramId: action.id, zoom: 90 }
@@ -739,10 +776,7 @@ function reduceWorkspace(
         ...state,
         runHost: state.page === "jobs" ? "jobs" : state.runHost,
         error: null, pendingCircuitId: undefined,
-        execution: {
-          id: "job-circuit:" + job.id, name: job.name, source: job.request.source,
-          compiled: job.result, created: action.created, origin: job.origin,
-        },
+        execution: jobCircuit(state, job, action.created)!,
         ...(action.restore ? {} : {jobName: job.name, shots: job.request.shots, seed: job.request.seed}),
       };
     }

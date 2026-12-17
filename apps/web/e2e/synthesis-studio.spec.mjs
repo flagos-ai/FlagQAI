@@ -770,6 +770,7 @@ test("Synthesis handoff opens the saved output without replacing the draft or su
   });
   await editor.fill(draft);
   await button("Synthesis").click();
+  await expect(button("Run full script")).toBeVisible();
   await button("Programs").click();
   await page
     .locator(".fq-synth-config")
@@ -807,6 +808,11 @@ test("Synthesis handoff opens the saved output without replacing the draft or su
   await button("Close run configuration").click();
   await expect(page).toHaveURL(/#synthesis$/);
   await expect(setup).toBeEnabled();
+  await button("Circuits").click();
+  await button("Run setup").click();
+  await expect(page.locator(".ex-snapshot-name")).toHaveText(/qft-5q/);
+  await button("Synthesis").click();
+  await expect(page.locator(".ex-inspector")).toHaveCount(0);
   await setup.click();
   await button("Toggle constraints").click();
   await page.locator(".fq-build-settings").getByLabel("Register size").selectOption("6");

@@ -101,8 +101,9 @@ export function useSynthesisStudio(state: WorkspaceState) {
       ? restored.program
       : undefined;
   useEffect(() => {
-    if (state.page === "model") {
-      setSettings(initialSettings(state));
+    if (state.page === "model" || state.page === "execution") {
+      // Follow the edited source without resetting recipe constraints.
+      setSettings((previous) => ({ ...previous, input: "editor" }));
       setActive("");
     }
   }, [state.source, state.language, state.name]);

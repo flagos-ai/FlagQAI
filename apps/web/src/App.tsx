@@ -54,7 +54,7 @@ import { ModelPage } from "./pages/ModelPage";
 import { ProgramPage } from "./pages/ProgramPage";
 import { useSynthesisStudio } from "./hooks/useSynthesisStudio";
 import { SynthesisPanel } from "./components/SynthesisPanel";
-import { SynthesisPage } from "./pages/SynthesisPage";
+import { SynthesisPage, synthesisSelection } from "./pages/SynthesisPage";
 import { JobsPage } from "./pages/JobsPage";
 import { useQuantumWorkspace } from "./hooks/useQuantumWorkspace";
 import { usePanelSize } from "./hooks/usePanelSize";
@@ -423,6 +423,13 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     if (page !== "model" && !returnLocal()) return;
     setExpanded(false);
     setEditorFocus(false);
+    if (page === "program" && state.page === "synthesis") {
+      const program = synthesisSelection(state, studio, python).current;
+      if (program) {
+        dispatch({ type: "open-circuit", program });
+        return;
+      }
+    }
     dispatch({ type: "navigate", page });
   };
   const [agentWidth, setAgentWidth] = usePanelSize(

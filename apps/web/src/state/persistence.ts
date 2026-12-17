@@ -235,6 +235,13 @@ export function restoreWorkspace(
           .slice(-128)
       : [],
     jobs: [],
+    jobSource: saved.jobSource === "hardware" || saved.jobSource === "python"
+      ? saved.jobSource : undefined,
+    jobCircuits: Array.isArray(saved.jobCircuits)
+      ? saved.jobCircuits.slice(0, 100).filter(
+          (link) => typeof link?.job === "string" && typeof link.circuit === "string",
+        )
+      : undefined,
     selectedJobId:
       typeof saved.selectedJobId === "string" ? saved.selectedJobId : null,
     selectedResearchRunId:
@@ -309,6 +316,8 @@ export function workspaceBackup(state: WorkspaceState) {
     source,
     name,
     programs: programs.filter((program) => !program.experiment),
+    jobSource: state.jobSource,
+    jobCircuits: state.jobCircuits,
     runHost: state.runHost,
     pendingCircuitId: state.page === "execution" || state.runHost === state.page
       ? state.execution?.id ?? state.pendingCircuitId : undefined,

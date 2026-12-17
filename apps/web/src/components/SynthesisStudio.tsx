@@ -437,8 +437,7 @@ export function SynthesisStudio({
   };
   const open = () => {
     if (result) {
-      dispatch({ type: "program", id: result.id });
-      dispatch({ type: "navigate", page: "program" });
+      dispatch({ type: "open-circuit", program: result });
     }
   };
   const status =
