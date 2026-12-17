@@ -422,6 +422,7 @@ export function GitHubIdentity({
   );
   // Both triggers share one menu, including its in-flight checks and chat bindings.
   const switchable = repo && !intent && loaded;
+  const hasMenu = switchable || (!repo && !intent && !source);
   const toolbarButton = (
     <button
       type="button"
@@ -430,15 +431,20 @@ export function GitHubIdentity({
       title={
         switchable ? repo.repo : t("Manage GitHub accounts", "管理 GitHub 账号")
       }
-      popoverTarget={switchable ? id : undefined}
-      aria-expanded={switchable ? expanded : undefined}
+      popoverTarget={hasMenu ? id : undefined}
+      aria-expanded={hasMenu ? expanded : undefined}
       onClick={(event) => {
-        if (switchable) trigger.current = event.currentTarget;
+        if (hasMenu) trigger.current = event.currentTarget;
         else setManage(true);
       }}
     >
-      GitHub{switchable && selected && <span>@{selected.login}</span>}
-      {switchable && " ▾"}
+      <span>
+        GitHub
+        {switchable && selected
+          ? " @" + selected.login
+          : t(" accounts", " 账号")}
+      </span>
+      {hasMenu && <UIIcon name="chevron" size={14} />}
     </button>
   );
   const toolbar = toolbarOnly
@@ -446,11 +452,53 @@ export function GitHubIdentity({
     : toolbarHost
       ? createPortal(toolbarButton, toolbarHost)
       : null;
+  const manageAccounts = (
+    <button
+      onClick={() => {
+        dismiss();
+        setManage(true);
+      }}
+    >
+      {t("Add or manage accounts", "添加或管理账号")}
+    </button>
+  );
+  const menuProps = {
+    ref: menu,
+    id,
+    popover: "auto" as const,
+    className: "fq-gh-menu",
+    onToggle: (event: React.ToggleEvent<HTMLDivElement>) => {
+      const open = event.currentTarget.matches(":popover-open");
+      expand(open);
+      if (open) position();
+    },
+  };
   if (!repo) {
     if (!intent && !source)
       return (
         <>
           {toolbar}
+          <div {...menuProps}>
+            <small>
+              {project && !unavailable
+                ? t("Checking repository…", "正在检查仓库…")
+                : t(
+                    "Open a local GitHub repository to choose the account for your next PR.",
+                    "打开本地 GitHub 仓库后，可选择下一次 PR 使用的账号。",
+                  )}
+            </small>
+            {choices
+              .filter((a) => a.id.startsWith("gh:"))
+              .map((a) => (
+                <small key={a.id}>@{a.login} · GitHub CLI</small>
+              ))}
+            {error && <p role="alert">{error}</p>}
+            <hr />
+            <button disabled={busy} onClick={discover}>
+              {t("Check GitHub CLI accounts", "检测 GitHub CLI 已登录账号")}
+            </button>
+            {manageAccounts}
+          </div>
           {management}
         </>
       );
@@ -512,17 +560,7 @@ export function GitHubIdentity({
             ▾
           </button>
         )}
-        <div
-          ref={menu}
-          id={id}
-          popover="auto"
-          className="fq-gh-menu"
-          onToggle={(e) => {
-            const open = e.currentTarget.matches(":popover-open");
-            expand(open);
-            if (open) position();
-          }}
-        >
+        <div {...menuProps}>
           <small>
             {t("Next PR", "下一次 PR")} · {repo.repo}
           </small>
@@ -556,14 +594,7 @@ export function GitHubIdentity({
           {error && <p role="alert">{error}</p>}
           {choices.length > 0 && <hr />}
           {detect}
-          <button
-            onClick={() => {
-              dismiss();
-              setManage(true);
-            }}
-          >
-            {t("Add or manage accounts", "添加或管理账号")}
-          </button>
+          {manageAccounts}
           {start && choices.some((a) => !a.id.startsWith("ssh:")) && (
             <button
               onClick={() => {

@@ -671,3 +671,22 @@
     min-width: 0;
   }
 }
+
+@media (max-width: 420px) {
+  .fq-workspace.fq-ui-controls .fq-header {
+    padding-inline: 4px;
+    gap: 2px;
+  }
+  .fq-workspace.fq-ui-controls .fq-header-tools {
+    gap: 1px;
+  }
+  .fq-workspace.fq-ui-controls .fq-header-tools :is(.fq-command-launch, .fq-disk-launch, .fq-compute-trigger) {
+    padding-inline: 3px;
+    min-width: 24px;
+    width: auto;
+  }
+  .fq-workspace.fq-ui-controls .fq-header-tools .fq-theme-button:not(.fq-github-toolbar) {
+    width: 25px;
+    padding: 0;
+  }
+}
