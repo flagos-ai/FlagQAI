@@ -662,7 +662,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
         backend={synthInput.python ? python.environment?.transport : backendLabel}
         disabled={python.submitting || ["queued","running"].includes(python.run?.status || "") || compilingSource !== null}
       />;
-    return <ExecutionBackend backend={backend} qasm={state.language === "qasm" ? state.source : ""} />;
+    return <ExecutionBackend backend={backend} />;
   };
   return (
     <div className="fq-workspace fq-ui-controls" data-theme={theme}>
@@ -1105,6 +1105,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
           )}
           {state.page === "execution" && (
             <ExecutionPage
+              hardware={backend.targetPreview === "hardware" ? backend.hardware.vendor : undefined}
               backendLabel={backendLabel}
               state={state}
               dispatch={dispatch}

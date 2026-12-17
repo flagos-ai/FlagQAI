@@ -19,17 +19,14 @@ test("checked simulator profile records actual execution and the hardware catalo
   const old = await get("/api/execution-profile");
   const oldJobs = new Set((await get("/api/jobs")).map(({ id }) => id));
   await page.getByRole("button", { name: "Execution", exact: true }).click();
-  await page
-    .getByText("Simulator and hardware targets", { exact: true })
-    .click();
   const profile = page.getByRole("region", {
     name: "Execution target and simulator settings",
   });
   const run = page.getByRole("button", { name: "Run", exact: true });
   await profile.getByRole("button", { name: "Real QPU", exact: true }).click();
-  await expect(run).toBeDisabled();
+  await expect(run).toHaveCount(0);
   await expect(
-    profile.getByRole("combobox", { name: "Real QPU device" }),
+    page.getByRole("combobox", { name: "Real QPU device" }),
   ).toBeDisabled();
   expect((await get("/api/jobs")).every(({ id }) => oldJobs.has(id))).toBe(
     true,

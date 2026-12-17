@@ -17,15 +17,15 @@ import {
   type ExecutionSelection,
 } from "../state/execution-profile";
 
-import { QuafuExecution } from "./QuafuExecution";
+import type { useComputeBackend } from "../hooks/useComputeBackend";
 
 export function ExecutionConfiguration({
-  qasm,
+  hardware,
   onApplied,
   target,
   onTargetChange,
 }: {
-  qasm: string;
+  hardware: ReturnType<typeof useComputeBackend>["hardware"];
   onApplied: () => void;
   target: string;
   onTargetChange: (target: string) => void;
@@ -33,8 +33,7 @@ export function ExecutionConfiguration({
   const { t: tr } = useLocale();
   const [selection, setSelection] = useState<ExecutionSelection>();
   const [draft, setDraft] = useState<ExecutionProfile>(defaultExecutionProfile);
-  const [technologyId, setTechnologyId] = useState("superconducting");
-  const [vendorId, setVendorId] = useState("quafu");
+  const { technology, vendor, setTechnology, setVendor } = hardware;
   const [expanded, setExpanded] = useState(() => {
     try {
       return (
@@ -84,12 +83,6 @@ export function ExecutionConfiguration({
   }, []);
   const report = selection?.capabilities;
   const providers = qpuProviderChoices(report);
-  const technology =
-    qpuTechnologies.find((value) => value.id === technologyId) ||
-    qpuTechnologies[0];
-  const vendor =
-    technology.vendors.find((value) => value.id === vendorId) ||
-    technology.vendors[0];
   const device = report?.devices.find((value) => value.id === draft.device);
   const method = device?.methods.find((value) => value.id === draft.method);
   const changed =
@@ -170,8 +163,8 @@ export function ExecutionConfiguration({
                   const next = qpuTechnologies.find(
                     (value) => value.id === event.target.value,
                   )!;
-                  setTechnologyId(next.id);
-                  setVendorId(next.vendors[0].id);
+                  setTechnology(next);
+                  setVendor(next.vendors[0]);
                 }}
               >
                 {qpuTechnologies.map((value) => (
@@ -186,7 +179,9 @@ export function ExecutionConfiguration({
               <select
                 aria-label="Hardware vendor / platform"
                 value={vendor.id}
-                onChange={(event) => setVendorId(event.target.value)}
+                onChange={(event) =>
+                  setVendor(technology.vendors[event.target.selectedIndex])
+                }
               >
                 {technology.vendors.map((value) => (
                   <option key={value.id} value={value.id}>
@@ -204,7 +199,7 @@ export function ExecutionConfiguration({
               </label>
             )}
           </fieldset>
-          {vendor.id === "quafu" && <QuafuExecution initialQasm={qasm} />}
+
           {vendor.accessChannel && (
             <p className="fq-qpu-channel">
               via {vendor.accessChannel} · Ising / QUBO

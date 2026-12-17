@@ -1,3 +1,4 @@
+import { UIIcon } from "./UIIcon";
 import { request } from "../api/quafu";
 import { useState } from "react";
 import { Credentials } from "./Credentials";
@@ -35,7 +36,15 @@ type Result = {
   shots?: number;
 };
 
-export function QuafuExecution({ initialQasm }: { initialQasm: string }) {
+export function QuafuExecution({
+  initialQasm,
+  draft,
+  edit,
+}: {
+  initialQasm: string;
+  draft?: string;
+  edit: (value: string) => void;
+}) {
   const { chinese } = useLocale();
   const t = (en: string, zh: string) => (chinese ? zh : en);
   const [accounts, setAccounts] = useState<Account[]>();
@@ -43,7 +52,7 @@ export function QuafuExecution({ initialQasm }: { initialQasm: string }) {
   const [connected, connect] = useState<Connection>();
   const [device, pick] = useState("");
   const [shots, setShots] = useState(1024);
-  const [qasm, edit] = useState(initialQasm);
+  const qasm = draft ?? initialQasm;
   const [plan, review] = useState<Review>();
   const [job, setJob] = useState("");
   const [result, show] = useState<Result>();
@@ -175,159 +184,219 @@ export function QuafuExecution({ initialQasm }: { initialQasm: string }) {
   }
   return (
     <section className="fq-quafu" aria-label="QUAFU">
-      <strong>QUAFU · {t("Real hardware", "真实硬件")}</strong>
+      <header>
+        <h2>
+          QUAFU <span>{t("Real QPU", "真机")}</span>
+        </h2>
+        <p>
+          {t(
+            "Prepare a measured circuit and review the job before submitting it to hardware.",
+            "准备含测量的电路，核对任务后再提交到真机。",
+          )}
+        </p>
+      </header>
       <fieldset disabled={busy}>
-        {!plan && (
-          <>
-            <div className="fq-execution-profile-actions">
-              <button onClick={() => run("accounts")}>
-                {t("Load accounts", "加载账号")}
-              </button>
-              <button onClick={() => settings(true)}>
-                {t("Manage credentials", "管理凭证")}
-              </button>
-            </div>
-            {accounts &&
-              (accounts.length ? (
-                <>
-                  <label>
-                    {t("Account", "账号")}
-                    <select
-                      value={account}
-                      onChange={(e) => reset(e.target.value)}
+        <div className="fq-qpu-card fq-qpu-target">
+          <h3>
+            <UIIcon name="server" size={17} />
+            {t("Hardware setup", "硬件配置")}
+          </h3>
+          {!accounts && (
+            <p>
+              {t(
+                "Load accounts from the system keychain to check devices and daily quota.",
+                "从系统钥匙串加载账号后，可查询设备和每日额度。",
+              )}
+            </p>
+          )}
+          {!plan && (
+            <>
+              <div className="fq-qpu-actions">
+                <button
+                  className={!accounts ? "primary" : ""}
+                  onClick={() => run("accounts")}
+                >
+                  {t("Load accounts", "加载账号")}
+                </button>
+                <button className="link" onClick={() => settings(true)}>
+                  {t("Manage credentials", "管理凭证")}
+                </button>
+              </div>
+              {accounts &&
+                (accounts.length ? (
+                  <>
+                    <label>
+                      {t("Account", "账号")}
+                      <select
+                        value={account}
+                        onChange={(e) => reset(e.target.value)}
+                      >
+                        {accounts.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button
+                      className={connected ? "" : "primary"}
+                      onClick={() => run("connect")}
                     >
-                      {accounts.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <button onClick={() => run("connect")}>
-                    {t("Check devices & quota", "查询设备和额度")}
-                  </button>
+                      {t("Check devices & quota", "查询设备和额度")}
+                    </button>
+                  </>
+                ) : (
+                  <p>
+                    {t(
+                      "Save a QUAFU API key (qf_…) in System keychain.",
+                      "请在系统钥匙串中保存 QUAFU API Key（qf_…）。",
+                    )}
+                  </p>
+                ))}
+            </>
+          )}
+          {connected && (
+            <p>
+              {selected?.name} · {connected.owner}
+              <br />
+              {allowance ? (
+                <>
+                  {t("Daily tasks used / hard limit", "今日已用任务 / 硬上限")}{" "}
+                  · {allowance.used} / {allowance.limit}
+                  {allowance.degraded &&
+                    t(" · Reduced priority", " · 低优先级")}
+                  <br />
+                  {t("Remaining", "剩余额度")} ·{" "}
+                  {allowance.limit - allowance.used}
                 </>
+              ) : connected.submitted ? (
+                t(
+                  "Refresh devices and quota before another submission.",
+                  "再次提交前请刷新设备和额度。",
+                )
               ) : (
-                <p>
+                errors.quota
+              )}
+              {!connected.devices.length && (
+                <>
+                  <br />
                   {t(
-                    "Save a QUAFU API key (qf_…) in System keychain.",
-                    "请在系统钥匙串中保存 QUAFU API Key（qf_…）。",
+                    "No devices returned. You can still retrieve a job.",
+                    "未获取到芯片，仍可查询历史任务。",
                   )}
-                </p>
-              ))}
-          </>
-        )}
-        {connected && (
-          <p>
-            {selected?.name} · {connected.owner}
-            <br />
-            {allowance ? (
-              <>
-                {t("Daily tasks used / hard limit", "今日已用任务 / 硬上限")} ·{" "}
-                {allowance.used} / {allowance.limit}
-                {allowance.degraded && t(" · Reduced priority", " · 低优先级")}
-                <br />
-                {t("Remaining", "剩余额度")} ·{" "}
-                {allowance.limit - allowance.used}
-              </>
-            ) : connected.submitted ? (
-              t(
-                "Refresh devices and quota before another submission.",
-                "再次提交前请刷新设备和额度。",
-              )
-            ) : (
-              errors.quota
-            )}
-            {!connected.devices.length && (
-              <>
-                <br />
-                {t(
-                  "No devices returned. You can still retrieve a job.",
-                  "未获取到芯片，仍可查询历史任务。",
-                )}
-              </>
-            )}
-          </p>
-        )}
-        <label>
-          {t("Device", "设备")}
-          <select
-            aria-label="Real QPU device"
-            disabled={!connected || !!plan}
-            value={device}
-            onChange={(e) => pick(e.target.value)}
-          >
-            <option value="" disabled>
-              {connected
-                ? t("No online chip", "暂无在线芯片")
-                : t("Check devices first", "请先查询设备")}
-            </option>
-            {connected?.devices.map((d) => (
-              <option value={d.name} key={d.name} disabled={!d.online}>
-                {d.name} · {d.qubits}q {!d.online && t("Offline", "离线")}
+                </>
+              )}
+            </p>
+          )}
+          <label>
+            {t("Device", "设备")}
+            <select
+              aria-label="Real QPU device"
+              disabled={!connected || !!plan}
+              value={device}
+              onChange={(e) => pick(e.target.value)}
+            >
+              <option value="" disabled>
+                {connected
+                  ? t("No online chip", "暂无在线芯片")
+                  : t("Check devices first", "请先查询设备")}
               </option>
-            ))}
-          </select>
-        </label>
-        {chip && (
-          <>
+              {connected?.devices.map((d) => (
+                <option value={d.name} key={d.name} disabled={!d.online}>
+                  {d.name} · {d.qubits}q {!d.online && t("Offline", "离线")}
+                </option>
+              ))}
+            </select>
+          </label>
+          {chip && (
             <p>
               {t("Queued", "排队任务")} · {(plan?.device ?? chip).queue ?? "—"}
             </p>
-            <label>
-              Shots
-              <select
-                disabled={!!plan}
-                value={shots}
-                onChange={(e) => setShots(Number(e.target.value))}
+          )}
+          <label>
+            Shots
+            <select
+              disabled={!!plan}
+              value={shots}
+              onChange={(e) => setShots(Number(e.target.value))}
+            >
+              {Array.from({ length: 8 }, (_, i) => (
+                <option key={i}>{(i + 1) * 1024}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="fq-qpu-card fq-qpu-source">
+          <div className="fq-qpu-actions">
+            <h3>
+              <UIIcon name="code" size={17} />
+              OpenQASM 2.0
+            </h3>
+            {!qasm && !plan && (
+              <button
+                className="link"
+                onClick={() =>
+                  edit(
+                    'OPENQASM 2.0;\ninclude "qelib1.inc";\n\nqreg q[2];\ncreg c[2];\nh q[0];\ncx q[0], q[1];\nmeasure q -> c;',
+                  )
+                }
               >
-                {Array.from({ length: 8 }, (_, i) => (
-                  <option key={i}>{(i + 1) * 1024}</option>
-                ))}
-              </select>
-            </label>
-            <strong>OpenQASM 2.0</strong>
+                {t("Load Bell example", "加载贝尔态示例")}
+              </button>
+            )}
             {initialQasm && !plan && (
               <button onClick={() => edit(initialQasm)}>
                 {t("Use model source", "使用模型源码")}
               </button>
             )}
-            <textarea
-              aria-label="QUAFU OpenQASM"
-              placeholder={t(
-                "Paste a measured OpenQASM 2 circuit",
-                "粘贴含测量的 OpenQASM 2 电路",
-              )}
-              rows={6}
-              value={qasm}
-              readOnly={!!plan}
-              onChange={(e) => edit(e.target.value)}
-            />
-            {plan ? (
-              <>
-                <strong>
-                  {selected?.name} · {plan.owner}
-                </strong>
-                <p className="fq-quafu-warning">
-                  {t(
-                    "Send this source to quafu.com.cn for compilation and hardware execution. Uses quota and may incur charges. Confirm within 3 minutes.",
-                    "将以上源码发送至 quafu.com.cn 编译并执行真机任务。会消耗额度，可能产生费用。请在 3 分钟内确认。",
-                  )}
-                </p>
-                <button
-                  className="fq-quafu-confirm"
-                  onClick={() => run("submit")}
-                >
-                  {t("Confirm submission", "确认提交")} · {plan.device.name} ·{" "}
-                  {plan.shots}
-                </button>
-                <button onClick={() => review(undefined)}>
-                  {t("Cancel", "取消")}
-                </button>
-              </>
-            ) : (
+          </div>
+          <textarea
+            aria-label="QUAFU OpenQASM"
+            placeholder={t(
+              "Paste a measured OpenQASM 2 circuit",
+              "粘贴含测量的 OpenQASM 2 电路",
+            )}
+            rows={12}
+            value={qasm}
+            readOnly={!!plan}
+            onChange={(e) => edit(e.target.value)}
+          />
+          {plan ? (
+            <>
+              <strong>
+                {selected?.name} · {plan.owner}
+              </strong>
+              <p className="fq-quafu-warning">
+                {t(
+                  "Send this source to quafu.com.cn for compilation and hardware execution. Uses quota and may incur charges. Confirm within 3 minutes.",
+                  "将以上源码发送至 quafu.com.cn 编译并执行真机任务。会消耗额度，可能产生费用。请在 3 分钟内确认。",
+                )}
+              </p>
               <button
+                className="fq-quafu-confirm"
+                onClick={() => run("submit")}
+              >
+                {t("Confirm submission", "确认提交")} · {plan.device.name} ·{" "}
+                {plan.shots}
+              </button>
+              <button onClick={() => review(undefined)}>
+                {t("Cancel", "取消")}
+              </button>
+            </>
+          ) : (
+            <div className="fq-qpu-actions">
+              <p>
+                {!chip
+                  ? t(
+                      "Select an online device to continue.",
+                      "选择在线设备后继续。",
+                    )
+                  : chip.name + " · " + shots + " shots"}
+              </p>
+              <button
+                className="primary"
                 disabled={
+                  !chip ||
                   !qasm.trim() ||
                   !allowance ||
                   allowance.used >= allowance.limit
@@ -336,41 +405,43 @@ export function QuafuExecution({ initialQasm }: { initialQasm: string }) {
               >
                 {t("Review hardware job", "核对真机任务")}
               </button>
-            )}
-          </>
-        )}
+            </div>
+          )}
+        </div>
         {connected && !plan && (
-          <>
-            <strong>{t("Retrieve job", "回收任务")}</strong>
-            {connected.jobs.length > 0 && (
-              <select
-                aria-label="QUAFU history"
+          <div className="fq-qpu-card fq-qpu-jobs">
+            <h3>{t("Retrieve job", "回收任务")}</h3>
+            <div className="fq-qpu-actions">
+              {connected.jobs.length > 0 && (
+                <select
+                  aria-label="QUAFU history"
+                  value={job}
+                  onChange={(e) => {
+                    setJob(e.target.value);
+                    show(undefined);
+                  }}
+                >
+                  <option value="">{t("Recent jobs", "最近任务")}</option>
+                  {connected.jobs.map((j) => (
+                    <option key={j.job} value={j.job}>
+                      {j.device} · {j.shots} · {j.job}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <input
+                aria-label="QUAFU job ID"
+                placeholder="Job ID"
                 value={job}
                 onChange={(e) => {
-                  setJob(e.target.value);
+                  setJob(e.target.value.trim());
                   show(undefined);
                 }}
-              >
-                <option value="">{t("Recent jobs", "最近任务")}</option>
-                {connected.jobs.map((j) => (
-                  <option key={j.job} value={j.job}>
-                    {j.device} · {j.shots} · {j.job}
-                  </option>
-                ))}
-              </select>
-            )}
-            <input
-              aria-label="QUAFU job ID"
-              placeholder="Job ID"
-              value={job}
-              onChange={(e) => {
-                setJob(e.target.value.trim());
-                show(undefined);
-              }}
-            />
-            <button disabled={!job} onClick={() => run("status")}>
-              {t("Check status & results", "查询状态和结果")}
-            </button>
+              />
+              <button disabled={!job} onClick={() => run("status")}>
+                {t("Check status & results", "查询状态和结果")}
+              </button>
+            </div>
             {result && (
               <>
                 <p role="status">
@@ -407,7 +478,7 @@ export function QuafuExecution({ initialQasm }: { initialQasm: string }) {
                 )}
               </>
             )}
-          </>
+          </div>
         )}
       </fieldset>
       {busy && <p role="status">{t("Working…", "处理中…")}</p>}

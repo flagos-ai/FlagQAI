@@ -1,3 +1,5 @@
+import { QuafuExecution } from "../components/QuafuExecution";
+import type { HardwareVendor } from "../state/qpu-hardware";
 import { useLocale } from "../components/Locale";
 import { ExecutionCircuit } from "../components/ExecutionCircuit";
 import { executionSourceBlockedReason } from "../state/execution-source";
@@ -13,15 +15,17 @@ export function ExecutionPage({
   dispatch,
   run,
   runBlockedReason,
+  hardware,
   backendLabel,
 }: {
   state: WorkspaceState;
   dispatch: React.Dispatch<WorkspaceAction>;
   run: () => void;
   runBlockedReason?: string;
+  hardware?: HardwareVendor;
   backendLabel: string;
 }) {
-  const { t: tr } = useLocale();
+  const { t: tr, chinese } = useLocale();
   const sourceBlockedReason = executionSourceBlockedReason(state);
   const blockedReason = sourceBlockedReason || runBlockedReason;
   const savedCircuit = state.execution;
@@ -29,6 +33,7 @@ export function ExecutionPage({
     () => savedCircuit && programSynthesis(savedCircuit),
     [savedCircuit],
   );
+  const [hardwareDraft, setHardwareDraft] = useState<string>();
   const [emptySeed, setEmptySeed] = useState(false);
   const [emptyShots, setEmptyShots] = useState(false);
   const validSeed =
@@ -59,172 +64,215 @@ export function ExecutionPage({
       className="fq-execution fq-execution-compact"
       aria-label={tr("Execution configuration")}
     >
-      <div className="fq-toolbar fq-execution-toolbar">
-        <ExecutionCircuit state={state} dispatch={dispatch} />
-        <div className="push" />
-        <button
-          className="primary"
-          disabled={state.busy || !valid || !!blockedReason}
-          title={blockedReason || (!valid ? tr("Check shots and seed") : undefined)}
-          onClick={run}
-        >
-          <UIIcon
-            name={state.busy ? "refresh" : "play"}
-            className={state.busy ? "fq-ui-busy" : ""}
-            size={14}
-          />
-          {state.busy ? tr("Submitting…") : tr("Run")}
-        </button>
-      </div>
-      <div className="fq-content-pad fq-execution-content">
-        <div className="fq-run-overview">
-          <div>
-            <strong>
-              {state.pendingCircuitId
-                ? tr("Previous circuit")
-                : savedCircuit?.name || state.name}
-            </strong>
-            <small>
-              {state.pendingCircuitId
-                ? tr("Waiting for circuit data")
-                : savedCircuit
-                  ? `${savedCircuit.compiled.qubits} qubits · Depth ${savedCircuit.compiled.depth} · ${savedCircuit.compiled.instructions.length} ${savedCircuit.compiled.instructions.length === 1 ? "gate" : "gates"}`
-                  : state.language === "python"
-                    ? tr("Python draft")
-                    : tr("OpenQASM draft")}
-            </small>
-          </div>
-          <span>{backendLabel}</span>
-        </div>
-        {blockedReason && (
-          <p role="status" className="fq-run-guidance">
-            <UIIcon name="info" size={16} />
-            <span>{blockedReason}</span>
-            {sourceBlockedReason && (
-              <button
-                className="link"
-                onClick={() => dispatch({ type: "navigate", page: "model" })}
-              >
-                {tr("Open Model")}
-              </button>
-            )}
-          </p>
-        )}
-        {savedCircuit && (
-          <section
-            className="fq-execution-source"
-            aria-label={tr("Execution source")}
-          >
-            <p>
-              Run creates a new job from this circuit’s OpenQASM with the
-              current backend and run settings.
-            </p>
-            {synthesis && (
-              <p>
-                To change synthesis constraints, synthesize again from the
-                original Python source.
+      {hardware ? (
+        <div className="fq-content-pad fq-execution-content">
+          {hardware.id === "quafu" ? (
+            <QuafuExecution
+              draft={hardwareDraft}
+              edit={setHardwareDraft}
+              initialQasm={state.language === "qasm" ? state.source : ""}
+            />
+          ) : (
+            <div className="fq-run-sheet">
+              <h2>{hardware.label}</h2>
+              <p>{hardware.workload}</p>
+              <p role="status">
+                {chinese
+                  ? "暂不支持向该平台提交真机任务"
+                  : "Hardware submission unavailable"}
               </p>
-            )}
-          </section>
-        )}
-        <div className="fq-shot-presets" role="group" aria-label="Shot presets">
-          <strong>{tr("Shots")}</strong>
-          {[128, 1024, 2048, 8192].map((n) => (
-            <button
-              key={n}
-              aria-pressed={!emptyShots && state.shots === n}
-              onClick={() => {
-                setEmptyShots(false);
-                dispatch({ type: "preferences", shots: n });
-              }}
-            >
-              {n.toLocaleString("en-US")}
-            </button>
-          ))}
-        </div>
-        <section
-          className="fq-panel fq-execution-settings"
-          aria-label={tr("Run settings")}
-        >
-          <div className="fq-form-grid fq-execution-common">
-            <label>
-              {tr("Num Shots")}
-              <input
-                type="number"
-                min={1}
-                max={100000}
-                aria-invalid={!validShots}
-                value={emptyShots ? "" : state.shots}
-                onChange={(e) => {
-                  const value = e.currentTarget.valueAsNumber;
-                  setEmptyShots(!Number.isFinite(value));
-                  if (Number.isFinite(value))
-                    dispatch({ type: "preferences", shots: value });
-                }}
-              />
-            </label>
-            <label>
-              {tr("Job Name")}
-              <input
-                value={state.jobName}
-                placeholder={savedCircuit?.name || state.name}
-                onChange={(e) =>
-                  dispatch({ type: "preferences", jobName: e.target.value })
-                }
-              />
-            </label>
-          </div>
-          <details className="fq-execution-advanced" open={advanced}>
-            <summary
-              onClick={(event) => {
-                event.preventDefault();
-                const open = !advanced || !validSeed;
-                setAdvanced(open);
-                try {
-                  localStorage.setItem(
-                    "fq-execution-advanced-v1",
-                    open ? "on" : "off",
-                  );
-                } catch {
-                  /* Keep local controls usable without storage. */
-                }
-              }}
-            >
-              {tr("Advanced options")} <span>{tr("Seed")} {emptySeed ? "—" : state.seed}</span>
-            </summary>
-            <div className="fq-execution-advanced-fields">
-              <label>
-                {tr("Random Seed")}
-                <input
-                  type="number"
-                  min={0}
-                  max={2147483647}
-                  aria-invalid={!validSeed}
-                  value={emptySeed ? "" : state.seed}
-                  onChange={(e) => {
-                    const value = e.currentTarget.valueAsNumber;
-                    setEmptySeed(!Number.isFinite(value));
-                    if (Number.isFinite(value))
-                      dispatch({ type: "preferences", seed: value });
-                  }}
-                />
-              </label>
-              <p>Use the same seed and settings to reproduce a sampled run.</p>
             </div>
-          </details>
-          {!valid && (
-            <p role="alert">
-              {!validShots && "Enter whole-number shots (1–100,000). "}
-              {!validSeed && "Enter a whole-number seed (0–2,147,483,647)."}
-            </p>
           )}
-        </section>
-        {state.error && (
-          <p className="fq-diagnostic error" role="alert">
-            {state.error.message}
-          </p>
-        )}
-      </div>
+        </div>
+      ) : (
+        <>
+          <div className="fq-toolbar fq-execution-toolbar">
+            <ExecutionCircuit state={state} dispatch={dispatch} />
+            <div className="push" />
+            <button
+              className="primary"
+              disabled={state.busy || !valid || !!blockedReason}
+              title={
+                blockedReason ||
+                (!valid ? tr("Check shots and seed") : undefined)
+              }
+              onClick={run}
+            >
+              <UIIcon
+                name={state.busy ? "refresh" : "play"}
+                className={state.busy ? "fq-ui-busy" : ""}
+                size={14}
+              />
+              {state.busy ? tr("Submitting…") : tr("Run")}
+            </button>
+          </div>
+          <div className="fq-content-pad fq-execution-content">
+            <div className="fq-run-sheet">
+              <div className="fq-run-overview">
+                <div>
+                  <strong>
+                    {state.pendingCircuitId
+                      ? tr("Previous circuit")
+                      : savedCircuit?.name || state.name}
+                  </strong>
+                  <small>
+                    {state.pendingCircuitId
+                      ? tr("Waiting for circuit data")
+                      : savedCircuit
+                        ? `${savedCircuit.compiled.qubits} qubits · Depth ${savedCircuit.compiled.depth} · ${savedCircuit.compiled.instructions.length} ${savedCircuit.compiled.instructions.length === 1 ? "gate" : "gates"}`
+                        : state.language === "python"
+                          ? tr("Python draft")
+                          : tr("OpenQASM draft")}
+                  </small>
+                </div>
+                <span>{backendLabel}</span>
+              </div>
+              {blockedReason && (
+                <p role="status" className="fq-run-guidance">
+                  <UIIcon name="info" size={16} />
+                  <span>{blockedReason}</span>
+                  {sourceBlockedReason && (
+                    <button
+                      className="link"
+                      onClick={() =>
+                        dispatch({ type: "navigate", page: "model" })
+                      }
+                    >
+                      {tr("Open Model")}
+                    </button>
+                  )}
+                </p>
+              )}
+              {savedCircuit && (
+                <section
+                  className="fq-execution-source"
+                  aria-label={tr("Execution source")}
+                >
+                  <p>
+                    Run creates a new job from this circuit’s OpenQASM with the
+                    current backend and run settings.
+                  </p>
+                  {synthesis && (
+                    <p>
+                      To change synthesis constraints, synthesize again from the
+                      original Python source.
+                    </p>
+                  )}
+                </section>
+              )}
+              <section
+                className="fq-panel fq-execution-settings"
+                aria-label={tr("Run settings")}
+              >
+                <div className="fq-form-grid fq-execution-common">
+                  <label>
+                    {tr("Num Shots")}
+                    <input
+                      type="number"
+                      min={1}
+                      max={100000}
+                      aria-invalid={!validShots}
+                      value={emptyShots ? "" : state.shots}
+                      onChange={(e) => {
+                        const value = e.currentTarget.valueAsNumber;
+                        setEmptyShots(!Number.isFinite(value));
+                        if (Number.isFinite(value))
+                          dispatch({ type: "preferences", shots: value });
+                      }}
+                    />
+                  </label>
+                  <div
+                    className="fq-shot-presets"
+                    role="group"
+                    aria-label="Shot presets"
+                  >
+                    {[128, 1024, 2048, 8192].map((n) => (
+                      <button
+                        key={n}
+                        aria-pressed={!emptyShots && state.shots === n}
+                        onClick={() => {
+                          setEmptyShots(false);
+                          dispatch({ type: "preferences", shots: n });
+                        }}
+                      >
+                        {n.toLocaleString("en-US")}
+                      </button>
+                    ))}
+                  </div>
+                  <label>
+                    {tr("Job Name")}
+                    <input
+                      value={state.jobName}
+                      placeholder={savedCircuit?.name || state.name}
+                      onChange={(e) =>
+                        dispatch({
+                          type: "preferences",
+                          jobName: e.target.value,
+                        })
+                      }
+                    />
+                  </label>
+                </div>
+                <details className="fq-execution-advanced" open={advanced}>
+                  <summary
+                    onClick={(event) => {
+                      event.preventDefault();
+                      const open = !advanced || !validSeed;
+                      setAdvanced(open);
+                      try {
+                        localStorage.setItem(
+                          "fq-execution-advanced-v1",
+                          open ? "on" : "off",
+                        );
+                      } catch {
+                        /* Keep local controls usable without storage. */
+                      }
+                    }}
+                  >
+                    {tr("Advanced options")}{" "}
+                    <span>
+                      {tr("Seed")} {emptySeed ? "—" : state.seed}
+                    </span>
+                  </summary>
+                  <div className="fq-execution-advanced-fields">
+                    <label>
+                      {tr("Random Seed")}
+                      <input
+                        type="number"
+                        min={0}
+                        max={2147483647}
+                        aria-invalid={!validSeed}
+                        value={emptySeed ? "" : state.seed}
+                        onChange={(e) => {
+                          const value = e.currentTarget.valueAsNumber;
+                          setEmptySeed(!Number.isFinite(value));
+                          if (Number.isFinite(value))
+                            dispatch({ type: "preferences", seed: value });
+                        }}
+                      />
+                    </label>
+                    <p>
+                      Use the same seed and settings to reproduce a sampled run.
+                    </p>
+                  </div>
+                </details>
+                {!valid && (
+                  <p role="alert">
+                    {!validShots && "Enter whole-number shots (1–100,000). "}
+                    {!validSeed &&
+                      "Enter a whole-number seed (0–2,147,483,647)."}
+                  </p>
+                )}
+              </section>
+              {state.error && (
+                <p className="fq-diagnostic error" role="alert">
+                  {state.error.message}
+                </p>
+              )}
+            </div>
+          </div>
+        </>
+      )}
     </section>
   );
 }

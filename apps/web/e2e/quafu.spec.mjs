@@ -50,13 +50,20 @@ test("QUAFU review binds the selected account and requires a separate confirmati
     .getByRole("textbox", { name: "Quantum model code editor" })
     .fill(qasm);
   await button("Execution").click();
-  await page
-    .getByText("Simulator and hardware targets", { exact: true })
-    .click();
   await button("Real QPU").click();
-  await expect(button("Run")).toBeDisabled();
+  await expect(button("Run")).toHaveCount(0);
   expect(calls).toEqual([]);
   const panel = page.getByRole("region", { name: "QUAFU" });
+  const source = panel.getByLabel("QUAFU OpenQASM");
+  await expect(source).toHaveValue(qasm);
+  await source.fill("");
+  await button("Load Bell example").click();
+  await button("Simulator").click();
+  await expect(panel).toHaveCount(0);
+  await button("Real QPU").click();
+  await expect(source).toHaveValue(/cx q\[0\], q\[1\]/);
+  await button("Use model source").click();
+  expect(calls).toEqual([]);
   await button("Load accounts").click();
   await panel
     .getByRole("combobox", { name: "Account", exact: true })
@@ -65,10 +72,9 @@ test("QUAFU review binds the selected account and requires a separate confirmati
   await expect(panel.getByText(/Work · user2/)).toBeVisible();
   await expect(panel.getByLabel("Real QPU device")).toHaveValue("ChipA");
   await panel.getByRole("combobox", { name: "Shots" }).selectOption("2048");
-  const input = panel.getByLabel("QUAFU OpenQASM");
-  await expect(input).toHaveValue(qasm);
+  await expect(source).toHaveValue(qasm);
   await button("Review hardware job").click();
-  await expect(input).not.toBeEditable();
+  await expect(source).not.toBeEditable();
   expect(calls.at(-1)).toEqual({
     action: "review",
     account: "2",

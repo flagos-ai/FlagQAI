@@ -1195,7 +1195,7 @@ python -m pip install -r packages/quantum-workspace/quafu-requirements.txt
    secret beginning with `qf_` and leave the endpoint blank. A previous QUAFU
    Bearer record containing a valid API key in its token field also works.
    Browser vault, temporary and environment-only records cannot submit.
-2. Open **Execution → Simulator and hardware targets → Real QPU** and select
+2. Open **Execution → Real QPU** and select
    superconducting hardware and QUAFU. Load accounts, choose one and check
    devices and quota. This contacts quafu.com.cn from the local host, even if
    simulator compute uses SSH. The queue and daily task limits are snapshots.
