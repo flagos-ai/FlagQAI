@@ -7,7 +7,9 @@ import { UIIcon } from "./UIIcon";
 
 export function ExecutionBackend({
   backend,
+  qasm,
 }: {
+  qasm: string;
   backend: ReturnType<typeof useComputeBackend>;
 }) {
   const { t: tr } = useLocale();
@@ -120,6 +122,7 @@ export function ExecutionBackend({
           <details className="fq-execution-selection">
             <summary>Simulator and hardware targets</summary>
             <ExecutionConfiguration
+              qasm={qasm}
               onApplied={backend.refresh}
               target={backend.targetPreview}
               onTargetChange={backend.setTargetPreview}

@@ -1,0 +1,47 @@
+.fq-execution-profile .fq-quafu {
+  border-block: 1px solid var(--rule);
+  padding-block: 12px;
+  margin-block: 12px;
+  min-width: 0;
+  font-size: 12px;
+  & fieldset {
+    margin: 10px 0 0;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  & p {
+    margin: 0;
+  }
+  & :is(input, textarea, pre) {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    padding: 8px;
+    font: 12px/1.45 monospace;
+    background: var(--wash);
+    color: var(--ink);
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+  }
+  & pre {
+    max-height: 160px;
+    margin: 0;
+    overflow: auto;
+  }
+  & textarea {
+    resize: vertical;
+  }
+  & fieldset button {
+    white-space: normal;
+    height: auto;
+    min-height: 30px;
+  }
+  & fieldset .fq-quafu-confirm {
+    background: var(--action);
+    color: white;
+  }
+  & p:is(.fq-quafu-warning, [role="alert"]) {
+    color: var(--ui-negative);
+    padding: 6px;
+    border-left: 2px solid currentColor;
+  }
+}

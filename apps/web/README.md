@@ -183,8 +183,7 @@ linked OpenQASM exchange files as described below.
 The installed importer supports a subset of OpenQASM 2/3. Local lint is not proof of
 compiler compatibility. Current CPU limits: 1–16 qubits, 2,000 gates, 32 KiB source,
 1–100,000 shots, 90-second remote timeout, one active operation and four outstanding slots.
-No QPU/GPU provider, automatic POST retry, submission idempotency or remote cancellation
-is added. Worker/process errors are displayed rather than replaced by sample results.
+The simulator Run action never submits a QPU job. QUAFU hardware uses the separate review flow below. Worker/process errors are displayed rather than replaced by sample results.
 
 ### Precomputed gate example results
 
@@ -1181,6 +1180,45 @@ token = account["values"]["token"]  # Replace with your field name.
 The optional `account["environment"]` mapping is returned as data. Avoid printing
 it or passing it wholesale to other processes. Removing a local record does not
 revoke an issued token or delete previously downloaded files.
+
+### QUAFU hardware execution
+
+Install the optional dependencies into the Python environment **running the local
+workspace host**, then restart the host. Use an environment without pyquafu,
+which shares the same import name as quafu-sdk.
+
+```sh
+python -m pip install -r packages/quantum-workspace/quafu-requirements.txt
+```
+
+1. In **Credentials → System keychain**, add a QUAFU API Key. Use a literal
+   secret beginning with `qf_` and leave the endpoint blank. A previous QUAFU
+   Bearer record containing a valid API key in its token field also works.
+   Browser vault, temporary and environment-only records cannot submit.
+2. Open **Execution → Simulator and hardware targets → Real QPU** and select
+   superconducting hardware and QUAFU. Load accounts, choose one and check
+   devices and quota. This contacts quafu.com.cn from the local host, even if
+   simulator compute uses SSH. The queue and daily task limits are snapshots.
+3. Select an online physical chip and 1,024–8,192 shots in steps of 1,024.
+   Use the current OpenQASM 2.0 draft or paste a measured circuit (ASCII, up
+   to 64 KiB). Only the standard qelib1.inc include is supported. Verify the
+   actual source, public account ID and target. The hardware form is independent
+   of the simulator circuit selector and shot presets.
+4. **Review hardware job** obtains a one-use confirmation valid for three
+   minutes. **Confirm submission** sends the displayed source, including
+   comments, for server-side compilation and execution. Hardware use consumes
+   quota and can cost money. The host rechecks the key, account, device and
+   quota and disables SDK POST retries. If the outcome is unclear, check your
+   QUAFU dashboard before submitting again.
+5. Reconnect with the same account and choose a recent job or enter its ID.
+   **Check status & results** retrieves a single-circuit result on demand.
+   Download measurement counts as JSON with classical bit 0 on the right.
+   The host keeps receipt metadata (owner ID, job ID, device, shots and source
+   digest) in a local SQLite sidecar ending in `.quafu`. The selector shows
+   the latest 25 receipts. This flow does not copy cloud jobs to simulator Jobs.
+
+The Web acceptance tests mock remote requests. They never require a QUAFU key
+or submit real jobs. Use the same dependencies for the backend test suite.
 
 ### GitHub accounts, routing, pushes and draft pull requests
 

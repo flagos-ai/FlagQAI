@@ -17,11 +17,15 @@ import {
   type ExecutionSelection,
 } from "../state/execution-profile";
 
+import { QuafuExecution } from "./QuafuExecution";
+
 export function ExecutionConfiguration({
+  qasm,
   onApplied,
   target,
   onTargetChange,
 }: {
+  qasm: string;
   onApplied: () => void;
   target: string;
   onTargetChange: (target: string) => void;
@@ -191,13 +195,16 @@ export function ExecutionConfiguration({
                 ))}
               </select>
             </label>
-            <label>
-              Device
-              <select aria-label="Real QPU device" disabled value="">
-                <option value="">No connected device</option>
-              </select>
-            </label>
+            {vendor.id !== "quafu" && (
+              <label>
+                Device
+                <select aria-label="Real QPU device" disabled value="">
+                  <option value="">No connected device</option>
+                </select>
+              </label>
+            )}
           </fieldset>
+          {vendor.id === "quafu" && <QuafuExecution initialQasm={qasm} />}
           {vendor.accessChannel && (
             <p className="fq-qpu-channel">
               via {vendor.accessChannel} · Ising / QUBO
@@ -238,16 +245,19 @@ export function ExecutionConfiguration({
                 <div>
                   <dt>Submission</dt>
                   <dd>
-                    Unavailable until a hardware connection and device are
-                    verified
+                    {vendor.id === "quafu"
+                      ? "Use the QUAFU review above"
+                      : "Unavailable until a hardware connection and device are verified"}
                   </dd>
                 </div>
               </dl>
-              <p>
-                Configure a server-side provider connection and credentials to
-                discover real devices. Device capacity, topology, native gates,
-                calibration, queue and cost are not yet known.
-              </p>
+              {vendor.id !== "quafu" && (
+                <p>
+                  Configure a server-side provider connection and credentials to
+                  discover real devices. Device capacity, topology, native
+                  gates, calibration, queue and cost are not yet known.
+                </p>
+              )}
               <div className="fq-execution-profile-actions">
                 <button disabled={busy} onClick={() => void perform(false)}>
                   {busy ? "Checking…" : "Check SDK adapters"}

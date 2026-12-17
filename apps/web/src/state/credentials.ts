@@ -65,7 +65,7 @@ export function presets() {
       field("api_key"),
       field("instance", false, false),
     ]),
-    make("QUAFU", "Bearer"),
+    make("QUAFU", "API Key"),
     make("Origin Quantum", "Bearer"),
     make("IonQ", "API Key"),
     make("Amazon Braket", "Access Key", "quantum", [

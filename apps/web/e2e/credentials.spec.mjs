@@ -71,7 +71,9 @@ test("platform list opens without a password, supports session fallback and disc
   await expect(page.getByLabel("Vault password")).toHaveCount(0);
   await btn("This tab only").click();
   await btn("Add QUAFU").click();
-  await page.getByLabel("Token", { exact: true }).fill("sample-session-value");
+  await page
+    .getByLabel("API Key", { exact: true })
+    .fill("sample-session-value");
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Save", exact: true })

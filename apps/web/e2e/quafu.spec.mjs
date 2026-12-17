@@ -1,0 +1,93 @@
+import { test, expect } from "@playwright/test";
+test.use({ locale: "en-US" });
+
+test("QUAFU review binds the selected account and requires a separate confirmation before sending", async ({
+  page,
+}) => {
+  const calls = [];
+  const qasm =
+    'OPENQASM 2.0;\ninclude "qelib1.inc";\nqreg q[1];\ncreg c[1];\nx q[0];\nmeasure q -> c;';
+  const device = { name: "ChipA", queue: 2, qubits: 4, online: true };
+  const quota = { used: 1, limit: 4, degraded: false };
+  await page.route("**/api/quafu", (route) => {
+    const data = route.request().postDataJSON();
+    calls.push(data);
+    const json = {
+      accounts: {
+        accounts: [
+          { id: "1", name: "Personal" },
+          { id: "2", name: "Work" },
+        ],
+      },
+      connect: {
+        devices: [device, { ...device, name: "ChipB", online: false }],
+        quota,
+        owner: "user2",
+        jobs: [],
+      },
+      review: {
+        owner: "user2",
+        ticket: "test-ticket",
+        device,
+        quota,
+        shots: 2048,
+        digest: "abc",
+      },
+      submit: { job: "job1", saved: true },
+      status: {
+        job: "job1",
+        status: "Finished",
+        shots: 2048,
+        counts: { 1: 2048 },
+      },
+    }[data.action];
+    return route.fulfill({ json });
+  });
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await page.goto("/#model");
+  await button("OpenQASM").click();
+  await page
+    .getByRole("textbox", { name: "Quantum model code editor" })
+    .fill(qasm);
+  await button("Execution").click();
+  await page
+    .getByText("Simulator and hardware targets", { exact: true })
+    .click();
+  await button("Real QPU").click();
+  await expect(button("Run")).toBeDisabled();
+  expect(calls).toEqual([]);
+  const panel = page.getByRole("region", { name: "QUAFU" });
+  await button("Load accounts").click();
+  await panel
+    .getByRole("combobox", { name: "Account", exact: true })
+    .selectOption("2");
+  await button("Check devices & quota").click();
+  await expect(panel.getByText(/Work · user2/)).toBeVisible();
+  await expect(panel.getByLabel("Real QPU device")).toHaveValue("ChipA");
+  await panel.getByRole("combobox", { name: "Shots" }).selectOption("2048");
+  const input = panel.getByLabel("QUAFU OpenQASM");
+  await expect(input).toHaveValue(qasm);
+  await button("Review hardware job").click();
+  await expect(input).not.toBeEditable();
+  expect(calls.at(-1)).toEqual({
+    action: "review",
+    account: "2",
+    owner: "user2",
+    device: "ChipA",
+    shots: 2048,
+    qasm,
+  });
+  await panel.getByRole("button", { name: "Cancel" }).click();
+  expect(calls.some((c) => c.action === "submit")).toBe(false);
+  await button("Review hardware job").click();
+  await panel.getByRole("button", { name: /Confirm submission/ }).click();
+  await expect(panel.getByLabel("QUAFU job ID")).toHaveValue("job1");
+  expect(calls.at(-1)).toEqual({ action: "submit", ticket: "test-ticket" });
+  await button("Check status & results").click();
+  await expect(panel.getByText("Finished · job1")).toBeVisible();
+  await expect(panel.locator("pre")).toContainText('"1": 2048');
+  await expect(
+    panel.getByRole("link", { name: "Download JSON" }),
+  ).toHaveAttribute("download", "quafu-job1.json");
+  expect(calls.filter((c) => c.action === "submit")).toHaveLength(1);
+});

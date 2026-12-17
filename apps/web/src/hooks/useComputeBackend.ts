@@ -45,7 +45,7 @@ export function useComputeBackend() {
     setTargetPreview,
     runBlockedReason:
       targetPreview === "hardware"
-        ? "No QPU is connected. Select Simulator to run locally or over SSH."
+        ? "Use the QUAFU review for hardware. Select Simulator to run locally or over SSH."
         : info?.execution?.stale
           ? "Compute environment changed. Check capabilities and apply an execution profile before running."
           : "",
