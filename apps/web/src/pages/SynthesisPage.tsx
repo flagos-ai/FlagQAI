@@ -190,7 +190,7 @@ export function SynthesisPage({
         {pending && run && active ? (
           <button disabled={py.stopping} onClick={() => void py.cancel()}>
             <UIIcon name="stop" size={14} />
-            {py.stopping ? "Stopping…" : "Stop"}
+            {py.stopping ? tr("Stopping…") : tr("Stop")}
           </button>
         ) : (
           <button
@@ -212,7 +212,7 @@ export function SynthesisPage({
                 : "Run full script"
               : compiling
                 ? tr("Compiling…")
-                : "Compile model →"}
+                : tr("Compile model →")}
           </button>
         )}
         <SynthesisRunSetup program={current} blocked={blocked} dispatch={dispatch} />
@@ -221,7 +221,7 @@ export function SynthesisPage({
         <div className="fq-synth-state">
           <div
             role="status"
-            aria-label="Compilation status"
+            aria-label={tr("Compilation status")}
             className={
               "fq-synthesis-status " +
               (compiling || pending
@@ -245,7 +245,7 @@ export function SynthesisPage({
               }
               size={15}
             />
-            <strong>{status}</strong>
+            <strong>{tr(status)}</strong>
           </div>
           <RunContext
             backend={backend}
@@ -272,7 +272,8 @@ export function SynthesisPage({
         </div>
         {error && !python && !compiling && (
           <p className="fq-diagnostic error" role="alert">
-            {error.message}
+            {error.message}{" "}
+            <button className="link" onClick={openModel}>{tr("Edit source")}</button>
           </p>
         )}
         {python && py.error && (
@@ -291,13 +292,12 @@ export function SynthesisPage({
           !run.experiments?.length &&
           !run.artifact && (
             <p className="fq-synthesis-hint">
-              No circuit was saved. Use fq.save("circuit.fqx",
-              program.execution) for a synthesized program.
+              {tr("No circuit was saved. Use fq.save(\"circuit.fqx\", program.execution) for a synthesized program.")}
             </p>
           )}
         {run && current && !fresh && (
           <p className="fq-synthesis-hint">
-            Showing a previously saved circuit for this source.
+            {tr("Showing a previously saved circuit for this source.")}
           </p>
         )}
         {run && !!run.logs?.length && (
@@ -305,7 +305,7 @@ export function SynthesisPage({
             className="fq-synth-output"
             open={!!failed || (!current && !pending)}
           >
-            <summary>Python output</summary>
+            <summary>{tr("Python output")}</summary>
             <pre>{run.logs.map((l) => l.text).join("")}</pre>
           </details>
         )}
@@ -313,20 +313,20 @@ export function SynthesisPage({
           <section
             className={"fq-synthesis-result " + (previous ? "previous" : "")}
             aria-label={
-              previous ? "Previous compilation" : "Compilation result"
+              previous ? tr("Previous compilation") : tr("Compilation result")
             }
           >
             <header>
               <div>
                 <h2>
-                  {previous ? "Previous compilation" : "Circuit resources"}
+                  {previous ? tr("Previous compilation") : tr("Circuit resources")}
                 </h2>
                 <small>
                   {result.name} · {new Date(result.created).toLocaleString()}
                 </small>
               </div>
               <button onClick={openCircuit}>
-                {previous ? "View previous circuit" : "Open circuit"}{" "}
+                {previous ? tr("View previous circuit") : tr("Open circuit")}{" "}
                 <UIIcon name="arrow" size={14} />
               </button>
             </header>
@@ -341,12 +341,12 @@ export function SynthesisPage({
             )}
             {compiling && (
               <p className="fq-synthesis-stale">
-                Showing the saved circuit while compilation is in progress.
+                {tr("Showing the saved circuit while compilation is in progress.")}
               </p>
             )}
             {error && !python && !compiling && (
               <p className="fq-synthesis-stale">
-                These are saved resources. The latest compilation failed.
+                {tr("These are saved resources. The latest compilation failed.")}
               </p>
             )}
             <CircuitResources

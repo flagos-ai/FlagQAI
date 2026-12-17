@@ -653,10 +653,10 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
                 onClick={() => programUpload.current?.click()}
               >
                 <UIIcon name="upload" size={14} />
-                {importing ? "Importing file…" : tr("Upload Quantum Program")}
+                {importing ? tr("Importing file…") : tr("Upload Quantum Program")}
               </button>
               <small>
-                OpenQASM: up to 32 KiB · .fqx experiment: up to 16 MiB
+                {tr("OpenQASM: up to 32 KiB · .fqx experiment: up to 16 MiB")}
               </small>
             </div>
             {state.error && <p role="alert">{state.error.message}</p>}
@@ -709,7 +709,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
               <p>{tr("Compiled programs will appear here.")}</p>
             )}
           </div>
-          <footer>Up to 8 local snapshots</footer>
+          <footer>{tr("Up to 8 local snapshots")}</footer>
         </>
       );
     if (state.page === "jobs")
@@ -1070,8 +1070,8 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
             <div className="fq-diagnostic error" role="alert">
               {uploadError}
               <CloseButton
-                label="Dismiss import error"
-                title="Dismiss import error"
+                label={tr("Dismiss import error")}
+                title={tr("Dismiss import error")}
                 onClick={() => setUploadError("")}
               />
             </div>

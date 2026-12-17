@@ -100,9 +100,9 @@ export function ProgramPage({
         >
           <span
             className="fq-circuit-name"
-            title={program?.name || "Quantum Program"}
+            title={program?.name || tr("Quantum Program")}
           >
-            {program?.name || "Quantum Program"}
+            {program?.name || tr("Quantum Program")}
           </span>
           {program?.experiment && (
             <small
@@ -123,7 +123,7 @@ export function ProgramPage({
               onClick={() => dispatch({ type: "navigate", page: "model" })}
               title="Return to your editor draft and reading position"
             >
-              Back to code
+              {tr("Back to code")}
             </button>
           )}
           <div className="push" />
@@ -268,7 +268,7 @@ export function ProgramPage({
             style={stacked ? { height: infoWidth + 100 } : undefined}
           >
             <div className="fq-pane-title">
-              Program info
+              {tr("Program info")}
               <CloseButton
                 label="Collapse program information"
                 title="Hide program information"
@@ -382,8 +382,7 @@ export function ProgramPage({
                 </>
               ) : (
                 <p>
-                  Program resources and source information appear after
-                  compilation.
+                  {tr("Program resources and source information appear after compilation.")}
                 </p>
               )}
             </section>
@@ -397,7 +396,7 @@ export function ProgramPage({
               initial={290}
             />
             <section className="fq-node-details">
-              <small className="eyebrow">SELECTED NODE</small>
+              <small className="eyebrow">{tr("SELECTED NODE")}</small>
               {selection ? (
                 "module" in selection ? (
                   <>
@@ -491,8 +490,7 @@ export function ProgramPage({
                 )
               ) : (
                 <p>
-                  Expand a module with ＋ or select a gate to inspect its
-                  operands and source.
+                  {tr("Expand a module with ＋ or select a gate to inspect its operands and source.")}
                 </p>
               )}
               {program && (

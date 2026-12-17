@@ -709,6 +709,7 @@ export function AgentPanel({
     agent.view.stop === "stopping" ||
     pending > 0;
   const runStatus = agentRunStatus(agent);
+  const statusLabel = tr(runStatus);
   const activeBackend = agent.session?.backendId ?? agent.backend;
   const startChat =
     !agent.session &&
@@ -812,15 +813,15 @@ export function AgentPanel({
           disabled={agent.busy && agent.phase !== "connected"}
           aria-label={
             agent.phase === "connected"
-              ? "Agent connection details"
-              : "Connect Agent"
+              ? tr("Agent connection details")
+              : tr("Connect Agent")
           }
           aria-expanded={agent.phase === "connected" ? details : undefined}
           title={
-            runStatus +
+            statusLabel +
             (agent.phase === "connected"
-              ? " · Connection details"
-              : " · Click to connect")
+              ? tr(" · Connection details")
+              : tr(" · Click to connect"))
           }
           onClick={() =>
             agent.phase === "connected"
@@ -828,7 +829,7 @@ export function AgentPanel({
               : void agent.connect()
           }
         >
-          <span role="status" aria-label={runStatus}>
+          <span role="status" aria-label={statusLabel}>
             <i
               className={ready && (agent.stopping || running) ? "active" : ""}
             />
@@ -854,13 +855,13 @@ export function AgentPanel({
           </svg>
         </button>
         <button
-          aria-label="New chat"
-          title="New chat · /new"
+          aria-label={tr("New chat")}
+          title={tr("New chat") + " · /new"}
           disabled={!agent.cwd || agent.busy || running || !!pending}
           onClick={() => void agent.choose()}
         >
           <UIIcon name="plus" size={14} />
-          <span className="fq-new-chat-label">New chat</span>
+          <span className="fq-new-chat-label">{tr("New chat")}</span>
         </button>
         <button
           aria-label="Resume Agent session"
@@ -907,12 +908,12 @@ export function AgentPanel({
         </div>
       )}
       {!["Connected", "Working", "Not connected"].includes(runStatus) && (
-        <div className="fq-agent-state-note">{runStatus}</div>
+        <div className="fq-agent-state-note">{statusLabel}</div>
       )}
       {agent.error && (
         <div className="fq-agent-error" role="alert">
           <span>{agent.error}</span>
-          <button aria-label="Dismiss Agent error" onClick={agent.clearError}>
+          <button aria-label={tr("Dismiss Agent error")} onClick={agent.clearError}>
             ×
           </button>
         </div>
@@ -1872,7 +1873,7 @@ export function AgentPanel({
               >
                 {!agent.session && (
                   <option disabled value="">
-                    Choose Agent
+                    {tr("Choose Agent")}
                   </option>
                 )}
                 {agent.backends
@@ -1888,7 +1889,7 @@ export function AgentPanel({
                       value={b.id}
                     >
                       {b.id === "dsh" ? "DSH" : b.label || b.id}
-                      {b.id !== agent.session?.backendId ? " · New chat" : ""}
+                      {b.id !== agent.session?.backendId ? " · " + tr("New chat") : ""}
                     </option>
                   ))}
               </select>
@@ -2065,12 +2066,12 @@ export function AgentPanel({
             </header>
             <div className="fq-agent-connection-details">
               <div className="fq-agent-connection-summary">
-                <p role="status">{runStatus}</p>
+                <p role="status">{statusLabel}</p>
                 <button
                   disabled={agent.busy}
                   onClick={() => void agent.connect()}
                 >
-                  {ready ? "Reconnect Agent" : "Connect Agent"}
+                  {ready ? tr("Reconnect Agent") : tr("Connect Agent")}
                 </button>
               </div>
               {agent.session && (

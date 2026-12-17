@@ -398,8 +398,8 @@ function JobResults({
               {job.status === "failed" ? (
                 <div role="alert" className="fq-job-notice error">
                   <h2>{tr("Execution failed")}</h2>
-                  <p>{job.error || "No error details were returned."}</p>
-                  <p>The recorded code is available in Code for inspection.</p>
+                  <p>{job.error || tr("No error details were returned.")}</p>
+                  <button className="link" onClick={() => setTab("code")}>{tr("Inspect code")}</button>
                 </div>
               ) : !result ? (
                 <div role="status" className="fq-job-notice">
@@ -410,8 +410,7 @@ function JobResults({
                       : tr("Execution in progress")}
                   </h2>
                   <p>
-                    You can switch pages. The result will appear here when it is
-                    ready.
+                    {tr("You can switch pages. The result will appear here when it is ready.")}
                   </p>
                 </div>
               ) : (

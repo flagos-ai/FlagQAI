@@ -20,7 +20,7 @@ export function RunContext({
   const { chinese: cn } = useLocale();
   const target =
     script !== undefined
-      ? "Python · " + (script || (cn ? "环境未确认" : "Environment unknown"))
+      ? "Python · " + (script === "local" && cn ? "本地" : script || (cn ? "环境未确认" : "Environment unknown"))
       : backend.targetPreview === "hardware"
         ? "QPU · " + backend.hardware.vendor.label
         : backend.info?.execution?.stale

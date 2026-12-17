@@ -41,6 +41,8 @@ export function ExperimentCenter({
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [readError, setReadError] = useState("");
+  const [retry, retryRead] = useState(0);
   const [listError, setListError] = useState("");
   const [only, setOnly] = useState("all");
   const [notice, setNotice] = useState("");
@@ -70,7 +72,7 @@ export function ExperimentCenter({
     return () => {
       live = false;
     };
-  }, [revision]);
+  }, [revision, retry]);
   const filtered = runs.filter(
     (r) =>
       (only === "all" || r.status === only) &&
@@ -87,6 +89,7 @@ export function ExperimentCenter({
       : filtered[0]?.id);
   useEffect(() => {
     if (!id) setRun(undefined);
+    setReadError("");
     setError("");
     if (!id) return;
     const c = new AbortController();
@@ -107,7 +110,7 @@ export function ExperimentCenter({
         )
           timer = setTimeout(load, 1200);
       } catch (e) {
-        if (!c.signal.aborted) setError(String(e));
+        if (!c.signal.aborted) setReadError(String(e));
       }
     }
     void load();
@@ -115,7 +118,7 @@ export function ExperimentCenter({
       c.abort();
       clearTimeout(timer);
     };
-  }, [id, revision]);
+  }, [id, revision, retry]);
   useEffect(() => () => navigation.current?.abort(), [id]);
   const current = run?.id === id ? run : undefined;
   const report = current && recordedSearch(current);
@@ -270,8 +273,8 @@ export function ExperimentCenter({
       <div className="fq-run-search">
         <input
           type="search"
-          placeholder="Find a run or ID"
-          aria-label={historyHost ? "Search Python runs" : "Search experiments"}
+          placeholder={tr("Find a run or ID")}
+          aria-label={historyHost ? tr("Search Python runs") : tr("Search experiments")}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
@@ -287,11 +290,11 @@ export function ExperimentCenter({
         )}
       </div>
       <select
-        aria-label="Run status"
+        aria-label={tr("Run status")}
         value={only}
         onChange={(e) => setOnly(e.target.value)}
       >
-        <option value="all">All runs</option>
+        <option value="all">{tr("All runs")}</option>
         {[
           "completed",
           "running",
@@ -300,7 +303,7 @@ export function ExperimentCenter({
           "timed_out",
           "cancelled",
         ].map((s) => (
-          <option key={s}>{s}</option>
+          <option key={s} value={s}>{tr(s)}</option>
         ))}
       </select>
       <div className="ex-list">
@@ -316,7 +319,7 @@ export function ExperimentCenter({
           >
             <strong>{r.name}</strong>
             <small>
-              {pythonRunTime(r.created_at)} · {r.status}
+              {pythonRunTime(r.created_at)} · {tr(r.status)}
             </small>
           </button>
         ))}
@@ -331,17 +334,26 @@ export function ExperimentCenter({
           key={id}
           className={historyHost ? "fq-jobs-redesign" : undefined}
         >
-          {listError && <p role="alert">{listError}</p>}
           {error && <p role="alert">{error}</p>}
+          {(listError || readError) && (
+            <div role="alert">
+              {listError && <p>{tr("Could not load Python run history.")} {listError}</p>}
+              {readError && <p>{tr("Could not refresh this run.")} {readError}</p>}
+              <button className="link" onClick={() => retryRead(n => n + 1)}>
+                {tr("Retry")}
+              </button>
+            </div>
+          )}
           {!current &&
             !error &&
+            !readError &&
             !listError &&
             (!loaded || id ? (
               <p>{tr("Loading run…")}</p>
             ) : (
               <div className="fq-hub-empty">
                 <h3>
-                  {runs.length ? "No matching runs" : "No Python runs yet"}
+                  {runs.length ? tr("No matching runs") : tr("No Python runs yet")}
                 </h3>
                 {runs.length ? (
                   <button
@@ -350,13 +362,12 @@ export function ExperimentCenter({
                       setQuery("");
                     }}
                   >
-                    Clear filters
+                    {tr("Clear filters")}
                   </button>
                 ) : (
                   <>
                     <p>
-                      Run Python in Editor to inspect results, source and logs
-                      here.
+                      {tr("Run Python in Editor to inspect results, source and logs here.")}
                     </p>
                     <button
                       className="primary"
