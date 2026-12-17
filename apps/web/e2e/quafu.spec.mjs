@@ -51,7 +51,7 @@ test("QUAFU review binds the selected account and requires a separate confirmati
     .fill(qasm);
   await button("Run configuration").click();
   await button("Real QPU").click();
-  await expect(button("Run")).toHaveCount(0);
+  await expect(button("Run simulation")).toHaveCount(0);
   expect(calls).toEqual([]);
   const panel = page.getByRole("region", { name: "QUAFU" });
   const source = page.getByLabel("Quantum model code editor");

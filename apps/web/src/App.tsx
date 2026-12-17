@@ -999,7 +999,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
           {modeling && (
             <ModelPage
               backend={backend}
-              runCircuit={() => void run()}
+              runCircuit={run}
               sourceIndex={sourceIndex}
               onSelection={setRange}
               agent={agent}

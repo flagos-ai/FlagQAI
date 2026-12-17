@@ -1,50 +1,38 @@
-import { useLocale } from "./Locale";
-import { useEffect, useState } from "react";
+import type { useSimulatorProfile } from "../hooks/useSimulatorProfile";
+import { useState } from "react";
 import {
   qpuTechnologies,
   quantumControlSystems,
   hardwareAdapterStatus,
 } from "../state/qpu-hardware";
-import { quantumAPI } from "../api/quantum-workspace";
+
 import {
-  defaultExecutionProfile,
   executionDeviceChoices,
   qpuProviderChoices,
   separateExecutionWorkflows,
   executionMethodLabel,
-  executionSummary,
-  type ExecutionProfile,
-  type ExecutionSelection,
 } from "../state/execution-profile";
 
 import type { useComputeBackend } from "../hooks/useComputeBackend";
 
 export function ExecutionConfiguration({
   hardware,
-  onApplied,
+  profile,
   target,
   busy,
-  setBusy,
+  transport,
 }: {
   hardware: ReturnType<typeof useComputeBackend>["hardware"];
-  onApplied: () => void;
+  profile: ReturnType<typeof useSimulatorProfile>;
   target: string;
   busy: boolean;
-  setBusy: (value: boolean) => void;
+  transport?: string;
 }) {
-  const { t: tr } = useLocale();
-  const [selection, setSelection] = useState<ExecutionSelection>();
-  const [draft, setDraft] = useState<ExecutionProfile>(defaultExecutionProfile);
-  const { technology, vendor, setTechnology, setVendor } = hardware;
-  const [expanded, setExpanded] = useState(() => {
-    try {
-      return (
-        localStorage.getItem("fq-simulator-capability-details-v1") === "on"
-      );
-    } catch {
-      return false;
-    }
-  });
+  const { selection, draft, device, edit, error, checking, available, retry } =
+    profile;
+  const report = selection?.capabilities;
+  const providers = qpuProviderChoices(report);
+  const { vendor, setTechnology, setVendor } = hardware;
   const [hardwareExpanded, setHardwareExpanded] = useState(() => {
     try {
       return localStorage.getItem("fq-execution-hardware-details-v1") === "on";
@@ -53,81 +41,6 @@ export function ExecutionConfiguration({
     }
   });
 
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  useEffect(() => {
-    let live = true;
-    const load = () => {
-      setSelection(undefined);
-      setNotice("");
-      setError("");
-      void quantumAPI
-        .executionProfile()
-        .then((value) => {
-          if (live) {
-            setSelection(value);
-            setDraft(value.profile);
-          }
-        })
-        .catch((problem) => {
-          if (live)
-            setError(
-              problem instanceof Error ? problem.message : String(problem),
-            );
-        });
-    };
-    load();
-    window.addEventListener("fq-compute-environment-changed", load);
-    return () => {
-      live = false;
-      window.removeEventListener("fq-compute-environment-changed", load);
-    };
-  }, []);
-  const report = selection?.capabilities;
-  const providers = qpuProviderChoices(report);
-  const device = report?.devices.find((value) => value.id === draft.device);
-  const method = device?.methods.find((value) => value.id === draft.method);
-  const changed =
-    !!selection &&
-    Object.keys(draft).some(
-      (key) =>
-        draft[key as keyof ExecutionProfile] !==
-        selection.profile[key as keyof ExecutionProfile],
-    );
-  const ready = target === "simulator" && !!method?.available;
-  function edit(change: Partial<ExecutionProfile>) {
-    setDraft((value) => ({ ...value, ...change }));
-    setNotice("");
-  }
-  async function perform(apply: boolean) {
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      if (apply && selection) {
-        const value = await quantumAPI.activateExecutionProfile({
-          profile: draft,
-          expected_revision: selection.revision,
-          environment_revision: selection.environment_revision,
-        });
-        setSelection(value);
-        setNotice(
-          "Applied to future circuit tasks. Existing jobs are unchanged.",
-        );
-        onApplied();
-      } else {
-        const value = await quantumAPI.checkExecutionCapabilities();
-        setSelection(value);
-        setNotice(
-          "Capabilities checked with small simulator circuits. No QPU submitted.",
-        );
-      }
-    } catch (problem) {
-      setError(problem instanceof Error ? problem.message : String(problem));
-    } finally {
-      setBusy(false);
-    }
-  }
   return (
     <section
       className="fq-execution-profile"
@@ -137,38 +50,26 @@ export function ExecutionConfiguration({
         <div className="fq-execution-unavailable">
           <fieldset>
             <label>
-              Technology
-              <select
-                aria-label="QPU technology"
-                value={technology.id}
-                onChange={(event) => {
-                  const next = qpuTechnologies.find(
-                    (value) => value.id === event.target.value,
-                  )!;
-                  setTechnology(next);
-                  setVendor(next.vendors[0]);
-                }}
-              >
-                {qpuTechnologies.map((value) => (
-                  <option key={value.id} value={value.id}>
-                    {value.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Vendor
+              Provider
               <select
                 aria-label="Hardware vendor / platform"
                 value={vendor.id}
-                onChange={(event) =>
-                  setVendor(technology.vendors[event.target.selectedIndex])
-                }
+                onChange={(e) => {
+                  const next = qpuTechnologies.find((t) =>
+                    t.vendors.some((v) => v.id === e.target.value),
+                  )!;
+                  setTechnology(next);
+                  setVendor(next.vendors.find((v) => v.id === e.target.value)!);
+                }}
               >
-                {technology.vendors.map((value) => (
-                  <option key={value.id} value={value.id}>
-                    {value.label}
-                  </option>
+                {qpuTechnologies.map((t) => (
+                  <optgroup key={t.id} label={t.label}>
+                    {t.vendors.map((v) => (
+                      <option value={v.id} key={v.id}>
+                        {v.label}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
             </label>
@@ -236,8 +137,8 @@ export function ExecutionConfiguration({
                 </p>
               )}
               <div className="fq-execution-profile-actions">
-                <button disabled={busy} onClick={() => void perform(false)}>
-                  {busy ? "Checking…" : "Check SDK adapters"}
+                <button disabled={busy || checking} onClick={retry}>
+                  {checking ? "Checking…" : "Check SDK adapters"}
                 </button>
               </div>
               <p>
@@ -297,23 +198,25 @@ export function ExecutionConfiguration({
         </div>
       ) : (
         <>
-          {selection?.stale && (
-            <p role="alert">
-              Compute environment changed. Check capabilities and apply a
-              profile before running.
-            </p>
-          )}
           <fieldset
-            disabled={busy || !selection}
+            disabled={busy || checking || !selection}
             aria-label="Next execution settings"
           >
             <legend>Configure next run</legend>
             <label>
-              Device
+              Compute
               <select
                 aria-label="Compute device"
                 value={draft.device}
-                onChange={(event) => edit({ device: event.target.value })}
+                onChange={(event) => {
+                  const id = event.target.value;
+                  const next = report?.devices.find((d) => d.id === id);
+                  const method =
+                    next?.methods.find(
+                      (m) => m.id === draft.method && m.available,
+                    ) ?? next?.methods.find((m) => m.available);
+                  if (method) edit({ device: id, method: method.id });
+                }}
               >
                 {executionDeviceChoices(report, draft.device).map((value) => (
                   <option
@@ -321,13 +224,16 @@ export function ExecutionConfiguration({
                     value={value.id}
                     disabled={value.disabled}
                   >
-                    {value.label}
+                    {value.disabled
+                      ? value.label
+                      : (value.id === "cpu" ? "PyTorch CPU" : value.label) +
+                        (transport ? " · " + transport : "")}
                   </option>
                 ))}
               </select>
             </label>
             <label>
-              Method
+              Simulation method
               <select
                 aria-label="Simulation method"
                 value={draft.method}
@@ -337,7 +243,7 @@ export function ExecutionConfiguration({
                   (value) => value.id === draft.method,
                 ) && (
                   <option value={draft.method}>
-                    {executionMethodLabel(draft.method)} · not checked
+                    {executionMethodLabel(draft.method).split(" · ")[0]}
                   </option>
                 )}
                 {device?.methods.map((value) => (
@@ -346,7 +252,7 @@ export function ExecutionConfiguration({
                     value={value.id}
                     disabled={!value.available}
                   >
-                    {value.label}
+                    {executionMethodLabel(value.id).split(" · ")[0]}
                     {!value.available ? " · unavailable" : ""}
                   </option>
                 ))}
@@ -358,161 +264,89 @@ export function ExecutionConfiguration({
               </select>
             </label>
           </fieldset>
-          {!report && (
-            <p>
-              Check the selected environment to discover its SDK, devices and
-              usable methods.
+          {checking ? (
+            <p role="status">Checking simulator…</p>
+          ) : !error && !available ? (
+            <p role="alert">
+              Choose an available device and method.{" "}
+              <button onClick={retry}>Retry</button>
             </p>
-          )}
-          <div
-            className="fq-execution-apply-state"
-            data-state={
-              !selection
-                ? "loading"
-                : selection.stale
-                  ? "stale"
-                  : !selection.revision
-                    ? "unconfigured"
-                    : changed
-                      ? "pending"
-                      : "applied"
-            }
-            aria-live="polite"
-          >
-            <span>
-              {!selection
-                ? "Loading profile…"
-                : selection.stale
-                  ? "Environment changed"
-                  : !selection.revision
-                    ? "Not applied"
-                    : changed
-                      ? "Unapplied changes"
-                      : "Applied"}
-            </span>
-            {selection && selection.revision > 0 ? (
-              <dl
-                className="fq-execution-current"
-                aria-label="Applied execution profile"
-              >
-                <dt>{selection.stale ? "Previously applied" : "Current"}</dt>
-                <dd>{executionSummary(selection.profile)}</dd>
-                <dt>Scale</dt>
-                <dd>Single node · single device</dd>
-              </dl>
-            ) : (
-              <small>No profile applied yet</small>
-            )}
-          </div>
-          <div className="fq-execution-profile-actions">
-            <button disabled={busy} onClick={() => void perform(false)}>
-              {busy ? "Working…" : "Check environment"}
-            </button>
-            <button
-              className="primary"
-              disabled={
-                busy ||
-                !ready ||
-                (!changed && !selection?.stale && !!selection?.revision)
-              }
-              onClick={() => void perform(true)}
-            >
-              {tr("Apply")}
-            </button>
-          </div>
-          <details className="fq-execution-more" open={expanded}>
-            <summary
-              onClick={(event) => {
-                event.preventDefault();
-                const open = !expanded;
-                setExpanded(open);
-                try {
-                  localStorage.setItem(
-                    "fq-simulator-capability-details-v1",
-                    open ? "on" : "off",
-                  );
-                } catch {
-                  /* Keep disclosure usable without storage. */
-                }
-              }}
-            >
-              More settings and capabilities
-            </summary>
-            <div className="fq-execution-detail-group">
-              <h4>Execution scale</h4>
-              <fieldset disabled={busy || !selection}>
-                <label>
-                  Scale
-                  <select value="single_device" onChange={() => {}}>
-                    <option value="single_device">
-                      Single node · single device
-                    </option>
-                    <option value="multi_device" disabled>
-                      Single node · multiple devices · not connected
-                    </option>
-                    <option value="multi_node" disabled>
-                      Multiple nodes · launcher required
-                    </option>
-                  </select>
-                </label>
-              </fieldset>
-              <p>
-                Multi-device and multi-node execution require dedicated
-                launchers and allocated resources.
-              </p>
-            </div>
-            <div className="fq-execution-detail-group">
-              <h4>GPU and AI chips</h4>
-              {report?.device_families
-                ?.filter((value) => value.status !== "detected")
-                .map((value) => (
-                  <p key={value.id}>
-                    <strong>{value.label}</strong>
-                    <br />
-                    {value.reason}
-                  </p>
-                ))}
-              <p>
-                Select a local or SSH environment with the matching runtime,
-                then check its devices. CPU, GPU and AI chips are simulator
-                compute platforms.
-              </p>
-            </div>
-            <div className="fq-execution-detail-group">
-              <h4>Other task workflows</h4>
-              <div className="fq-execution-workflows">
-                {separateExecutionWorkflows.map((value) => (
-                  <div key={value.id}>
-                    <strong>{value.label}</strong>
-                    <small>{value.reason}</small>
-                  </div>
-                ))}
-              </div>
-              {device?.methods
-                .filter((value) => !value.available)
-                .map((value) => (
-                  <p key={value.id}>
-                    <strong>{value.label}</strong>
-                    <br />
-                    {value.reason}
-                  </p>
-                ))}
-            </div>
-            <div className="fq-execution-detail-group">
-              <h4>Environment and limits</h4>
-              {report && (
-                <p>FlagQuantum {report.sdk_version} · PyTorch · complex64</p>
-              )}
-              <p>
-                These settings control Web circuit tasks. Python code retains
-                its explicit ExecutionOptions.
-              </p>
-            </div>
-          </details>
+          ) : null}
         </>
       )}
-      {error && <p role="alert">{error}</p>}
-      {notice && <p role="status">{notice}</p>}
+      {error && (
+        <p role="alert">
+          {error} <button onClick={retry}>Retry</button>
+        </p>
+      )}
     </section>
+  );
+}
+
+export function SimulatorCapabilities({
+  profile,
+}: {
+  profile: ReturnType<typeof useSimulatorProfile>;
+}) {
+  const { device, selection } = profile;
+  const report = selection?.capabilities;
+  return (
+    <>
+      <div className="fq-execution-detail-group">
+        <h4>Execution scale</h4>
+        <p>Single node · single device</p>
+        <p>
+          Multi-device and multi-node execution require dedicated launchers and
+          allocated resources.
+        </p>
+      </div>
+      <div className="fq-execution-detail-group">
+        <h4>GPU and AI chips</h4>
+        {report?.device_families
+          ?.filter((value) => value.status !== "detected")
+          .map((value) => (
+            <p key={value.id}>
+              <strong>{value.label}</strong>
+              <br />
+              {value.reason}
+            </p>
+          ))}
+        <p>
+          Select a local or SSH environment with the matching runtime, then
+          check its devices. CPU, GPU and AI chips are simulator compute
+          platforms.
+        </p>
+      </div>
+      <div className="fq-execution-detail-group">
+        <h4>Other task workflows</h4>
+        <div className="fq-execution-workflows">
+          {separateExecutionWorkflows.map((value) => (
+            <div key={value.id}>
+              <strong>{value.label}</strong>
+              <small>{value.reason}</small>
+            </div>
+          ))}
+        </div>
+        {device?.methods
+          .filter((value) => !value.available)
+          .map((value) => (
+            <p key={value.id}>
+              <strong>{value.label}</strong>
+              <br />
+              {value.reason}
+            </p>
+          ))}
+      </div>
+      <div className="fq-execution-detail-group">
+        <h4>Environment and limits</h4>
+        {report && (
+          <p>FlagQuantum {report.sdk_version} · PyTorch · complex64</p>
+        )}
+        <p>
+          These settings control Web circuit tasks. Python code retains its
+          explicit ExecutionOptions.
+        </p>
+      </div>
+    </>
   );
 }

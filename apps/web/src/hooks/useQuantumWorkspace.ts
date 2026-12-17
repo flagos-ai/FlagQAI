@@ -150,10 +150,10 @@ export function useQuantumWorkspace() {
     },
     [state.busy, state.source, state.name, state.language],
   );
-  const run = useCallback(async () => {
+  const run = useCallback(async (prepare?: () => Promise<void>) => {
     if (state.busy || operation.current) return;
     const blocked =
-      backend.runBlockedReason || executionSourceBlockedReason(state);
+      (prepare && backend.targetPreview === "simulator" ? "" : backend.runBlockedReason) || executionSourceBlockedReason(state);
     if (blocked) {
       dispatch({
         type: "error",
@@ -166,6 +166,7 @@ export function useQuantumWorkspace() {
     dispatch({ type: "busy", value: true });
     const source = state.execution?.source || state.source;
     try {
+      await prepare?.();
       const context = actionContext.current;
       const job = context
         ? (
@@ -199,7 +200,7 @@ export function useQuantumWorkspace() {
       operation.current = false;
       dispatch({ type: "busy", value: false });
     }
-  }, [state, backend.runBlockedReason]);
+  }, [state, backend.runBlockedReason, backend.targetPreview]);
   useEffect(() => {
     let live = true;
     let timer: ReturnType<typeof setTimeout>;

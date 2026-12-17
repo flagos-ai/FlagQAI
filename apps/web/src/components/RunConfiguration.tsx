@@ -1,3 +1,5 @@
+import { useSimulatorProfile } from "../hooks/useSimulatorProfile";
+import { ExecutionConfiguration } from "./ExecutionConfiguration";
 import { QuafuExecution, bellSource } from "./QuafuExecution";
 import type { useComputeBackend } from "../hooks/useComputeBackend";
 import { ExecutionBackend } from "./ExecutionBackend";
@@ -16,12 +18,20 @@ export function RunConfiguration({
   state,
   dispatch,
   run,
+  python,
   close,
   backend,
 }: {
   state: WorkspaceState;
   dispatch: React.Dispatch<WorkspaceAction>;
-  run: () => void;
+  run: (prepare?: () => Promise<void>) => void;
+  python: {
+    run: () => void;
+    disabled: boolean;
+    save: boolean;
+    transport?: string;
+    openEnvironment: () => void;
+  };
   close: () => void;
   backend: ReturnType<typeof useComputeBackend>;
 }) {
@@ -30,7 +40,19 @@ export function RunConfiguration({
     backend.targetPreview === "hardware" ? backend.hardware.vendor : undefined;
   const [busy, setBusy] = useState(false);
   const sourceBlockedReason = executionSourceBlockedReason(state);
-  const blockedReason = sourceBlockedReason || backend.runBlockedReason;
+  const pythonMode =
+    !hardware &&
+    !state.execution &&
+    !state.pendingCircuitId &&
+    state.language === "python";
+  const simulator = !hardware && !pythonMode;
+  const managed = simulator && !!backend.info?.execution;
+  const profile = useSimulatorProfile(
+    managed ? "simulator" : hardware ? "hardware" : "off",
+    backend.refresh,
+  );
+  const blockedReason =
+    sourceBlockedReason || (managed ? "" : backend.runBlockedReason);
   const savedCircuit = state.execution;
   // A rerun from Jobs always starts on the simulator.
   const rerunId = savedCircuit?.id.startsWith("job-circuit:")
@@ -92,7 +114,7 @@ export function RunConfiguration({
         {(["simulator", "hardware"] as const).map((mode) => (
           <button
             key={mode}
-            disabled={busy}
+            disabled={busy || state.busy}
             aria-pressed={backend.targetPreview === mode}
             onClick={() => {
               backend.setTargetPreview(mode);
@@ -137,11 +159,15 @@ export function RunConfiguration({
           )}
           {sourceBlockedReason && (
             <p className="fq-run-guidance" role="status">
-              {hardware && !state.pendingCircuitId
+              {pythonMode
                 ? chinese
-                  ? "切换到 OpenQASM 或选择已保存的电路。"
-                  : "Switch to OpenQASM or choose a saved circuit."
-                : sourceBlockedReason}
+                  ? "直接运行编辑器中的 Python 代码。设备和采样次数由代码指定。"
+                  : "Run Python directly from the editor. Your script controls the device and shots."
+                : hardware && !state.pendingCircuitId
+                  ? chinese
+                    ? "切换到 OpenQASM 或选择已保存的电路。"
+                    : "Switch to OpenQASM or choose a saved circuit."
+                  : sourceBlockedReason}
             </p>
           )}
           {!savedCircuit &&
@@ -156,9 +182,27 @@ export function RunConfiguration({
               </button>
             )}
         </div>
-        <fieldset className="ex-backend" disabled={!!hardware && busy}>
-          <ExecutionBackend backend={backend} busy={busy} setBusy={setBusy} />
-        </fieldset>
+        {pythonMode && (
+          <div className="ex-environment">
+            <span>
+              <UIIcon name="server" size={14} /> {python.transport || "Python"}
+            </span>
+            <button className="link" onClick={python.openEnvironment}>
+              {tr("Python environment")}
+            </button>
+          </div>
+        )}
+        {(managed || hardware) && (
+          <fieldset className="ex-backend" disabled={busy || state.busy}>
+            <ExecutionConfiguration
+              profile={profile}
+              hardware={backend.hardware}
+              target={backend.targetPreview}
+              busy={busy || state.busy}
+              transport={backend.info?.transport}
+            />
+          </fieldset>
+        )}
         {hardware &&
           (hardware.id === "quafu" ? (
             <QuafuExecution setWorking={setBusy} qasm={source} />
@@ -178,9 +222,9 @@ export function RunConfiguration({
             {state.error.message}
           </p>
         )}
-        {!hardware && (
+        {simulator && (
           <section
-            className="fq-panel fq-execution-settings"
+            className="fq-execution-settings"
             aria-label={tr("Run settings")}
           >
             <div className="fq-form-grid fq-execution-common">
@@ -218,19 +262,6 @@ export function RunConfiguration({
                   </button>
                 ))}
               </div>
-              <label>
-                {tr("Job Name")}
-                <input
-                  value={state.jobName}
-                  placeholder={savedCircuit?.name || state.name}
-                  onChange={(e) =>
-                    dispatch({
-                      type: "preferences",
-                      jobName: e.target.value,
-                    })
-                  }
-                />
-              </label>
             </div>
             <details className="fq-execution-advanced" open={advanced}>
               <summary
@@ -254,6 +285,19 @@ export function RunConfiguration({
                 </span>
               </summary>
               <div className="fq-execution-advanced-fields">
+                <label>
+                  {tr("Job Name")}
+                  <input
+                    value={state.jobName}
+                    placeholder={savedCircuit?.name || state.name}
+                    onChange={(e) =>
+                      dispatch({
+                        type: "preferences",
+                        jobName: e.target.value,
+                      })
+                    }
+                  />
+                </label>
                 <label>
                   {tr("Random Seed")}
                   <input
@@ -283,26 +327,57 @@ export function RunConfiguration({
             )}
           </section>
         )}
+        {simulator && <ExecutionBackend backend={backend} profile={profile} />}
       </div>
-      {!hardware && (
+      {pythonMode ? (
         <footer>
-          <span>{backend.label}</span>{" "}
           <button
             className="primary"
-            disabled={state.busy || !valid || !!blockedReason || !source.trim()}
-            title={
-              blockedReason || (!valid ? tr("Check shots and seed") : undefined)
+            disabled={python.disabled}
+            onClick={python.run}
+            aria-label={
+              python.save ? "Save and run Python draft" : "Run Python draft"
             }
-            onClick={run}
           >
-            <UIIcon
-              name={state.busy ? "refresh" : "play"}
-              className={state.busy ? "fq-ui-busy" : ""}
-              size={14}
-            />
-            {state.busy ? tr("Submitting…") : tr("Run")}
+            <UIIcon name="play" size={14} />
+            {python.save ? tr("Save & run") : tr("Run Python")}
           </button>
         </footer>
+      ) : (
+        simulator && (
+          <footer>
+            <button
+              className="primary"
+              disabled={
+                state.busy ||
+                !backend.info ||
+                (managed &&
+                  (profile.checking ||
+                    !!profile.error ||
+                    !profile.available)) ||
+                !valid ||
+                !!blockedReason ||
+                !source.trim()
+              }
+              title={
+                blockedReason ||
+                (!valid ? tr("Check shots and seed") : undefined)
+              }
+              onClick={() => run(managed ? profile.prepare : undefined)}
+            >
+              <UIIcon
+                name={state.busy ? "refresh" : "play"}
+                className={state.busy ? "fq-ui-busy" : ""}
+                size={14}
+              />
+              {state.busy
+                ? tr("Submitting…")
+                : chinese
+                  ? "运行模拟"
+                  : "Run simulation"}
+            </button>
+          </footer>
+        )
       )}
     </section>
   );

@@ -4385,7 +4385,7 @@ test("Execution separates common settings from advanced options without losing s
   const runtime = page
     .getByRole("region", { name: "Compute backend", exact: true })
     .locator("details")
-    .filter({ has: page.getByText("Limits and details", { exact: true }) });
+    .filter({ has: page.getByText("Device information", { exact: true }) });
   const shots = execution.getByRole("spinbutton", {
     name: "Num Shots",
     exact: true,
@@ -4398,7 +4398,7 @@ test("Execution separates common settings from advanced options without losing s
     name: "Job Name",
     exact: true,
   });
-  const submit = execution.getByRole("button", { name: "Run", exact: true });
+  const submit = execution.getByRole("button", { name: "Run simulation", exact: true });
   await expect(advanced).not.toHaveAttribute("open");
   await expect(runtime).not.toHaveAttribute("open");
   await expect(seed).toBeHidden();
@@ -4412,8 +4412,8 @@ test("Execution separates common settings from advanced options without losing s
   await expect(source).not.toContainText("synthesis constraints");
   expect((await settings.boundingBox()).height).toBeLessThan(170);
   await shots.fill("64");
-  await name.fill("compact-execution-validation");
   await advanced.locator("summary").click();
+  await name.fill("compact-execution-validation");
   await seed.fill("-1");
   await expect(submit).toBeDisabled();
   await expect(settings.getByRole("alert")).toBeVisible();
@@ -4423,9 +4423,9 @@ test("Execution separates common settings from advanced options without losing s
   await expect(advanced.locator("summary")).toContainText("Seed 7");
   await page.reload();
   await expect(shots).toHaveValue("64");
-  await expect(name).toHaveValue("compact-execution-validation");
   await expect(seed).toBeHidden();
   await advanced.locator("summary").click();
+  await expect(name).toHaveValue("compact-execution-validation");
   await expect(seed).toHaveValue("7");
   await page.reload();
   await expect(seed).toBeVisible();
@@ -4456,7 +4456,7 @@ test("Execution separates common settings from advanced options without losing s
     ),
   ).toBe(true);
   await expect(shots).toBeVisible();
-  await expect(name).toBeVisible();
+  await expect(name).toBeHidden();
   await page.screenshot({
     path: testInfo.outputPath("compact-execution-narrow.png"),
     fullPage: true,
@@ -4467,7 +4467,7 @@ test("Execution separates common settings from advanced options without losing s
   await circuit.selectOption("");
   await expect(circuit).toHaveValue("");
   await expect(source).toBeHidden();
-  await expect(submit).toBeDisabled();
+  await expect(submit).toHaveCount(0);
   await circuit.selectOption(record.id);
   await expect(source).toContainText("this circuit’s OpenQASM");
   await expect(submit).toBeEnabled();
@@ -4506,9 +4506,10 @@ test("Execution separates common settings from advanced options without losing s
   await page.getByRole("button", { name: "Quantum", exact: true }).click();
   await page.getByRole("button", { name: "Run again", exact: true }).click();
   await circuit.selectOption("");
-  await expect(submit).toBeDisabled();
+  await expect(submit).toHaveCount(0);
+  await expect(execution.getByRole("button",{name:"Run Python draft"})).toBeEnabled();
   await expect(execution.getByRole("status")).toContainText(
-    "Run Python in Model",
+    "Run Python directly",
   );
   await execution
     .getByRole("button", { name: "Close run configuration", exact: true })
@@ -4805,7 +4806,7 @@ test("Execution backend uses service metadata and preserves folded limits and ma
     exact: true,
   });
   const details = backend.locator("details").filter({
-    has: page.getByText("Limits and details", { exact: true }),
+    has: page.getByText("Device information", { exact: true }),
   });
   const refresh = page.getByRole("button", {
     name: "Refresh compute backend",
@@ -4818,16 +4819,12 @@ test("Execution backend uses service metadata and preserves folded limits and ma
   await expect(details).not.toHaveAttribute("open");
   await expect(page.getByText("Remote CPU", { exact: true })).toHaveCount(0);
   await expect(page.locator(".fq-execution-runtime")).toHaveCount(0);
-  expect(
-    (await details.locator("summary").boundingBox()).y -
-      (await backend.locator("h3").boundingBox()).y,
-  ).toBeLessThan(140);
+  await expect(backend.locator("h3")).toBeHidden();
   await details.locator("summary").click();
   await expect(details).toContainText(actual.max_qubits.toLocaleString());
   await expect(details).toContainText(actual.max_shots.toLocaleString());
   await page.reload();
-  await expect(details).toHaveAttribute("open");
-  await details.locator("summary").click();
+  await expect(details).not.toHaveAttribute("open");
   const resize = page.getByRole("separator", {
     name: "Resize configuration",
     exact: true,
@@ -4845,6 +4842,7 @@ test("Execution backend uses service metadata and preserves folded limits and ma
     path: testInfo.outputPath("compact-execution-backend.png"),
     fullPage: true,
   });
+  await details.locator("summary").click();
   let phase = "custom";
   await page.route("**/api/health", (route) =>
     route.fulfill({
@@ -4867,11 +4865,9 @@ test("Execution backend uses service metadata and preserves folded limits and ma
   await refresh.click();
   await expect(backend.locator("h3")).toHaveText("custom_accelerator");
   await expect(backend).not.toContainText("PyTorch CPU");
-  await details.locator("summary").click();
   await expect(details).toContainText("24");
   await expect(details).toContainText((50000).toLocaleString());
   await expect(details).not.toContainText("CPU threads / task");
-  await details.locator("summary").click();
   phase = "ssh";
   await refresh.click();
   await expect(backend.locator(".fq-execution-backend-identity")).toHaveText(
@@ -4886,7 +4882,7 @@ test("Execution backend uses service metadata and preserves folded limits and ma
   await expect(
     page
       .getByRole("region", { name: "Execution configuration", exact: true })
-      .getByRole("button", { name: "Run", exact: true }),
+      .getByRole("button", { name: "Run simulation", exact: true }),
   ).toBeEnabled();
   await page.reload();
   await expect(backend.locator("h3")).toHaveText("Backend details unavailable");

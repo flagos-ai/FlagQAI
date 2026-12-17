@@ -120,7 +120,7 @@ export function ModelPage({
   compilingSource,
 }: {
   backend: ReturnType<typeof useComputeBackend>;
-  runCircuit: () => void;
+  runCircuit: (prepare?: () => Promise<void>) => void;
   sourceIndex: import("../hooks/useProjectIndex").SourceIndex;
   agent: AgentConversation;
   focus: boolean;
@@ -2394,7 +2394,18 @@ export function ModelPage({
       {runOpen && (
         <>
           <Separator label="Resize configuration" reverse value={runWidth} onChange={resizeRun} min={288} max={480} initial={320} />
-          <RunConfiguration backend={backend} state={state} dispatch={dispatch} run={runCircuit} close={() => setRunOpen(false)} />
+          <RunConfiguration
+            python={{
+              run: runCurrent,
+              disabled: !canRun || !!codePreview,
+              save: !!needsProjectSave,
+              transport: python.environment?.transport,
+              openEnvironment: () => {
+                setRunOpen(false);
+                setConfiguration(true);
+              },
+            }}
+            backend={backend} state={state} dispatch={dispatch} run={runCircuit} close={() => setRunOpen(false)} />
         </>
       )}
       {!runOpen && configuration && !focus && !notebookEditor.active && (

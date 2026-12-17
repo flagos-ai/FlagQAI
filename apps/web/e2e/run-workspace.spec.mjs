@@ -13,15 +13,15 @@ test("review a local job, group history and prepare a rerun without editing or s
   await button("Run configuration").click();
   await button("128").click();
   await expect(label("Num Shots")).toHaveValue("128");
-  await label("Job Name").fill("Pauli X · validation");
   await page.locator(".fq-execution-advanced summary").click();
+  await label("Job Name").fill("Pauli X · validation");
   await label("Random Seed").fill("");
-  await expect(button("Run")).toBeDisabled();
+  await expect(button("Run simulation")).toBeDisabled();
   await label("Random Seed").fill("7");
   await page.screenshot({ path: info.outputPath("settings.png") });
   const jobs = async () => await (await page.request.get("/api/jobs")).json();
   const before = (await jobs()).length;
-  await button("Run").click();
+  await button("Run simulation").click();
   await expect(page).toHaveURL(/#jobs$/);
   await expect(button("Review & rerun")).toBeVisible({ timeout: 20000 });
   await expect(page.locator(".fq-leading-state")).toContainText("100%");
@@ -43,7 +43,7 @@ test("review a local job, group history and prepare a rerun without editing or s
   await expect(label("Num Shots")).toHaveValue("128");
   await button("1,024").click();
   await page.reload();
-  await expect(button("Run")).toBeEnabled();
+  await expect(button("Run simulation")).toBeEnabled();
   await expect(label("Execution circuit")).toHaveValue(/^job-circuit:/);
   await expect(label("Num Shots")).toHaveValue("1024");
   await button("Switch to dark theme").click();

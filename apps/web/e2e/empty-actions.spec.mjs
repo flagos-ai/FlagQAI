@@ -56,7 +56,7 @@ test("OpenQASM draft can be compiled directly from Quantum", async ({
   ).toBeEnabled();
 });
 
-test("Execution explains why a Python draft cannot run here and keeps the editor mounted", async ({
+test("Python panel runs the editor draft without simulator controls", async ({
   page,
 }) => {
   await page.goto("/#execution");
@@ -71,6 +71,12 @@ test("Execution explains why a Python draft cannot run here and keeps the editor
     page.getByRole("button", { name: "Model", exact: true }),
   ).toHaveAttribute("aria-current", "page");
   await expect(page.getByLabel("Quantum model code editor")).toBeVisible();
+  await expect(page.getByLabel("Simulation method")).toHaveCount(0);
+  const code = 'print("panel run")';
+  await page.getByLabel("Quantum model code editor").fill(code);
+  const submitted = page.waitForRequest(r => r.url().endsWith("/api/python/runs") && r.method() === "POST");
+  await page.getByRole("button", { name: "Run Python draft" }).click();
+  expect((await submitted).postDataJSON().source).toBe(code);
   await page.getByRole("button", { name: "Close run configuration" }).click();
   await expect(page).toHaveURL(/#model$/);
 });
