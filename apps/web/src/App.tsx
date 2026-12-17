@@ -47,6 +47,7 @@ import { CloseButton } from "./components/CloseButton";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "./components/Icons";
 import { ModelLibrary } from "./components/ModelLibrary";
+import { GitHubIdentity } from "./components/GitHubIdentity";
 import { AgentPanel } from "./components/AgentPanel";
 import { Separator } from "./components/Separator";
 import { ModelPage } from "./pages/ModelPage";
@@ -85,6 +86,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
   const parkSSH = useRef<(() => boolean) | null>(null);
   const treeHost = useRef<HTMLElement>(null);
   const editorHost = useRef<HTMLElement>(null);
+  const [githubHost, setGithubHost] = useState<HTMLDivElement | null>(null);
   const agentHost = useRef<HTMLElement>(null);
   const toolsHost = useRef<HTMLDivElement>(null);
   const [parked, setParked] = useState<{ node: string; name: string; root: string; dirty: boolean }>();
@@ -410,6 +412,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
   const sourceIndex = useProjectIndex(state);
   const agentPane = () => (
     <AgentPanel
+      githubHost={sshActive ? null : githubHost}
       onChanges={()=>{setTaskHidden(true);navigate("model");}}
       onProjectTask={(goal,tests)=>showTask(goal,undefined,tests)}
       taskProgress={taskDraft && taskDraft.project===state.project?.id?taskProgress:undefined}
@@ -822,6 +825,16 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
           </button>}
           <ComputeEnvironment onRemote={openRemote} backend={backend} open={computeOpen} setOpen={setComputeOpen} />
           </>}
+          <div className="fq-github-host" ref={setGithubHost}>
+            {(sshActive || !state.agentOpen || !state.project?.id) && (
+              <GitHubIdentity
+                key={sshActive ? "ssh" : state.project?.id ?? "empty"}
+                toolbarOnly
+                project={sshActive ? "" : state.project?.id ?? ""}
+                session={agent.session?.id}
+              />
+            )}
+          </div>
           <ThemeButton />
           {!sshActive && <>
           <button className="fq-theme-button" title={tr("Workspace settings")} aria-label={tr("Workspace settings")} onClick={() => setSettings(true)}>

@@ -637,3 +637,37 @@
     gap: 0;
   }
 }
+
+/* Reserve space for the account and settings controls in a docked window. */
+@media (max-width: 1040px) {
+  .fq-workspace .fq-header {
+    padding-inline: 8px;
+    gap: 6px;
+  }
+  .fq-workspace .fq-header > a {
+    flex: 0 0 28px;
+    height: 34px;
+  }
+  .fq-workspace .fq-header .fq-brand {
+    display: none;
+  }
+  .fq-workspace .fq-header-tools {
+    gap: 2px;
+  }
+}
+@media (max-width: 760px) {
+  .fq-workspace .fq-header-partners {
+    display: none;
+  }
+}
+@media (max-width: 520px) {
+  .fq-workspace .fq-header .fq-node-label {
+    display: none;
+  }
+  .fq-workspace.fq-ui-controls .fq-header .fq-compute-trigger {
+    padding-inline: 5px;
+  }
+  .fq-workspace .fq-header-tools {
+    min-width: 0;
+  }
+}

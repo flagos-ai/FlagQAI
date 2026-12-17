@@ -139,6 +139,7 @@ export function AgentPanel({
   sourceIndex,
   editorVisible,
   runFailure,
+  githubHost,
   layoutTools,
   name,
   source,
@@ -165,6 +166,7 @@ export function AgentPanel({
   sourceIndex: import("../hooks/useProjectIndex").SourceIndex;
   editorVisible?: boolean;
   runFailure?: import("../state/python-failure").PythonFailure | null;
+  githubHost?: HTMLDivElement | null;
   layoutTools?: React.ReactNode;
   name: string;
   source: string;
@@ -1042,6 +1044,7 @@ export function AgentPanel({
         {project?.id ? (
           <GitHubIdentity
             key={githubScope}
+            toolbarHost={githubHost}
             intent={githubIntent}
             pr={githubIntent ? githubIntent.pr : prNumber}
             onChange={setGithubName}

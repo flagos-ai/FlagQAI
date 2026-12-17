@@ -1184,6 +1184,10 @@ revoke an issued token or delete previously downloaded files.
 
 ### GitHub accounts, routing, pushes and draft pull requests
 
+Use **GitHub** in the top toolbar to manage accounts even before opening a project.
+For a supported repository, the same button lets you choose the next PR account
+with the Agent panel open or closed. The composer mirrors that selection.
+
 Open a local project whose Git origin is a GitHub.com repository. The repository
 and Git metadata must be inside the configured Agent workspace. In the Agent
 composer, the GitHub switcher appears only for a recognized repository

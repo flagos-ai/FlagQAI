@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { githubRequest as call } from "../api/github";
 import { useState, useEffect, useRef, useId } from "react";
 import { Credentials } from "./Credentials";
@@ -20,6 +21,8 @@ import "./credentials.css";
 type Intent = { login?: string; title: string };
 type Props = {
   project: string;
+  toolbarOnly?: boolean;
+  toolbarHost?: HTMLDivElement | null;
   session?: string;
   pr?: string;
   intent?: Intent;
@@ -30,6 +33,8 @@ type Props = {
   onChange?: (login: string) => void;
 };
 export function GitHubIdentity({
+  toolbarOnly,
+  toolbarHost,
   session = "",
   project,
   intent,
@@ -179,7 +184,7 @@ export function GitHubIdentity({
   }, []);
   useEffect(() => {
     let current = true;
-    if (manage || review || push) return;
+    if (!project || manage || review || push) return;
     load(false);
     call<Repo>("context", { project })
       .then(async (result) => {
@@ -408,10 +413,51 @@ export function GitHubIdentity({
       wait(false);
     }
   }
+  const management = manage && (
+    <Credentials
+      github
+      close={() => setManage(false)}
+      back={() => setManage(false)}
+    />
+  );
+  // Both triggers share one menu, including its in-flight checks and chat bindings.
+  const switchable = repo && !intent && loaded;
+  const toolbarButton = (
+    <button
+      type="button"
+      className="fq-theme-button fq-github-toolbar"
+      aria-label={t("GitHub accounts", "GitHub 账号管理")}
+      title={
+        switchable ? repo.repo : t("Manage GitHub accounts", "管理 GitHub 账号")
+      }
+      popoverTarget={switchable ? id : undefined}
+      aria-expanded={switchable ? expanded : undefined}
+      onClick={(event) => {
+        if (switchable) trigger.current = event.currentTarget;
+        else setManage(true);
+      }}
+    >
+      GitHub{switchable && selected && <span>@{selected.login}</span>}
+      {switchable && " ▾"}
+    </button>
+  );
+  const toolbar = toolbarOnly
+    ? toolbarButton
+    : toolbarHost
+      ? createPortal(toolbarButton, toolbarHost)
+      : null;
   if (!repo) {
-    if (!intent && !source) return null;
+    if (!intent && !source)
+      return (
+        <>
+          {toolbar}
+          {management}
+        </>
+      );
     return (
       <div className="fq-gh-hint" role="status">
+        {toolbar}
+        {management}
         {unavailable
           ? t(
               "Open a GitHub repository with a committed branch.",
@@ -427,13 +473,6 @@ export function GitHubIdentity({
       </div>
     );
   }
-  const management = manage && (
-    <Credentials
-      github
-      close={() => setManage(false)}
-      back={() => setManage(false)}
-    />
-  );
   const label = (a: Identity) =>
     [registered.find((b) => b.id === a.id)?.alias, "@" + a.login, a.name]
       .filter(Boolean)
@@ -449,25 +488,30 @@ export function GitHubIdentity({
     </button>
   );
   if (!source && !intent) {
-    if (!loaded && !manage) return null;
+    if (!loaded && !manage) return toolbar;
     return (
       <>
-        <button
-          type="button"
-          className="fq-github-button"
-          ref={trigger}
-          popoverTarget={id}
-          aria-expanded={expanded}
-          aria-label={t("GitHub account", "GitHub 账号")}
-          title={repo.repo}
-        >
-          {selected
-            ? "GitHub · @" + selected.login
-            : choices.length
-              ? t("Choose GitHub account", "选择 GitHub 账号")
-              : t("Connect GitHub", "连接 GitHub")}{" "}
-          ▾
-        </button>
+        {toolbar}
+        {!toolbarOnly && (
+          <button
+            type="button"
+            className="fq-github-button"
+            onClick={(event) => {
+              trigger.current = event.currentTarget;
+            }}
+            popoverTarget={id}
+            aria-expanded={expanded}
+            aria-label={t("GitHub account", "GitHub 账号")}
+            title={repo.repo}
+          >
+            {selected
+              ? "GitHub · @" + selected.login
+              : choices.length
+                ? t("Choose GitHub account", "选择 GitHub 账号")
+                : t("Connect GitHub", "连接 GitHub")}{" "}
+            ▾
+          </button>
+        )}
         <div
           ref={menu}
           id={id}
@@ -520,7 +564,7 @@ export function GitHubIdentity({
           >
             {t("Add or manage accounts", "添加或管理账号")}
           </button>
-          {choices.some((a) => !a.id.startsWith("ssh:")) && (
+          {start && choices.some((a) => !a.id.startsWith("ssh:")) && (
             <button
               onClick={() => {
                 dismiss();
@@ -595,6 +639,7 @@ export function GitHubIdentity({
         }
       }}
     >
+      {toolbar}
       {management}
       <fieldset disabled={busy || !loaded}>
         <header>

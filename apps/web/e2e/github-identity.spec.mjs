@@ -58,11 +58,27 @@ test("two GitHub logins require a choice and the selected account is confirmed b
     await agent.click();
   const switcher = button("GitHub account");
   await expect(switcher).toContainText("Connect GitHub");
-  await switcher.click();
+  await page.setViewportSize({ width: 458, height: 800 });
+  const toolbar = button("GitHub accounts");
+  await expect(toolbar).toBeInViewport({ ratio: 1 });
+  await expect(button("Workspace settings")).toBeInViewport({ ratio: 1 });
+  await toolbar.click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await button("Check GitHub CLI accounts").click();
   await page.getByRole("button", { name: /@bob · GitHub CLI/ }).click();
   await expect(switcher).toContainText("@bob");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(toolbar).toContainText("@bob");
+  await agent.click();
+  await expect(switcher).toHaveCount(0);
+  await expect(toolbar).toContainText("@bob");
+  await toolbar.click();
+  await button("@alice · GitHub CLI").click();
+  await agent.click();
+  await expect(switcher).toContainText("@alice");
+  await switcher.click();
+  await button("@bob · GitHub CLI").click();
+  await expect(toolbar).toContainText("@bob");
   await expect(switcher).toHaveAttribute("aria-expanded", "false");
   await switcher.click();
   await page.keyboard.press("Escape");
@@ -217,7 +233,9 @@ test("credential center reuses gh logins, selects an SSH fingerprint and routes 
   expect(calls.at(-1)).toEqual({ action: "push", ticket: "review" });
 });
 
-test("no GitHub switcher without a local repository", async ({ page }) => {
+test("toolbar manages accounts without a repository while the composer stays clean", async ({
+  page,
+}) => {
   await page.goto("/#model");
   const agent = page.getByRole("button", {
     name: "FlagQAI Agent",
@@ -231,4 +249,15 @@ test("no GitHub switcher without a local repository", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "GitHub account", exact: true }),
   ).toHaveCount(0);
+  const toolbar = page.getByRole("button", {
+    name: "GitHub accounts",
+    exact: true,
+  });
+  await toolbar.click();
+  await expect(
+    page.getByRole("dialog").getByLabel("Filter by category"),
+  ).toHaveValue("git");
+  await page.getByRole("button", { name: "Close credentials" }).click();
+  await agent.click();
+  await expect(toolbar).toBeVisible();
 });
