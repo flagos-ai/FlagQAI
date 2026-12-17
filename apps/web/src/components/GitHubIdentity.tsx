@@ -8,6 +8,7 @@ import { useLocale } from "./Locale";
 import {
   readGithubBindings as read,
   bindingKeys,
+  defaultGithubKey,
   profiles,
   profilesKey,
   route,
@@ -91,8 +92,13 @@ export function GitHubIdentity({
     ),
   ];
   const automatic = route(choices, bindings, intent?.login);
-  const selected =
-    picked === undefined
+  // A single detected login is not an explicit browser default.
+  const defaults = choices.filter((a) => !a.id.startsWith("ssh:"));
+  const selected = !repo
+    ? bindings.global
+      ? route(defaults, bindings).account
+      : undefined
+    : picked === undefined
       ? automatic.account
       : choices.find((a) => a.id === picked);
   const profile = registered.find(
@@ -219,16 +225,53 @@ export function GitHubIdentity({
     };
   }, [project, version, manage, !!intent]);
   useEffect(() => {
-    if (!repo || !keys) return;
     try {
-      bind(read(keys, repo.repo));
+      bind(read(keys, repo?.repo));
     } catch (e) {
       report(e);
     }
   }, [repo, session, pr, version]);
+  // Look up PAT metadata only when the user opens the menu or has a saved PAT.
+  const needsAccounts = expanded || !!bindings.global?.id.startsWith("pat:");
+  useEffect(() => {
+    if (repo || manage || !needsAccounts || (project && !unavailable)) return;
+    let current = true;
+    call<{ accounts: Identity[] }>("accounts")
+      .then(({ accounts }) => {
+        if (current)
+          setAccounts((old) => [
+            ...old.filter((a) => a.id.startsWith("gh:")),
+            ...accounts,
+          ]);
+      })
+      .catch(() => {
+        if (current)
+          setAccounts((old) => old.filter((a) => a.id.startsWith("gh:")));
+      });
+    return () => {
+      current = false;
+    };
+  }, [repo, manage, needsAccounts, project, unavailable, version]);
   function dismiss() {
     menu.current?.hidePopover();
     trigger.current?.focus();
+  }
+  function chooseDefault(account?: Identity) {
+    try {
+      if (account) {
+        const { id, login, name } = account;
+        localStorage.setItem(
+          defaultGithubKey,
+          JSON.stringify({ id, login, name }),
+        );
+      } else localStorage.removeItem(defaultGithubKey);
+      bind(read());
+      fail("");
+      dismiss();
+      window.dispatchEvent(new Event("fq-github-routes"));
+    } catch (e) {
+      report(e);
+    }
   }
   function choose(account?: Identity, scope: "task" | "session" = "task") {
     if (!keys) return;
@@ -308,22 +351,27 @@ export function GitHubIdentity({
       wait(false);
     }
   }
-  function remember(remove = false) {
+  function remember(remove = false, target = scope) {
     setLinks([]);
     setPushed("");
-    if (!keys || !keys[scope] || (!selected && !remove)) return;
+    if (!keys || !keys[target] || (!selected && !remove)) return;
     try {
       const store = localStorage;
-      if (remove) store.removeItem(keys[scope]);
+      if (remove) store.removeItem(keys[target]);
       else
         store.setItem(
-          keys[scope],
+          keys[target],
           JSON.stringify({
             id: selected!.id,
             login: selected!.login,
             name: selected!.name,
           }),
         );
+      if (!source && !intent) {
+        if (!remove && bindings.task?.id === selected?.id)
+          sessionStorage.removeItem(keys.task);
+        dismiss();
+      }
       const updated = read(keys, repo!.repo);
       bind(updated);
       pick(undefined);
@@ -422,6 +470,7 @@ export function GitHubIdentity({
   );
   // Both triggers share one menu, including its in-flight checks and chat bindings.
   const switchable = repo && !intent && loaded;
+  const checking = !!project && !repo && !unavailable;
   const hasMenu = switchable || (!repo && !intent && !source);
   const toolbarButton = (
     <button
@@ -440,8 +489,8 @@ export function GitHubIdentity({
     >
       <span>
         GitHub
-        {switchable && selected
-          ? " @" + selected.login
+        {hasMenu && !checking && selected
+          ? " · @" + selected.login
           : t(" accounts", " 账号")}
       </span>
       {hasMenu && <UIIcon name="chevron" size={14} />}
@@ -452,6 +501,23 @@ export function GitHubIdentity({
     : toolbarHost
       ? createPortal(toolbarButton, toolbarHost)
       : null;
+  const label = (a: Identity) =>
+    [registered.find((b) => b.id === a.id)?.alias, "@" + a.login, a.name]
+      .filter(Boolean)
+      .join(" · ");
+  const accountButtons = (rows: Identity[], select: (a: Identity) => void) =>
+    rows.map((a) => (
+      <button
+        key={a.id}
+        aria-pressed={a.id === selected?.id}
+        onClick={() => select(a)}
+      >
+        <span>
+          {a.id === selected?.id && <UIIcon name="check" size={14} />}
+        </span>
+        {label(a)}
+      </button>
+    ));
   const manageAccounts = (
     <button
       onClick={() => {
@@ -479,19 +545,24 @@ export function GitHubIdentity({
         <>
           {toolbar}
           <div {...menuProps}>
-            <small>
-              {project && !unavailable
-                ? t("Checking repository…", "正在检查仓库…")
-                : t(
-                    "Open a local GitHub repository to choose the account for your next PR.",
-                    "打开本地 GitHub 仓库后，可选择下一次 PR 使用的账号。",
+            {checking ? (
+              <small>{t("Checking repository…", "正在检查仓库…")}</small>
+            ) : (
+              <>
+                <small>
+                  {t(
+                    "Default GitHub account · This browser",
+                    "默认 GitHub 账号 · 当前浏览器",
                   )}
-            </small>
-            {choices
-              .filter((a) => a.id.startsWith("gh:"))
-              .map((a) => (
-                <small key={a.id}>@{a.login} · GitHub CLI</small>
-              ))}
+                </small>
+                {accountButtons(defaults, chooseDefault)}
+                {bindings.global && (
+                  <button onClick={() => chooseDefault()}>
+                    {t("Clear default account", "清除默认账号")}
+                  </button>
+                )}
+              </>
+            )}
             {error && <p role="alert">{error}</p>}
             <hr />
             <button disabled={busy} onClick={discover}>
@@ -521,10 +592,6 @@ export function GitHubIdentity({
       </div>
     );
   }
-  const label = (a: Identity) =>
-    [registered.find((b) => b.id === a.id)?.alias, "@" + a.login, a.name]
-      .filter(Boolean)
-      .join(" · ");
   const connect = (
     <button onClick={() => setManage(true)}>
       {t("Manage accounts", "管理账号")}
@@ -564,18 +631,21 @@ export function GitHubIdentity({
           <small>
             {t("Next PR", "下一次 PR")} · {repo.repo}
           </small>
-          {choices.map((a) => (
-            <button
-              key={a.id}
-              aria-pressed={a.id === selected?.id}
-              onClick={() => choose(a)}
-            >
-              <span>
-                {a.id === selected?.id && <UIIcon name="check" size={14} />}
-              </span>
-              {label(a)}
+          {accountButtons(choices, choose)}
+          {selected && bindings.repository?.id !== selected.id && (
+            <button onClick={() => remember(false, "repository")}>
+              {t(
+                "Set @" + selected.login + " as repository default",
+                "将 @" + selected.login + " 设为仓库默认账号",
+              )}
             </button>
-          ))}
+          )}
+          {bindings.repository && (
+            <button onClick={() => remember(true, "repository")}>
+              {t("Clear repository default", "清除仓库默认账号")} · @
+              {bindings.repository.login}
+            </button>
+          )}
           {bindings.task && (
             <button onClick={() => choose()}>
               {t("Use saved routing", "恢复默认路由")}

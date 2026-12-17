@@ -16,6 +16,7 @@ export type Scope =
   | "organization"
   | "global";
 export type Bindings = Partial<Record<Scope | "pr" | "pattern", Identity>>;
+export const defaultGithubKey = "fq.github.default.v1";
 export function bindingKeys(r: Repo, session: string, pr?: string) {
   const key = (...parts: string[]) =>
     "fq.github.v1." + JSON.stringify([r.repo, ...parts]);
@@ -25,7 +26,7 @@ export function bindingKeys(r: Repo, session: string, pr?: string) {
     branch: key("branch", r.branch),
     project: key("project", r.project),
     organization: "fq.github.org." + r.repo.split("/")[0].toLowerCase(),
-    global: "fq.github.default.v1",
+    global: defaultGithubKey,
     repository: key("repository"),
     pr: pr ? key("pr", pr) : "",
   };
@@ -85,15 +86,14 @@ export function pullIntent(input: string) {
 }
 
 export function readGithubBindings(
-  keys: ReturnType<typeof bindingKeys>,
-  repo: string,
+  keys: Partial<ReturnType<typeof bindingKeys>> = { global: defaultGithubKey },
+  repo?: string,
 ) {
   const result: Bindings = {};
   for (const scope of Object.keys(keys) as (keyof typeof keys)[]) {
-    if (!keys[scope]) continue;
-    const raw = (scope === "task" ? sessionStorage : localStorage).getItem(
-      keys[scope],
-    );
+    const key = keys[scope];
+    if (!key) continue;
+    const raw = (scope === "task" ? sessionStorage : localStorage).getItem(key);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (
@@ -105,7 +105,7 @@ export function readGithubBindings(
       result[scope] = parsed;
     }
   }
-  const matched = matchRule(repo, rules());
+  const matched = repo && matchRule(repo, rules());
   if (matched) result.pattern = matched;
   return result;
 }

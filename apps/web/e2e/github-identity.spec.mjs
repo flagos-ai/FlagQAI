@@ -265,7 +265,7 @@ test("toolbar manages accounts without a repository while the composer stays cle
       .evaluate((el) => el.scrollWidth <= el.clientWidth),
   ).toBe(true);
   await toolbar.click();
-  await expect(page.getByText(/Open a local GitHub repository/)).toBeVisible();
+  await expect(page.getByText(/Default GitHub account/)).toBeVisible();
   await page.getByRole("button", { name: "Add or manage accounts" }).click();
   await expect(
     page.getByRole("dialog").getByLabel("Filter by category"),
@@ -273,4 +273,79 @@ test("toolbar manages accounts without a repository while the composer stays cle
   await page.getByRole("button", { name: "Close credentials" }).click();
   await agent.click();
   await expect(toolbar).toBeVisible();
+});
+
+test("browser default persists and a repository override can be cleared", async ({
+  page,
+  request,
+}) => {
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const toolbar = button("GitHub accounts");
+  const accounts = ["alice", "bob"].map((login) => ({
+    id: "gh:" + login,
+    name: "GitHub CLI",
+    login,
+  }));
+  const project = await (
+    await request.post("/api/projects", { data: { path: "." } })
+  ).json();
+  const actions = [];
+  await page.route("**/api/github", (route) => {
+    const { action } = route.request().postDataJSON();
+    actions.push(action);
+    return route.fulfill({
+      json: {
+        accounts: { accounts: [] },
+        discover: { accounts },
+        context: {
+          project: project.id,
+          repo: "lab/demo",
+          branch: "feature/ui",
+          sha: "a".repeat(40),
+          author: "Author",
+        },
+      }[action],
+    });
+  });
+  await page.goto("/#model");
+  await toolbar.click();
+  await button("Check GitHub CLI accounts").click();
+  await button("@alice · GitHub CLI").click();
+  await expect(toolbar).toContainText("@alice");
+  await page.reload();
+  await expect(toolbar).toContainText("@alice");
+  await toolbar.click();
+  await expect(button("@alice · GitHub CLI")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await button("@bob · GitHub CLI").click();
+  await expect(toolbar).toContainText("@bob");
+  await page.evaluate(
+    (project) =>
+      localStorage.setItem(
+        "fq-react-workspace-v1",
+        JSON.stringify({
+          project,
+          source: "x = 1",
+          language: "python",
+          name: "Scratch",
+        }),
+      ),
+    project,
+  );
+  await page.reload();
+  await expect(toolbar).toContainText("@bob");
+  await toolbar.click();
+  await button("@alice · GitHub CLI").click();
+  await toolbar.click();
+  await button("Set @alice as repository default").click();
+  await page.reload();
+  await expect(toolbar).toContainText("@alice");
+  await toolbar.click();
+  await button("Clear repository default · @alice").click();
+  await expect(toolbar).toContainText("@bob");
+  expect(
+    actions.every((a) => ["accounts", "discover", "context"].includes(a)),
+  ).toBe(true);
 });
