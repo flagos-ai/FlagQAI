@@ -1,3 +1,4 @@
+import { RunConfiguration } from "./components/RunConfiguration";
 import {TurnChanges} from "./components/TurnChanges";
 import { ProjectTaskPanel } from "./components/ProjectTaskPanel";
 import { useProjectIndex } from "./hooks/useProjectIndex";
@@ -249,8 +250,28 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     navigate("model");
   };
   const [libraryRequest, setLibraryRequest] = useState<{ tab: "project" | "models" }>();
+  const [configuration, setConfiguration] = useState(() => {
+    try {
+      return localStorage.getItem("fq-editor-configuration") === "open";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        "fq-editor-configuration",
+        configuration ? "open" : "closed",
+      );
+    } catch {
+      /* The panel remains usable without storage. */
+    }
+  }, [configuration]);
   // Keep #execution as a deep link into the model editor's run panel.
   const executing = state.page === "execution";
+  const runOpen = executing || state.page === state.runHost;
+  const [runWidth, resizeRun] = usePanelSize("execution", 320, 288, 480);
+  const closeRun = () => dispatch({ type: "close-run" });
   const modeling = state.page === "model" || executing;
   useEffect(() => {
     if (executing) setNotebookEditor(v => v.active ? { ...v, active: false } : v);
@@ -671,7 +692,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     return null;
   };
   return (
-    <div className="fq-workspace fq-ui-controls" data-theme={theme} data-execution={executing || undefined}>
+    <div className="fq-workspace fq-ui-controls" data-theme={theme} data-execution={runOpen || undefined}>
       {editorSync.reviews.open && <DiskReview jobs={editorSync.reviews} />}
       {experiments && (
         <ExperimentHub initial={experiments} jobs={study}
@@ -996,10 +1017,13 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
               />
             </div>
           )}
+          <div className="fq-run-layout" style={runOpen ? {gridTemplateColumns: `minmax(0,1fr) 6px ${runWidth}px`} : undefined}>
+          <div className="fq-run-content">
           {modeling && (
             <ModelPage
               backend={backend}
-              runCircuit={run}
+              configuration={configuration}
+              setConfiguration={setConfiguration}
               sourceIndex={sourceIndex}
               onSelection={setRange}
               agent={agent}
@@ -1131,6 +1155,27 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
               compilingSource={compilingSource}
             />
           )}
+          </div>
+          {runOpen && (
+            <>
+              <Separator label="Resize configuration" reverse value={runWidth} onChange={resizeRun} min={288} max={480} initial={320} />
+              <RunConfiguration
+                python={{
+                  transport: python.environment?.transport,
+                  openEnvironment: () => {
+                    closeRun();
+                    setConfiguration(true);
+                  },
+                }}
+                backend={backend}
+                state={state}
+                dispatch={dispatch}
+                run={run}
+                close={closeRun}
+              />
+            </>
+          )}
+          </div>
           <StudyDock jobs={study} show={setExperiments} />
         </main>
         {(state.agentOpen || remoteNode !== undefined) && (

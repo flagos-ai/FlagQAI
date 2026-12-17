@@ -34,7 +34,7 @@ export function SynthesisRunSetup({
       title={hint}
       aria-description={hint}
       onClick={() =>
-        program && dispatch({ type: "prepare-synthesis-run", program })
+        program && dispatch({ type: "prepare-circuit-run", program })
       }
     >
       <UIIcon name="server" size={14} />

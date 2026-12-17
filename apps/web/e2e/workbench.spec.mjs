@@ -4402,11 +4402,8 @@ test("Execution separates common settings from advanced options without losing s
   await expect(advanced).not.toHaveAttribute("open");
   await expect(runtime).not.toHaveAttribute("open");
   await expect(seed).toBeHidden();
-  const circuit = execution.getByRole("combobox", {
-    name: "Execution circuit",
-    exact: true,
-  });
-  await expect(circuit).toHaveValue(record.id);
+  const circuit = execution.locator(".ex-snapshot-name");
+  await expect(circuit).toHaveAttribute("data-circuit-id", record.id);
   const source = execution.getByRole("region", { name: "Execution source" });
   await expect(source).toContainText("current backend and run settings");
   await expect(source).not.toContainText("synthesis constraints");
@@ -4462,13 +4459,9 @@ test("Execution separates common settings from advanced options without losing s
     fullPage: true,
   });
   await page.setViewportSize({ width: 1440, height: 1000 });
-  // Execution restores the last circuit. Explicitly return to the Python draft.
-  await expect(circuit).toHaveValue(record.id);
-  await circuit.selectOption("");
-  await expect(circuit).toHaveValue("");
-  await expect(source).toBeHidden();
-  await expect(submit).toHaveCount(0);
-  await circuit.selectOption(record.id);
+  await expect(page).toHaveURL(/#program$/);
+  await expect(circuit).toHaveAttribute("data-circuit-id", record.id);
+  await expect(page.getByLabel("Execution circuit")).toHaveCount(0);
   await expect(source).toContainText("this circuit’s OpenQASM");
   await expect(submit).toBeEnabled();
   const request = page.waitForRequest(
@@ -4505,15 +4498,11 @@ test("Execution separates common settings from advanced options without losing s
   expect(Object.keys(job.result.counts).sort()).toEqual(["00", "11"]);
   await page.getByRole("button", { name: "Quantum", exact: true }).click();
   await page.getByRole("button", { name: "Run again", exact: true }).click();
-  await circuit.selectOption("");
-  await expect(submit).toHaveCount(0);
-  await expect(page.getByRole("button",{name:"Run Python",exact:true})).toBeEnabled();
-  await expect(execution.getByRole("status")).toContainText(
-    "Run Python in the editor toolbar",
-  );
-  await execution
-    .getByRole("button", { name: "Close run configuration", exact: true })
-    .click();
+  await expect(page).toHaveURL(/#program$/);
+  await execution.getByRole("button", { name: "Close run configuration", exact: true }).click();
+  await expect(page).toHaveURL(/#program$/);
+  await expect(execution).toHaveCount(0);
+  await page.getByRole("button", { name: "Model", exact: true }).click();
   await expect(editor(page)).toHaveValue(draft);
 });
 

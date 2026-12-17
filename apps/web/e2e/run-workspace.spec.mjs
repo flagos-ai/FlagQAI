@@ -38,8 +38,8 @@ test("review a local job, group history and prepare a rerun without editing or s
   await button("Jobs").click();
   await expect(label("Group jobs by")).toHaveValue("source");
   await button("Review & rerun").click();
-  await expect(page).toHaveURL(/#execution$/);
-  await expect(label("Execution circuit")).toHaveValue(/^job-circuit:/);
+  await expect(page).toHaveURL(/#jobs$/);
+  await expect(page.locator(".ex-snapshot-name")).toHaveAttribute("data-circuit-id", /^job-circuit:/);
   await expect(label("Random Seed")).toHaveValue("7");
   await expect(label("Shots")).toHaveValue("128");
   await label("Shots").press("ArrowDown");
@@ -47,12 +47,15 @@ test("review a local job, group history and prepare a rerun without editing or s
   await label("Shots").press("Enter");
   await page.reload();
   await expect(button("Run simulation")).toBeEnabled();
-  await expect(label("Execution circuit")).toHaveValue(/^job-circuit:/);
+  await expect(page.locator(".ex-snapshot-name")).toHaveAttribute("data-circuit-id", /^job-circuit:/);
   await expect(label("Shots")).toHaveValue("1024");
   await button("Switch to dark theme").click();
   await page.setViewportSize({ width: 1120, height: 670 });
   await expect(button("Switch to light theme")).toBeVisible();
   await page.screenshot({ path: info.outputPath("rerun.png"), animations: "disabled" });
+  await button("Close run configuration").click();
+  await expect(page).toHaveURL(/#jobs$/);
+  await expect(button("Review & rerun")).toBeVisible();
   await button("Model").click();
   await expect(editor).toHaveValue(code + "// unsaved change");
   expect((await jobs()).length).toBe(before + 1);

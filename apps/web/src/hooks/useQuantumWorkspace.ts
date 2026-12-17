@@ -54,14 +54,14 @@ export function useQuantumWorkspace() {
   // silently substitute the editor draft for an unavailable execution source.
   useEffect(() => {
     const id = state.pendingCircuitId;
-    if (!id || state.page !== "execution" || state.busy) return;
+    if (!id || (state.page !== "execution" && state.page !== state.runHost) || state.busy) return;
     if (state.programs.some(program => program.id === id)) {
       dispatch({ type: "execution-circuit", id });
     } else if (id.startsWith("job-circuit:")) {
       const job = state.jobs.find(item => "job-circuit:" + item.id === id);
       if (job) dispatch({ type: "prepare-rerun", id: job.id, created: Date.now(), restore: true });
     }
-  }, [state.page, state.busy, state.pendingCircuitId, state.jobs, state.programs]);
+  }, [state.page, state.runHost, state.busy, state.pendingCircuitId, state.jobs, state.programs]);
   const [backupStatus, setBackupStatus] = useState<BackupStatus>({
     saved: true,
   });

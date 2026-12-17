@@ -1,6 +1,6 @@
 import { SynthesisRunSetup } from "../components/SynthesisRunSetup";
 import { matchesStudioOutput } from "../state/studio-output";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { CircuitPreview } from "../components/ExperimentComparison";
 import { CodeExample } from "../components/CodeExample";
 import type { PythonWorkspace } from "../hooks/usePythonWorkspace";
@@ -74,6 +74,16 @@ export function SynthesisPage({
   );
   const { input } = studio;
   const { python, source, highLevel } = input;
+  // An edited recipe must not silently run the previous synthesis output.
+  const previousInput = useRef(input);
+  useEffect(() => {
+    const previous = previousInput.current;
+    previousInput.current = input;
+    if (state.runHost === "synthesis" &&
+        (previous.source !== input.source || previous.outputFile !== input.outputFile)) {
+      dispatch({ type: "close-run" });
+    }
+  }, [input, state.runHost, dispatch]);
   const project = input.recipe ? undefined : state.editorLink?.project;
   const run =
     python &&

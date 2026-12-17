@@ -120,13 +120,34 @@ test("pending execution never defaults to draft and a restored rerun preserves e
 test("a restored synthesis output replaces a prior selection without changing the editor or starting a job", () => {
   const state = { ...fixture(), page: "synthesis", pendingCircuitId: "old" };
   const program = { ...state.programs[1], id: "restored" };
-  const action = { type: "prepare-synthesis-run", program };
+  const action = { type: "prepare-circuit-run", program };
   const next = workspaceReducer(state, action);
-  assert.equal(next.page, "execution");
+  assert.equal(next.page, "synthesis");
+  assert.equal(next.runHost, "synthesis");
   assert.equal(next.execution, program);
   assert.equal(next.pendingCircuitId, undefined);
   for (const key of ["source", "language", "undo", "programs", "jobs", "shots", "seed"])
     assert.equal(next[key], state[key]);
   const busy = { ...state, busy: true };
   assert.equal(workspaceReducer(busy, action), busy);
+});
+
+test("closing a docked run keeps the host page, and switching programs clears its source", () => {
+  for (const page of ["program", "synthesis"]) {
+    const state = { ...fixture(), page, selectedProgramId: "baseline" };
+    const opened = workspaceReducer(state, {
+      type: "prepare-circuit-run", program: state.programs[0],
+    });
+    assert.equal(opened.runHost, page);
+    assert.equal(opened.page, page);
+    const closed = workspaceReducer(opened, { type: "close-run" });
+    assert.equal(closed.page, page);
+    assert.equal(closed.execution, null);
+    assert.equal(closed.runHost, undefined);
+    const switched = workspaceReducer(opened, page === "program"
+      ? { type: "program", id: "candidate" }
+      : { type: "navigate", page: "model" });
+    assert.equal(switched.runHost, undefined);
+    assert.equal(switched.execution, null);
+  }
 });

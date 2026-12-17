@@ -72,6 +72,7 @@ export function ProgramPage({
   const svg = useRef<SVGSVGElement>(null),
     program = state.programs.find((p) => p.id === state.selectedProgramId),
     c = program?.compiled;
+  const showInfo = info && !focus && state.runHost !== "program";
   const selectedModule =
     selection && "module" in selection ? selection.module : null;
   const sourceStart = selectedModule?.source_start;
@@ -89,7 +90,7 @@ export function ProgramPage({
       className={"fq-program-workspace " + (focus ? "focused" : "")}
       style={{
         gridTemplateColumns:
-          info && !focus ? `minmax(0,1fr) 6px ${infoWidth}px` : "minmax(0,1fr)",
+          showInfo ? `minmax(0,1fr) 6px ${infoWidth}px` : "minmax(0,1fr)",
       }}
     >
       <section className="fq-visualizer">
@@ -127,15 +128,16 @@ export function ProgramPage({
           )}
           <div className="push" />
           <button
-            aria-pressed={info && !focus}
-            aria-expanded={info && !focus}
+            aria-pressed={showInfo}
+            aria-expanded={showInfo}
             aria-controls="fq-program-info-panel"
             title={
-              info && !focus ? "Hide program information" : "Show program information"
+              showInfo ? "Hide program information" : "Show program information"
             }
             onClick={() => {
               setFocus(false);
-              changeInfo(focus || !info);
+              if (state.runHost === "program") dispatch({type: "close-run"});
+              changeInfo(!showInfo);
             }}
           >
             <UIIcon name="info" size={14} />
@@ -172,9 +174,9 @@ export function ProgramPage({
           </button>
           <button
             className="primary"
-            disabled={!program}
+            disabled={!program || state.busy}
             title={program ? undefined : emptyHint}
-            onClick={() => dispatch({ type: "navigate", page: "execution" })}
+            onClick={() => program && dispatch({ type: "prepare-circuit-run", program })}
           >
             <UIIcon name="play" size={14} />
             {program?.experiment ? tr("Run again") : tr("Execute")}
@@ -247,7 +249,7 @@ export function ProgramPage({
           </div>
         )}
       </section>
-      {info && !focus && (
+      {showInfo && (
         <>
           <Separator
             label="Resize program information"

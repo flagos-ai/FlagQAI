@@ -1,3 +1,7 @@
+.fq-run-layout,
+.fq-run-content {
+  display: contents;
+}
 .fq-workspace.fq-ui-controls
   .fq-source-bar
   .fq-model-commands
@@ -9,12 +13,22 @@
   & .fq-main {
     container: runhost / inline-size;
   }
-  & .fq-model-workspace[data-run-panel] {
+  & .fq-run-content {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+  & .fq-run-layout {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
     display: grid;
     position: relative;
     grid-template-rows: minmax(0, 1fr);
   }
-  & .fq-model-workspace[data-run-panel] > .vertical {
+  & .fq-run-layout > .vertical {
     width: 6px;
     height: auto;
     cursor: col-resize;
@@ -76,6 +90,11 @@
     gap: 6px;
     color: var(--quiet);
   }
+  & .ex-snapshot-name {
+    color: var(--ink);
+    overflow-wrap: anywhere;
+    font-weight: 600;
+  }
   & .fq-execution-circuit select {
     width: 100%;
     min-width: 0;
@@ -107,18 +126,18 @@
     padding: 8px;
   }
   @container runhost (max-width:735px) {
-    & .fq-model-workspace[data-run-panel] {
+    & .fq-run-layout {
       grid-template-columns: minmax(0, 1fr) !important;
       grid-template-rows: minmax(290px, 1fr) minmax(245px, 45%);
       overflow: auto;
     }
-    & .fq-model-workspace[data-run-panel] > .vertical {
+    & .fq-run-layout > .vertical {
       display: none;
     }
     & .ex-inspector {
       border-top: 1px solid var(--rule);
     }
-    & .fq-model-workspace[data-run-panel] > .fq-model-center {
+    & .fq-run-layout > .fq-run-content {
       overflow: auto;
     }
   }

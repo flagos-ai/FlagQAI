@@ -156,8 +156,8 @@ test("synthesis reports show recorded constraints, named outputs and actual reso
       .click();
     await page.getByRole("button", { name: "Run again", exact: true }).click();
     await expect(
-      page.getByRole("combobox", { name: "Execution circuit", exact: true }),
-    ).toHaveValue(archive.id);
+      page.locator(".ex-snapshot-name"),
+    ).toHaveAttribute("data-circuit-id", archive.id);
     const source = page.getByRole("region", { name: "Execution source" });
     await expect(source).toContainText("this circuit’s OpenQASM");
     await expect(source).toContainText(

@@ -795,13 +795,24 @@ test("Synthesis handoff opens the saved output without replacing the draft or su
     (await (await page.request.get("/api/jobs")).json()).map((j) => j.id);
   const before = await jobs();
   await button("Run setup").click();
-  await expect(page).toHaveURL(/#execution$/);
-  await expect(page.getByLabel("Execution circuit")).not.toHaveValue("");
+  await expect(page).toHaveURL(/#synthesis$/);
+  await expect(page.locator(".ex-snapshot-name")).toHaveText(/qft-5q/);
   await expect(page.getByLabel("Execution source")).toContainText("5 qubits");
-  await expect(editor).toHaveValue(draft);
+  await expect(button("Synthesize circuit")).toBeVisible();
   await expect(button("Run simulation")).toBeEnabled({ timeout: 20000 });
   await page
     .locator(".ex-inspector")
     .screenshot({ path: info.outputPath("handoff.png") });
+  await page.screenshot({path: info.outputPath("synthesis-docked.png")});
+  await button("Close run configuration").click();
+  await expect(page).toHaveURL(/#synthesis$/);
+  await expect(setup).toBeEnabled();
+  await setup.click();
+  await button("Toggle constraints").click();
+  await page.locator(".fq-build-settings").getByLabel("Register size").selectOption("6");
+  await expect(page.locator(".ex-inspector")).toHaveCount(0);
+  await expect(setup).toBeDisabled();
   expect(await jobs()).toEqual(before);
+  await button("Model").click();
+  await expect(editor).toHaveValue(draft);
 });

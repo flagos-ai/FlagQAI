@@ -288,6 +288,7 @@ export type WorkspaceState = {
   jobs: QuantumJob[];
   selectedJobId: string | null;
   selectedResearchRunId?: string;
+  runHost?: "synthesis" | "program" | "jobs";
   execution: ProgramSnapshot | null;
   pendingCircuitId?: string;
   shots: number;
@@ -394,6 +395,7 @@ export type WorkspaceAction =
   | { type: "save" }
   | { type: "undo" }
   | { type: "prepare-rerun"; id: string; created: number; restore?: boolean }
-  | { type: "prepare-synthesis-run"; program: ProgramSnapshot }
+  | { type: "close-run" }
+  | { type: "prepare-circuit-run"; program: ProgramSnapshot }
   | { type: "execution-circuit"; id: string | null }
   | { type: "use-draft" };

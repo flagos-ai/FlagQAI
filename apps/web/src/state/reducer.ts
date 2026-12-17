@@ -66,6 +66,12 @@ export function workspaceReducer(
   )
     prepared = { ...prepared, activeProjectTab: undefined };
   let next = reduceWorkspace(prepared, action);
+  // Never attach a previous page's run snapshot to the next workspace.
+  if (next.runHost && (next.page !== next.runHost ||
+      (action.type === "program" && next.runHost === "program" && next.selectedProgramId !== before.selectedProgramId) ||
+      (action.type === "job" && next.runHost === "jobs" && next.selectedJobId !== before.selectedJobId))) {
+    next = { ...next, runHost: undefined, execution: null, pendingCircuitId: undefined };
+  }
   if (action.type === "model" && action.tab)
     next = openLibrary(before, next, action);
   return captureChanges(before,updateTabs(before, checkpointProject(next), action),action);
@@ -506,6 +512,7 @@ function reduceWorkspace(
       return {
         ...state,
         page: action.page,
+        runHost: undefined,
         selectedProgramId:
           action.page === "program" &&
           !state.programs.some((p) => p.id === state.selectedProgramId)
@@ -690,12 +697,21 @@ function reduceWorkspace(
     }
     case "agent":
       return { ...state, agentOpen: action.open };
-    case "prepare-synthesis-run":
+    case "close-run":
+      return {
+        ...state,
+        page: state.page === "execution" ? "model" : state.page,
+        runHost: undefined,
+        pendingCircuitId: undefined,
+        execution: null,
+      };
+    case "prepare-circuit-run":
+      if (state.page !== "synthesis" && state.page !== "program") return state;
       // A restored studio output may not be in the current library page.
       if (state.busy || !action.program.source.trim()) return state;
       return {
         ...state,
-        page: "execution",
+        runHost: state.page,
         execution: action.program,
         pendingCircuitId: undefined,
         error: null,
@@ -705,7 +721,9 @@ function reduceWorkspace(
       if (state.busy || !job?.result || job.status !== "completed" ||
           job.experiment || !job.request.source.trim() || job.request.seed == null) return state;
       return {
-        ...state, page: "execution", error: null, pendingCircuitId: undefined,
+        ...state,
+        runHost: state.page === "jobs" ? "jobs" : state.runHost,
+        error: null, pendingCircuitId: undefined,
         execution: {
           id: "job-circuit:" + job.id, name: job.name, source: job.request.source,
           compiled: job.result, created: action.created, origin: job.origin,

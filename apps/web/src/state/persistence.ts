@@ -243,7 +243,8 @@ export function restoreWorkspace(
         ? saved.selectedResearchRunId
         : undefined,
     execution: null,
-    pendingCircuitId: page === "execution" && typeof saved.pendingCircuitId === "string"
+    runHost: saved.runHost === page && typeof saved.pendingCircuitId === "string" ? saved.runHost : undefined,
+    pendingCircuitId: (page === "execution" || saved.runHost === page) && typeof saved.pendingCircuitId === "string"
       ? saved.pendingCircuitId : undefined,
     shots: saved.shots || 2048,
     seed: saved.seed ?? 42,
@@ -308,7 +309,8 @@ export function workspaceBackup(state: WorkspaceState) {
     source,
     name,
     programs: programs.filter((program) => !program.experiment),
-    pendingCircuitId: state.page === "execution"
+    runHost: state.runHost,
+    pendingCircuitId: state.page === "execution" || state.runHost === state.page
       ? state.execution?.id ?? state.pendingCircuitId : undefined,
     models,
     modelFolders,

@@ -179,7 +179,11 @@ export function RunConfiguration({
                 {savedCircuit.compiled.qubits} qubits ·{" "}
                 {chinese ? "深度" : "Depth"} {savedCircuit.compiled.depth} ·{" "}
                 {savedCircuit.compiled.instructions.length}{" "}
-                {chinese ? "个操作" : "operations"}
+                {chinese
+                  ? "个操作"
+                  : savedCircuit.compiled.instructions.length === 1
+                    ? "operation"
+                    : "operations"}
               </div>
               <details>
                 <summary>

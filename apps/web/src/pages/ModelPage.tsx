@@ -1,4 +1,3 @@
-import { RunConfiguration } from "../components/RunConfiguration";
 import type { useComputeBackend } from "../hooks/useComputeBackend";
 import { useLocale } from "../components/Locale";
 import { repairGoal } from "../state/repair-loop";
@@ -86,7 +85,7 @@ import type { PlatformBridge } from "../hooks/usePlatformBridge";
 import type { ResearchTurn } from "../state/research-record";
 export function ModelPage({
   backend,
-  runCircuit,
+  configuration, setConfiguration,
   sourceIndex,
   agent,
   focus,
@@ -120,7 +119,8 @@ export function ModelPage({
   compilingSource,
 }: {
   backend: ReturnType<typeof useComputeBackend>;
-  runCircuit: (prepare?: () => Promise<void>) => void;
+  configuration: boolean;
+  setConfiguration: (open: boolean) => void;
   sourceIndex: import("../hooks/useProjectIndex").SourceIndex;
   agent: AgentConversation;
   focus: boolean;
@@ -278,31 +278,13 @@ export function ModelPage({
   }, [contextMenu]);
   const stacked = useStackedPanels();
   const runOpen = state.page === "execution";
-  const [runWidth, resizeRun] = usePanelSize("execution", 320, 288, 480);
   const setRunOpen = (open: boolean) => {
     if (open) setConfiguration(false);
     dispatch({ type: "navigate", page: open ? "execution" : "model" });
   };
   const editor = useRef<HTMLTextAreaElement>(null),
     highlight = useRef<HTMLPreElement>(null),
-    [scroll, setScroll] = useState({ top: 0, left: 0 }),
-    [configuration, setConfiguration] = useState(() => {
-      try {
-        return localStorage.getItem("fq-editor-configuration") === "open";
-      } catch {
-        return false;
-      }
-    });
-  useEffect(() => {
-    try {
-      localStorage.setItem(
-        "fq-editor-configuration",
-        configuration ? "open" : "closed",
-      );
-    } catch {
-      /* The panel remains usable without storage. */
-    }
-  }, [configuration]);
+    [scroll, setScroll] = useState({ top: 0, left: 0 });
   const [errorsHeight, setErrorsHeight] = usePanelSize("errors", 180, 80, 500),
     [compilationHeight, setCompilationHeight] = usePanelSize(
       "compilation-results",
@@ -1084,11 +1066,10 @@ export function ModelPage({
   }, []);
   return (
     <div
-      data-run-panel={runOpen || undefined}
       className={"fq-model-workspace " + (focus ? "focused" : "")}
       style={{
         gridTemplateColumns:
-          runOpen ? `minmax(0,1fr) 6px ${runWidth}px` : configuration && !focus && !notebookEditor.active
+          !runOpen && configuration && !focus && !notebookEditor.active
             ? `minmax(0,1fr) 6px ${settingsWidth}px`
             : "minmax(0,1fr)",
       }}
@@ -2392,20 +2373,6 @@ export function ModelPage({
           </>
         )}
       </section>
-      {runOpen && (
-        <>
-          <Separator label="Resize configuration" reverse value={runWidth} onChange={resizeRun} min={288} max={480} initial={320} />
-          <RunConfiguration
-            python={{
-              transport: python.environment?.transport,
-              openEnvironment: () => {
-                setRunOpen(false);
-                setConfiguration(true);
-              },
-            }}
-            backend={backend} state={state} dispatch={dispatch} run={runCircuit} close={() => setRunOpen(false)} />
-        </>
-      )}
       {!runOpen && configuration && !focus && !notebookEditor.active && (
         <>
           <Separator
