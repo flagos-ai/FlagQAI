@@ -49,7 +49,10 @@
     gap: 8px;
   }
   & .ex-heading {
-    min-height: 44px;
+    min-height: var(--pane-heading-height);
+    background: var(--paper);
+    border-bottom: 1px solid var(--rule);
+    margin-bottom: 12px;
     padding: 0 10px 0 16px;
     font-size: 14px;
   }
@@ -351,7 +354,7 @@
   }
 }
 
-@container (min-width:730px) {
+@container (min-width: 680px) {
   .fq-workspace
     .fq-model-commands
     .fq-run-config-toggle

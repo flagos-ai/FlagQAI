@@ -1,19 +1,21 @@
 /* Shared shell and research surfaces */
 .fq-workspace.fq-ui-controls {
-  --fq-header-height: 50px;
+  --fq-header-height: 48px;
+  --pane-heading-height: 44px;
+  --chrome: light-dark(#f0f3f8, #141820);
   --paper: light-dark(#fff, #1c1e24);
-  --wash: light-dark(#f7f8fa, #16181d);
-  --rule: light-dark(#e2e5ea, #33363e);
+  --wash: light-dark(#f7f9fc, #191e27);
+  --rule: light-dark(#dce2eb, #313947);
   --ink: light-dark(#1d2432, #eff2fa);
-  --quiet: light-dark(#596478, #aeb6c6);
-  --tint: light-dark(#eaf0ff, #263551);
-  --mark: light-dark(#315ed0, #a9b7ff);
-  --action: light-dark(#345fd2, #3e60c6);
+  --quiet: light-dark(#526177, #afbbcd);
+  --tint: light-dark(#e5edff, #25395b);
+  --mark: light-dark(#2556c4, #9cbdff);
+  --action: light-dark(#285ad1, #375fc8);
   --success: light-dark(#137b5d, #68dcb6);
   --success-bg: light-dark(#e5f7ef, #143a34);
 }
 .fq-workspace .fq-header {
-  background: var(--paper);
+  background: var(--chrome);
   border-color: var(--rule);
 }
 .fq-workspace .fq-nav {
@@ -721,14 +723,14 @@
     .fq-model-center > .fq-source-bar,
     .fq-agent-header
   ) {
-  min-height: 40px;
+  min-height: var(--pane-heading-height);
   height: auto;
   border-bottom: 1px solid var(--rule);
   background: var(--paper);
 }
 .fq-workspace.fq-ui-controls .fq-sidebar > .fq-pane-title {
   color: var(--ink);
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
   letter-spacing: -0.25px;
   text-transform: none;
@@ -761,7 +763,7 @@
 
 /* Project navigation and source editor */
 .fq-workspace .fq-model-library-tabs {
-  height: 46px;
+  height: var(--pane-heading-height);
   background: var(--paper);
 }
 .fq-workspace .fq-model-library-tabs button {
@@ -862,7 +864,7 @@
   align-items: center;
 }
 .fq-workspace .fq-agent-identity {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 650;
   letter-spacing: -0.3px;
 }

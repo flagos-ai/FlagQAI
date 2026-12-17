@@ -21,8 +21,8 @@
   line-height: 1.35;
 }
 .fq-workspace.fq-ui-controls .fq-model-center > .fq-source-bar {
-  min-height: 46px;
-  padding: 6px var(--panel-gap);
+  min-height: var(--pane-heading-height);
+  padding: 5px var(--panel-gap);
   justify-content: flex-start;
   gap: 3px;
 }
@@ -95,6 +95,18 @@
   border-radius: 0;
   white-space: nowrap;
 }
+.fq-workspace.fq-ui-controls .fq-panel-tabs button[aria-pressed="true"] {
+  background: transparent;
+  color: var(--mark);
+  box-shadow: inset 0 -2px currentColor;
+  font-weight: 600;
+}
+.fq-workspace.fq-ui-controls .fq-source-bar .fq-language-tabs button[aria-pressed="true"] {
+  background: var(--paper);
+  color: var(--mark);
+  font-weight: 600;
+  box-shadow: 0 1px 3px #17223e1a;
+}
 .fq-panel-tabs .fq-fold-panel {
   margin-left: auto;
 }
@@ -107,7 +119,10 @@
 .fq-workspace .fq-editor-status .fq-run-state {
   font-size: var(--label-text);
 }
-@container (max-width: 735px) {
+@container (max-width: 809px) {
+  .fq-source-bar .fq-save-label {
+    display: none;
+  }
   .fq-workspace.fq-ui-controls
     .fq-source-bar
     .fq-model-commands
@@ -127,7 +142,7 @@
     padding-inline: 5px;
   }
 }
-@container (max-width: 590px) {
+@container (max-width: 669px) {
   .fq-workspace .fq-source-bar .fq-model-commands {
     order: 1;
     flex-basis: 100%;
@@ -306,7 +321,7 @@
 
 /* Project entry and shared workbench hierarchy */
 .fq-workspace.fq-ui-controls .fq-nav {
-  background: var(--paper);
+  background: var(--chrome);
   padding: 10px 0;
   gap: 4px;
 }
@@ -317,7 +332,7 @@
   }
 }
 .fq-workspace.fq-ui-controls .fq-nav button {
-  border-radius: 9px;
+  border-radius: var(--control-radius);
   color: var(--quiet);
 }
 .fq-workspace.fq-ui-controls .fq-nav button.active {
@@ -327,11 +342,13 @@
   box-shadow: none;
 }
 .fq-workspace.fq-ui-controls .fq-nav button[aria-expanded="true"] {
-  background: var(--wash);
+  background: var(--paper);
   color: var(--ink);
 }
 .fq-workspace.fq-ui-controls .fq-nav button.active::after {
-  display: none;
+  left: -5px;
+  height: 26px;
+  top: calc(50% - 13px);
 }
 .fq-workspace.fq-ui-controls .fq-header .fq-theme-button {
   border: 0;
@@ -347,7 +364,7 @@
   gap: 6px;
 }
 .fq-workspace.fq-ui-controls .fq-command-launch {
-  background: var(--wash);
+  background: var(--paper);
   height: 32px;
   padding-inline: 12px;
   gap: 10px;
@@ -402,6 +419,20 @@
 }
 .fq-workspace.fq-ui-controls .fq-start-options button:hover {
   background: var(--tint);
+}
+@container library (max-width: 240px) {
+  .fq-workspace.fq-ui-controls .fq-start-options button {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 7px;
+    padding: 8px;
+    min-height: 54px;
+  }
+  .fq-start-options svg:last-child {
+    display: none;
+  }
+  .fq-start-options b {
+    font-size: 12px;
+  }
 }
 .fq-start-options span {
   display: grid;
@@ -516,7 +547,7 @@
   justify-content: center;
 }
 .fq-workspace.fq-ui-controls .fq-command-slot .fq-command-launch {
-  width: min(100%, 448px);
+  width: min(100%, 412px);
   min-width: 0;
   justify-content: flex-start;
   border: 1px solid var(--rule);
@@ -607,6 +638,8 @@
   box-shadow: none;
 }
 .fq-workspace.fq-ui-controls .fq-panel-switches button[aria-pressed="true"] {
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--rule);
   color: var(--mark);
 }
 .fq-workspace.fq-ui-controls

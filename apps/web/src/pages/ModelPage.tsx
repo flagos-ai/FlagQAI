@@ -1150,10 +1150,12 @@ export function ModelPage({
                 </button>
                 <button
                   disabled={projectWorkspace.busy || python.submitting}
+                  aria-label={tr("Save")}
                   title="Save current file (⌘S / Ctrl+S)"
                   onClick={() => void projectWorkspace.save()}
                 >
-                  <UIIcon name="save" size={14} /> {tr("Save")}
+                  <UIIcon name="save" size={14} />
+                  <span className="fq-save-label">{tr("Save")}</span>
                 </button>
                 {state.project && needsProjectSave && (
                   <button

@@ -99,3 +99,39 @@ test("navigation uses workflow order and finds legacy destinations in the palett
     ).toBeVisible();
   }
 });
+
+test("navigation keeps the editor toolbar aligned with docked panels", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 850 });
+  await page.goto("/#model");
+  const toolbar = page.locator(".fq-source-bar");
+  const setup = toolbar.getByRole("button", { name: "Run configuration" });
+  const agent = page
+    .getByRole("navigation", { name: "Research workspace" })
+    .getByRole("button", { name: "FlagQAI Agent", exact: true });
+  if ((await agent.getAttribute("aria-expanded")) === "true")
+    await agent.click();
+
+  async function checkRow(selector) {
+    await expect(page.locator(selector)).toBeVisible();
+    await expect(setup.getByText("Run setup")).toBeVisible();
+    await expect(
+      toolbar.getByRole("button", { name: "Save", exact: true }),
+    ).toBeVisible();
+    await expect
+      .poll(async () => {
+        const row = await toolbar.boundingBox();
+        const pane = await page.locator(selector).boundingBox();
+        return Math.abs(row.y + row.height - pane.y - pane.height);
+      })
+      .toBeLessThanOrEqual(1);
+  }
+
+  await checkRow(".fq-model-library-tabs");
+  await setup.click();
+  await checkRow(".ex-heading");
+  await setup.click();
+  await agent.click();
+  await checkRow(".fq-agent-header");
+});
