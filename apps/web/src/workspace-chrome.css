@@ -503,31 +503,72 @@
 .fq-workspace .fq-model-center .fq-editor-status {
   font-size: 12px;
 }
-@media (min-width: 1250px) {
-  .fq-header {
-    position: relative;
+/* Keep the search field in flow between workspace and connection controls. */
+.fq-workspace .fq-header-tools:has(> .fq-command-slot) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.fq-command-slot {
+  container-type: inline-size;
+  flex: 1 1 0;
+  min-width: 32px;
+  display: flex;
+  justify-content: center;
+}
+.fq-workspace.fq-ui-controls .fq-command-slot .fq-command-launch {
+  width: min(100%, 448px);
+  min-width: 0;
+  justify-content: flex-start;
+  border: 1px solid var(--rule);
+  color: var(--quiet);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.fq-workspace .fq-command-launch kbd {
+  margin-left: auto;
+  font: 500 11px/1.5 system-ui;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  padding: 1px 5px;
+  background: var(--paper);
+}
+@container (max-width: 190px) {
+  .fq-command-launch kbd { display: none; }
+}
+@container (max-width: 132px) {
+  .fq-command-launch span { display: none; }
+  .fq-workspace.fq-ui-controls .fq-command-slot .fq-command-launch {
+    width: 32px;
+    padding: 0;
+    justify-content: center;
   }
-  .fq-workspace.fq-ui-controls
-    .fq-header-tools:not(:has(.fq-disk-launch))
-    .fq-command-launch {
-    position: absolute;
-    left: 50%;
-    transform: translateX(-50%);
-    width: clamp(190px, calc(100vw - 1100px), 410px);
-    justify-content: flex-start;
-    color: var(--quiet);
-    border: 1px solid var(--rule);
-    font-size: 13px;
-    border-radius: 9px;
+}
+@media (min-width: 861px) {
+  .fq-workspace .fq-header-tools > .fq-github-host {
+    border-right: 1px solid var(--rule);
+    padding-right: 12px;
+    margin-right: 4px;
   }
-  .fq-workspace .fq-command-launch kbd {
-    margin-left: auto;
-    font: 500 11px/1.5 system-ui;
-    border: 1px solid var(--rule);
-    border-radius: 5px;
-    padding: 1px 5px;
+  .fq-workspace .fq-header-tools > .fq-panel-switches {
+    border-right: 0;
+    margin-right: 0;
+    padding-right: 0;
+  }
+  .fq-workspace .fq-command-slot { margin-inline: 8px; }
+  .fq-workspace.fq-ui-controls .fq-header .fq-compute-trigger {
+    height: 32px;
+    border-radius: 8px;
     background: var(--paper);
   }
+}
+@media (max-width: 860px) {
+  .fq-workspace .fq-command-slot {
+    flex: 0 0 32px;
+    margin-right: auto;
+  }
+}
+@media (max-width: 420px) {
+  .fq-workspace .fq-command-slot { flex-basis: 24px; min-width: 24px; }
 }
 
 @media (min-width: 721px) {
@@ -655,7 +696,7 @@
     gap: 2px;
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 950px) {
   .fq-workspace .fq-header-partners {
     display: none;
   }

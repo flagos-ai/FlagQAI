@@ -349,3 +349,55 @@ test("browser default persists and a repository override can be cleared", async 
     actions.every((a) => ["accounts", "discover", "context"].includes(a)),
   ).toBe(true);
 });
+
+test("workspace header keeps commands separate from connection and account controls", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const login = "engineering-workspace-administrator";
+    const profile = {
+      id: "gh:" + login,
+      login,
+      name: "GitHub CLI",
+    };
+    localStorage.setItem("fq.github.profiles.v1", JSON.stringify([profile]));
+    localStorage.setItem("fq.github.default.v1", JSON.stringify(profile));
+  });
+  await page.goto("/#model");
+  const header = page.locator(".fq-header");
+  await expect(
+    header.getByRole("button", { name: "GitHub accounts" }),
+  ).toContainText("@engineering-workspace-administrator");
+  for (const width of [
+    1498, 1250, 1181, 1100, 1041, 960, 861, 800, 720, 520, 458, 370,
+  ]) {
+    await page.setViewportSize({ width, height: 850 });
+    await expect
+      .poll(
+        () =>
+          header.evaluate((root) => {
+            const items = [
+              ...root.querySelectorAll(
+                ":scope > a, .fq-header-tools button, .fq-header-tools summary, .fq-header-partners",
+              ),
+            ]
+              .map((el) => el.getBoundingClientRect())
+              .filter(
+                (r) =>
+                  r.width &&
+                  r.height &&
+                  r.top < root.getBoundingClientRect().bottom,
+              )
+              .sort((a, b) => a.x - b.x);
+            return items.every(
+              (r, i) =>
+                r.left >= 0 &&
+                r.right <= innerWidth &&
+                (!i || r.left >= items[i - 1].right - 0.5),
+            );
+          }),
+        { message: "Header fits at " + width + "px", timeout: 1800 },
+      )
+      .toBe(true);
+  }
+});
