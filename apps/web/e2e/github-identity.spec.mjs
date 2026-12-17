@@ -71,10 +71,11 @@ test("two GitHub logins require a choice and the selected account is confirmed b
   await expect(toolbar).toContainText("@bob");
   await agent.click();
   await expect(switcher).toHaveCount(0);
+  await expect(toolbar).toHaveCount(0);
+  await agent.click();
   await expect(toolbar).toContainText("@bob");
   await toolbar.click();
   await button("@alice · GitHub CLI").click();
-  await agent.click();
   await expect(switcher).toContainText("@alice");
   await switcher.click();
   await button("@bob · GitHub CLI").click();
@@ -272,7 +273,7 @@ test("toolbar manages accounts without a repository while the composer stays cle
   ).toHaveValue("git");
   await page.getByRole("button", { name: "Close credentials" }).click();
   await agent.click();
-  await expect(toolbar).toBeVisible();
+  await expect(toolbar).toHaveCount(0);
 });
 
 test("browser default persists and a repository override can be cleared", async ({
@@ -307,12 +308,19 @@ test("browser default persists and a repository override can be cleared", async 
       }[action],
     });
   });
+  const openAgent = async () => {
+    const agent = button("FlagQAI Agent");
+    if ((await agent.getAttribute("aria-expanded")) === "false")
+      await agent.click();
+  };
   await page.goto("/#model");
+  await openAgent();
   await toolbar.click();
   await button("Check GitHub CLI accounts").click();
   await button("@alice · GitHub CLI").click();
   await expect(toolbar).toContainText("@alice");
   await page.reload();
+  await openAgent();
   await expect(toolbar).toContainText("@alice");
   await toolbar.click();
   await expect(button("@alice · GitHub CLI")).toHaveAttribute(
@@ -335,12 +343,14 @@ test("browser default persists and a repository override can be cleared", async 
     project,
   );
   await page.reload();
+  await openAgent();
   await expect(toolbar).toContainText("@bob");
   await toolbar.click();
   await button("@alice · GitHub CLI").click();
   await toolbar.click();
   await button("Set @alice as repository default").click();
   await page.reload();
+  await openAgent();
   await expect(toolbar).toContainText("@alice");
   await toolbar.click();
   await button("Clear repository default · @alice").click();
@@ -350,7 +360,7 @@ test("browser default persists and a repository override can be cleared", async 
   ).toBe(true);
 });
 
-test("workspace header keeps commands separate from connection and account controls", async ({
+test("GitHub stays next to the Agent title and outside the workspace header", async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -365,13 +375,46 @@ test("workspace header keeps commands separate from connection and account contr
   });
   await page.goto("/#model");
   const header = page.locator(".fq-header");
+  const agent = page.getByRole("button", {
+    name: "FlagQAI Agent",
+    exact: true,
+  });
+  if ((await agent.getAttribute("aria-expanded")) === "false")
+    await agent.click();
   await expect(
     header.getByRole("button", { name: "GitHub accounts" }),
+  ).toHaveCount(0);
+  const identity = page.locator(".fq-agent-identity");
+  await expect(
+    identity.getByRole("button", { name: "GitHub accounts" }),
   ).toContainText("@engineering-workspace-administrator");
   for (const width of [
     1498, 1250, 1181, 1100, 1041, 960, 861, 800, 720, 520, 458, 370,
   ]) {
     await page.setViewportSize({ width, height: 850 });
+    await expect
+      .poll(
+        () =>
+          identity.evaluate((el) => {
+            const title = el
+              .querySelector(":scope > span")
+              .getBoundingClientRect();
+            const account = el.querySelector("button").getBoundingClientRect();
+            const panel = el.parentElement.getBoundingClientRect();
+            return (
+              account.width >= 64 &&
+              account.left >= title.right &&
+              account.right <= panel.right &&
+              account.top <= title.bottom &&
+              account.bottom >= title.top
+            );
+          }),
+        {
+          message: "Account fits beside title at " + width + "px",
+          timeout: 1800,
+        },
+      )
+      .toBe(true);
     await expect
       .poll(
         () =>

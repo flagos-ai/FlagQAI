@@ -22,7 +22,6 @@ import "./credentials.css";
 type Intent = { login?: string; title: string };
 type Props = {
   project: string;
-  toolbarOnly?: boolean;
   toolbarHost?: HTMLDivElement | null;
   session?: string;
   pr?: string;
@@ -34,7 +33,6 @@ type Props = {
   onChange?: (login: string) => void;
 };
 export function GitHubIdentity({
-  toolbarOnly,
   toolbarHost,
   session = "",
   project,
@@ -488,19 +486,20 @@ export function GitHubIdentity({
       }}
     >
       <span>
-        GitHub
-        {hasMenu && !checking && selected
-          ? " · @" + selected.login
-          : t(" accounts", " 账号")}
+        {hasMenu && !checking && selected ? (
+          <>
+            <b>GitHub · </b>@{selected.login}
+          </>
+        ) : (
+          <>
+            GitHub<b>{t(" accounts", " 账号")}</b>
+          </>
+        )}
       </span>
       {hasMenu && <UIIcon name="chevron" size={14} />}
     </button>
   );
-  const toolbar = toolbarOnly
-    ? toolbarButton
-    : toolbarHost
-      ? createPortal(toolbarButton, toolbarHost)
-      : null;
+  const toolbar = toolbarHost ? createPortal(toolbarButton, toolbarHost) : null;
   const label = (a: Identity) =>
     [registered.find((b) => b.id === a.id)?.alias, "@" + a.login, a.name]
       .filter(Boolean)
@@ -607,26 +606,24 @@ export function GitHubIdentity({
     return (
       <>
         {toolbar}
-        {!toolbarOnly && (
-          <button
-            type="button"
-            className="fq-github-button"
-            onClick={(event) => {
-              trigger.current = event.currentTarget;
-            }}
-            popoverTarget={id}
-            aria-expanded={expanded}
-            aria-label={t("GitHub account", "GitHub 账号")}
-            title={repo.repo}
-          >
-            {selected
-              ? "GitHub · @" + selected.login
-              : choices.length
-                ? t("Choose GitHub account", "选择 GitHub 账号")
-                : t("Connect GitHub", "连接 GitHub")}{" "}
-            ▾
-          </button>
-        )}
+        <button
+          type="button"
+          className="fq-github-button"
+          onClick={(event) => {
+            trigger.current = event.currentTarget;
+          }}
+          popoverTarget={id}
+          aria-expanded={expanded}
+          aria-label={t("GitHub account", "GitHub 账号")}
+          title={repo.repo}
+        >
+          {selected
+            ? "GitHub · @" + selected.login
+            : choices.length
+              ? t("Choose GitHub account", "选择 GitHub 账号")
+              : t("Connect GitHub", "连接 GitHub")}{" "}
+          ▾
+        </button>
         <div {...menuProps}>
           <small>
             {t("Next PR", "下一次 PR")} · {repo.repo}

@@ -544,11 +544,6 @@
   }
 }
 @media (min-width: 861px) {
-  .fq-workspace .fq-header-tools > .fq-github-host {
-    border-right: 1px solid var(--rule);
-    padding-right: 12px;
-    margin-right: 4px;
-  }
   .fq-workspace .fq-header-tools > .fq-panel-switches {
     border-right: 0;
     margin-right: 0;
@@ -726,7 +721,7 @@
     min-width: 24px;
     width: auto;
   }
-  .fq-workspace.fq-ui-controls .fq-header-tools .fq-theme-button:not(.fq-github-toolbar) {
+  .fq-workspace.fq-ui-controls .fq-header-tools .fq-theme-button {
     width: 25px;
     padding: 0;
   }

@@ -139,7 +139,6 @@ export function AgentPanel({
   sourceIndex,
   editorVisible,
   runFailure,
-  githubHost,
   layoutTools,
   name,
   source,
@@ -166,7 +165,6 @@ export function AgentPanel({
   sourceIndex: import("../hooks/useProjectIndex").SourceIndex;
   editorVisible?: boolean;
   runFailure?: import("../state/python-failure").PythonFailure | null;
-  githubHost?: HTMLDivElement | null;
   layoutTools?: React.ReactNode;
   name: string;
   source: string;
@@ -193,6 +191,7 @@ export function AgentPanel({
     pr?: string;
     prompt?: string;
   }>();
+  const [githubHost, setGithubHost] = useState<HTMLDivElement | null>(null);
   const [githubName, setGithubName] = useState("");
   const githubScope = JSON.stringify([project?.id, agent.session?.id]);
   useEffect(() => {
@@ -787,9 +786,10 @@ export function AgentPanel({
         className="fq-agent-session-controls fq-agent-header"
         aria-label="Agent controls"
       >
-        <span className="fq-agent-identity">
+        <div className="fq-agent-identity">
           <span>FlagQAI</span>
-        </span>
+          <div className="fq-github-host" ref={setGithubHost} />
+        </div>
         <button
           className={"fq-agent-connection-status " + (ready ? "available" : "")}
           disabled={agent.busy && agent.phase !== "connected"}
@@ -1064,14 +1064,17 @@ export function AgentPanel({
             }}
           />
         ) : (
-          githubIntent && (
-            <div className="fq-gh-hint" role="status">
-              {githubChinese
-                ? "请先打开 GitHub 仓库。"
-                : "Open a GitHub repository first."}
-              <button onClick={() => showGithub(undefined)}>×</button>
-            </div>
-          )
+          <>
+            <GitHubIdentity project="" toolbarHost={githubHost} />
+            {githubIntent && (
+              <div className="fq-gh-hint" role="status">
+                {githubChinese
+                  ? "请先打开 GitHub 仓库。"
+                  : "Open a GitHub repository first."}
+                <button onClick={() => showGithub(undefined)}>×</button>
+              </div>
+            )}
+          </>
         )}
         {(progress || experiment.enabled) && (
           <div
