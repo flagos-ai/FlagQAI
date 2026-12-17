@@ -91,3 +91,36 @@ test("circuit context follows the editor through synthesis, simulation and job r
   await button("Open source in Editor ↗").click();
   await expect(editor).toHaveValue(source);
 });
+
+test("circuit context follows edits without handing stale results to Run setup", async ({ page }) => {
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const context = page.getByRole("group", { name: "Run context" });
+  await page.goto("/#model");
+  await expect(context).toContainText("Current script");
+  await button("OpenQASM").click();
+  const editor = page.getByLabel("Quantum model code editor", { exact: true });
+  const code = await editor.inputValue();
+  expect(code).toContain("OPENQASM");
+  await button("Synthesis").click();
+  await button("Compile model →").click();
+  await expect(page).toHaveURL(/#program$/);
+  await button("Editor").click();
+  await expect(context).toContainText("Compiled");
+  const target = await context.locator(".fq-run-target").innerText();
+  await editor.fill(code + "// edited");
+  await expect(context).toContainText("Source changed");
+  await button("Synthesis").click();
+  await expect(context).toContainText(target);
+  await expect(context).toContainText("Previous circuit");
+  await expect(button("Run setup")).toBeDisabled();
+  await expect(button("View previous circuit")).toBeVisible();
+  await button("Editor").click();
+  await button("Run configuration").click();
+  await page.getByLabel("Execution circuit").selectOption({ index: 1 });
+  await expect(page.locator(".fq-snapshot-notice")).toBeVisible();
+  await button("Close run configuration").click();
+  await editor.fill(code);
+  await button("Synthesis").click();
+  await expect(button("Run setup")).toBeEnabled();
+  await expect(context).not.toContainText("Previous circuit");
+});

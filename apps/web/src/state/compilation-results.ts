@@ -40,8 +40,53 @@ export function circuitMatchesSource(
   state: WorkspaceState,
   program: WorkspaceState["programs"][number],
 ) {
+  if (circuitProject(state, program) !== state.project?.id) return false;
   return state.language === "python"
     ? program.origin?.language === "python" &&
+        program.origin.project?.id === state.editorLink?.project?.id &&
         pythonResultFreshness(program.origin, state) === "current"
     : program.origin?.language !== "python" && program.source === state.source;
+}
+
+// The editor and editor-linked Synthesis must agree on the runnable snapshot.
+// A matching name can surface history, but cannot authorize a handoff.
+export function editorCircuits(state: WorkspaceState, run?: PythonRun) {
+  const project = state.editorLink?.project;
+  const python = state.language === "python";
+  const related = state.programs.filter((program) => {
+    if (circuitProject(state, program) !== state.project?.id) return false;
+    const origin = program.origin;
+    if (!python)
+      return (
+        origin?.language !== "python" &&
+        (program.source === state.source ||
+          (!program.experiment && program.name === state.name))
+      );
+    return (
+      origin?.language === "python" &&
+      origin.project?.id === project?.id &&
+      (project
+        ? origin.project?.entry === project.path
+        : origin.source === state.source ||
+          (!!state.pythonRunId && origin.run_id === state.pythonRunId))
+    );
+  });
+  const matches = related.filter((program) =>
+    circuitMatchesSource(state, program),
+  );
+  const currentRun =
+    python &&
+    run &&
+    run.project?.id === project?.id &&
+    pythonResultFreshness(run, state) === "current"
+      ? run
+      : undefined;
+  const fresh =
+    currentRun && matches.find((p) => p.origin?.run_id === currentRun.id);
+  const current = fresh ?? matches[0];
+  const previous = current ? undefined : related[0];
+  const unverified =
+    previous?.origin?.language === "python" &&
+    pythonResultFreshness(previous.origin, state) === "unknown";
+  return { run: currentRun, current, fresh, previous, unverified };
 }

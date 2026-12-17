@@ -1,3 +1,4 @@
+import { RunContext, type RunBackend } from "./RunContext";
 import { SynthesisRunSetup } from "./SynthesisRunSetup";
 import { SynthesisOptimize } from "./SynthesisOptimize";
 import { hardwareError } from "../state/synthesis-hardware";
@@ -43,6 +44,7 @@ import { UIIcon } from "./UIIcon";
 import { useLocale } from "./Locale";
 
 export function SynthesisStudio({
+  backend,
   chooser,
   studio,
   state,
@@ -53,6 +55,7 @@ export function SynthesisStudio({
   blocked,
   inspectGate,
 }: {
+  backend: RunBackend;
   chooser: React.ReactNode;
   studio: Studio;
   state: WorkspaceState;
@@ -470,7 +473,12 @@ export function SynthesisStudio({
       >
         <div className="fq-synth-banner">
           <div className="fq-synth-intro">
-            <div className="fq-synth-breadcrumb">{chooser}</div>
+            <div className="fq-synth-breadcrumb">
+              {chooser}
+              <RunContext backend={backend} script={state.runHost ? undefined : py.environment?.transport ?? ""}>
+                {state.runHost && state.execution && <span>{state.execution.name}</span>}
+              </RunContext>
+            </div>
             <div className="fq-synth-name">
               <h1 title={name}>{name}</h1>{" "}
               {draft && (

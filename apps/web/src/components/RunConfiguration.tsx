@@ -1,3 +1,4 @@
+import { circuitMatchesSource } from "../state/compilation-results";
 import { ShotPicker } from "./ShotPicker";
 import { useSimulatorProfile } from "../hooks/useSimulatorProfile";
 import { ExecutionConfiguration } from "./ExecutionConfiguration";
@@ -157,6 +158,13 @@ export function RunConfiguration({
       <div className="ex-scroll">
         <div className="ex-source">
           <ExecutionCircuit state={state} dispatch={dispatch} />
+          {savedCircuit && !state.runHost && !circuitMatchesSource(state, savedCircuit) && (
+            <p role="status" className="fq-snapshot-notice">
+              {chinese
+                ? "所选快照与当前源码不匹配或无法核实。运行将使用此快照，不包含编辑器中的新修改。"
+                : "This snapshot could not be matched to the editor. Running it uses the saved circuit without your latest edits."}
+            </p>
+          )}
           {savedCircuit && (
             <section
               className="fq-execution-source"

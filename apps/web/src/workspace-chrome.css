@@ -840,3 +840,36 @@
 }
 .fq-agent-project strong { color: var(--ink); font-weight: 500; }
 .fq-agent-project span { border-inline-start: 1px solid var(--rule); padding-inline-start: 6px; }
+
+.fq-run-context,
+.fq-run-target {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+}
+.fq-run-context {
+  gap: 6px 10px;
+  flex-wrap: wrap;
+  max-width: 100%;
+  font-size: var(--label-text);
+  overflow-wrap: anywhere;
+}
+.fq-run-context strong {
+  color: var(--ui-warning);
+  font-weight: 600;
+}
+.fq-run-target > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 30ch;
+}
+.fq-run-target svg {
+  flex-shrink: 0;
+}
+.fq-workspace .ex-source .fq-snapshot-notice {
+  color: var(--ui-warning);
+  font-size: var(--control-text);
+  line-height: 1.5;
+}

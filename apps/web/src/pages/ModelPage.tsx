@@ -1,4 +1,5 @@
-import { circuitProject } from "../state/project-session";
+import { editorCircuits } from "../state/compilation-results";
+import { RunContext } from "../components/RunContext";
 import type { useComputeBackend } from "../hooks/useComputeBackend";
 import { useLocale } from "../components/Locale";
 import { repairGoal } from "../state/repair-loop";
@@ -591,7 +592,28 @@ export function ModelPage({
   };
   const remoteError =
     state.error?.source === state.source ? state.error.message : null;
-  const compiled = state.programs.find((p) => p.source === state.source && circuitProject(state, p) === state.project?.id);
+  const circuits = editorCircuits(state, python.run);
+  const compiled = circuits.current;
+  function runStatus() {
+    if (state.execution)
+      return (chinese ? "已选电路 · " : "Selected circuit · ") + state.execution.name;
+    if (isPython) {
+      if (syntax?.source === state.source && syntax.issue)
+        return tr("Python · Syntax error");
+      if (loadingRun) return chinese ? "正在加载…" : "Loading run…";
+      if (python.submitting) return chinese ? "正在启动…" : "Starting…";
+      if (circuits.run && circuits.run.status !== "completed")
+        return tr(circuits.run.status);
+      if (compiled) return chinese ? "已保存电路" : "Saved circuit available";
+      return circuits.run ? (chinese ? "脚本已完成" : "Script completed")
+        : (chinese ? "当前脚本" : "Current script");
+    }
+    if (compilingSource === state.source) return tr("Compiling…");
+    if (errors.length) return chinese ? `${errors.length} 个错误` : `${errors.length} errors`;
+    if (remoteError) return tr("Compilation failed");
+    if (compiled) return tr("Compiled");
+    return chinese ? "待编译" : "Not compiled";
+  }
   const agentLines = useMemo(() => {
     const latest = state.checkpoints?.[0];
     if (latest?.label === "AI edit") {
@@ -2105,22 +2127,17 @@ export function ModelPage({
             Ln {cursorLine + 1}, Col{" "}
             {selection.end - lineStarts[cursorLine] + 1}
           </span>
-          <span className="fq-run-state">
-            ●{" "}
-            {isPython
-              ? syntax?.source === state.source && syntax.issue
-                ? tr("Python · Syntax error")
-                : python.run?.source === state.source
-                  ? "Python · " + python.run.status
-                  : tr("Python · Ready to run")
-              : errors.length
-                ? `${errors.length} errors`
-                : remoteError
-                  ? tr("Compilation failed")
-                  : compiled
-                    ? tr("Compiled")
-                    : tr("Local checks passed · Not compiled")}
-          </span>
+          {!notebookEditor.active && !target && (
+            <RunContext
+              backend={backend}
+              script={isPython && !state.execution && !(runOpen && backend.targetPreview === "hardware")
+                ? python.environment?.transport ?? "" : undefined}
+              previous={!state.execution && !!circuits.previous}
+              unverified={circuits.unverified}
+            >
+              <span className="fq-run-state">{runStatus()}</span>
+            </RunContext>
+          )}
         </div>
         {!focus && (
           <>

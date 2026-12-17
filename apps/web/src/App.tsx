@@ -1199,6 +1199,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
           )}
           {synthInput && (
             <SynthesisPage
+              backend={backend}
               library={sidebar()}
               studio={studio}
               pythonWorkspace={python}

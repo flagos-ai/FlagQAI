@@ -1,3 +1,5 @@
+import { editorCircuits } from "../state/compilation-results";
+import { RunContext, type RunBackend } from "../components/RunContext";
 import { circuitProject } from "../state/project-session";
 import { SynthesisRunSetup } from "../components/SynthesisRunSetup";
 import { matchesStudioOutput } from "../state/studio-output";
@@ -22,30 +24,22 @@ export function synthesisSelection(
   py: PythonWorkspace,
 ) {
   const { input } = studio;
-  const { python, source } = input;
-  const project = input.recipe ? undefined : state.editorLink?.project;
-  const run =
-    python &&
-    py.run?.source === source &&
-    py.run.project?.id === project?.id &&
-    (!project || py.run.project?.entry === project.path)
-      ? py.run
-      : undefined;
+  if (!input.recipe) return editorCircuits(state, py.run);
+  const run = py.run?.source === input.source && !py.run.project ? py.run : undefined;
   const matches = state.programs.filter((program) =>
-    circuitProject(state, program) === state.project?.id && (python
-      ? program.origin?.language === "python" &&
-        program.origin.source === source &&
-        matchesStudioOutput(program, input.outputFile) &&
-        program.origin.project?.id === project?.id &&
-        (!project || program.origin.project?.entry === project.path)
-      : program.origin?.language !== "python" && program.source === source),
+    circuitProject(state, program) === state.project?.id &&
+    program.origin?.language === "python" &&
+    !program.origin.project &&
+    program.origin.source === input.source &&
+    matchesStudioOutput(program, input.outputFile),
   );
   const fresh = run && matches.find((p) => p.origin?.run_id === run.id);
   const current = fresh || studio.restoredProgram || matches[0];
-  return { run, fresh, current };
+  return { run, fresh, current, previous: undefined, unverified: false };
 }
 
 export function SynthesisPage({
+  backend,
   library,
   state,
   dispatch,
@@ -56,6 +50,7 @@ export function SynthesisPage({
   pythonWorkspace: py,
   projectBusy,
 }: {
+  backend: RunBackend;
   library: React.ReactNode;
   state: WorkspaceState;
   dispatch: React.Dispatch<WorkspaceAction>;
@@ -104,17 +99,18 @@ export function SynthesisPage({
   );
   const { input } = studio;
   const { python, source, highLevel } = input;
+  const { run, fresh, current, previous, unverified } = synthesisSelection(state, studio, py);
   // An edited recipe must not silently run the previous synthesis output.
   const previousInput = useRef(input);
   useEffect(() => {
     const previous = previousInput.current;
     previousInput.current = input;
     if (state.runHost === "synthesis" &&
-        (previous.source !== input.source || previous.outputFile !== input.outputFile)) {
+        (previous.source !== input.source || previous.outputFile !== input.outputFile ||
+          (!input.recipe && state.execution?.id !== current?.id))) {
       dispatch({ type: "close-run" });
     }
-  }, [input, state.runHost, dispatch]);
-  const { run, fresh, current } = synthesisSelection(state, studio, py);
+  }, [input, state.runHost, state.execution, current, dispatch]);
   const active = ["queued", "running"].includes(py.run?.status || "");
   const pending = python && (py.submitting || (active && !!run));
   const failed =
@@ -125,16 +121,11 @@ export function SynthesisPage({
     py.submitting ||
     active ||
     (!!py.selectedRunId && py.run?.id !== py.selectedRunId && !py.error);
-  const previous =
-    !python && !current
-      ? state.programs.find(
-          (program) => !program.experiment && circuitProject(state, program) === state.project?.id && program.name === state.name,
-        )
-      : undefined;
   const result = current || previous;
   if (input.recipe)
     return (
       <SynthesisStudio
+        backend={backend}
         chooser={chooser}
         studio={studio}
         state={state}
@@ -257,6 +248,14 @@ export function SynthesisPage({
             />
             <strong>{status}</strong>
           </div>
+          <RunContext
+            backend={backend}
+            previous={!!previous}
+            unverified={unverified}
+            script={python && !state.runHost ? py.environment?.transport ?? "" : undefined}
+          >
+            {state.runHost && state.execution && <span>{state.execution.name}</span>}
+          </RunContext>
           {fresh && !pending && (
             <span>
               {run?.experiments?.map((e) => e.filename).join(" · ")}
@@ -334,8 +333,11 @@ export function SynthesisPage({
             </header>
             {previous && (
               <p className="fq-synthesis-stale">
-                Source differs from the current model. These resources belong to
-                the previous compilation.
+                {unverified
+                  ? cn ? "无法核实项目依赖，请重新运行脚本。" : "Project dependencies could not be verified. Run the script again."
+                  : python
+                    ? cn ? "源码或依赖已更改，请重新运行脚本。" : "Source or dependencies changed. Run the script again."
+                    : cn ? "源码已修改，请重新编译。" : "Source differs from the current model. These resources belong to the previous compilation."}
               </p>
             )}
             {compiling && (
