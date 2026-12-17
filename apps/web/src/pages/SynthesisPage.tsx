@@ -184,7 +184,6 @@ export function SynthesisPage({
             {highLevel ? "FlagQuantum Synth" : python ? "Python" : "OpenQASM"}
           </small>
         </span>
-        <div className="push" />
         <button onClick={openModel}>
           {tr(python ? "Open Python in Editor" : "Open Editor")}
         </button>

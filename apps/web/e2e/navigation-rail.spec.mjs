@@ -135,3 +135,57 @@ test("navigation keeps the editor toolbar aligned with docked panels", async ({
   await agent.click();
   await checkRow(".fq-agent-header");
 });
+
+test("navigation keeps the command palette anchored across pages and docked Agent", async ({
+  page,
+}) => {
+  await page.route("**/api/{experiments,jobs}", (route) =>
+    route.fulfill({ json: [] }),
+  );
+  await page.goto("/#model");
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const palette = page.locator(".fq-command-launch");
+  const geometry = () =>
+    palette.evaluate((el) => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return [x, y, width, height].map(Math.round);
+    });
+  for (const width of [1440, 1024, 800, 720]) {
+    await page.setViewportSize({ width, height: 650 });
+    await button("Editor").click();
+    await expect(palette.locator("span")).toBeVisible();
+    const initial = await geometry();
+    for (const name of ["Synthesis", "Circuits", "Jobs"]) {
+      await button(name).click();
+      await expect(button(name)).toHaveAttribute("aria-current", "page");
+      expect(await geometry()).toEqual(initial);
+      if (name === "Synthesis") {
+        await expect(
+          page.locator(".fq-app > .fq-sidebar:not(.fq-agent-right)"),
+        ).toBeHidden();
+      }
+      if (name !== "Jobs") {
+        const bar = page.locator(
+          name === "Circuits" ? ".fq-circuit-header" : ".fq-synthesis-toolbar",
+        );
+        await expect(bar).toHaveCSS("height", "44px");
+        await expect(
+          bar.getByRole("button", { name: "Run setup" }),
+        ).toBeInViewport();
+      }
+    }
+    await button("Experiments").click();
+    const folders = page.locator(".fq-ex-hub .rc-folders button");
+    await expect(folders).toHaveCount(4);
+    const tops = await folders.evaluateAll((items) =>
+      items.map((el) => el.offsetTop),
+    );
+    expect(tops[0]).toEqual(tops[1]);
+    expect(tops[2]).toEqual(tops[3]);
+    await page.keyboard.press("Escape");
+    await button("FlagQAI Agent").click();
+    await expect(page.locator(".fq-agent-header")).toHaveCSS("height", "44px");
+    expect(await geometry()).toEqual(initial);
+    await button("FlagQAI Agent").click();
+  }
+});

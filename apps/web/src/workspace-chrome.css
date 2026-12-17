@@ -607,12 +607,6 @@
     background: var(--paper);
   }
 }
-@media (max-width: 860px) {
-  .fq-workspace .fq-command-slot {
-    flex: 0 0 32px;
-    margin-right: auto;
-  }
-}
 @media (max-width: 420px) {
   .fq-workspace .fq-command-slot { flex-basis: 24px; min-width: 24px; }
 }
@@ -633,11 +627,27 @@
   .fq-workspace .fq-panel-switches {
     display: none;
   }
+  /* Synthesis owns its program picker even when the sidebar switch is hidden. */
+  .fq-app.explorer-hidden:has(.fq-synthesis):not(.with-agent) {
+    grid-template-columns: var(--rail) minmax(0, 1fr) !important;
+  }
+  .fq-app.explorer-hidden:has(.fq-synthesis)
+    > :is(.fq-sidebar:not(.fq-agent-right), .fq-separator[aria-label="Resize left sidebar"]) {
+    display: none;
+  }
 }
 @media (min-width: 721px) and (max-width: 1150px) {
   .fq-workspace .fq-app.explorer-hidden:not(.with-agent):not(:has(:where(.fq-model-workspace,.fq-program-workspace).focused)) {
     grid-template-columns: var(--rail) minmax(0, 1fr) !important;
   }
+}
+/* Keep the command palette anchored when individual panel controls disappear. */
+.fq-header-tools > .fq-panel-switches {
+  box-sizing: content-box;
+  flex: 0 0 62px;
+}
+.fq-header-tools > .fq-panel-switches:empty {
+  visibility: hidden;
 }
 .fq-panel-switches {
   display: flex;
@@ -708,10 +718,8 @@
   }
 }
 @media (max-width: 1080px) {
-  .fq-workspace:has(.fq-app.with-agent) .fq-panel-switches button:first-child,
-  .fq-workspace:has(.fq-app.with-agent)
-    .fq-panel-switches:not(:has(button:nth-child(2))) {
-    display: none;
+  .fq-workspace:has(.fq-app.with-agent) .fq-panel-switches button:first-child {
+    visibility: hidden;
   }
   .fq-restore-ssh span {
     max-width: 9vw;

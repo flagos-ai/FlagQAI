@@ -860,21 +860,21 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
         )}
         <div className="fq-header-tools" ref={toolsHost}>
           {!sshActive && <>
-          {panels && (
-            <div className="fq-panel-switches">
+          <div className="fq-panel-switches">
+            {panels && (
               <button aria-label={sideLabel} aria-pressed={!explorerHidden}
                 title={sideLabel + " (" + mod + "B)"} onClick={() => setExplorerHidden(!explorerHidden)}>
                 <UIIcon name="projectPanel" size={17} />
               </button>
-              {!notebookEditor.active && (
-                <button aria-label={cn ? "底部面板" : "Bottom panel"} aria-pressed={panelOpen}
-                  title={(cn ? "底部面板" : "Bottom panel") + " (" + mod + "J)"}
-                  onClick={() => { study.setOpen(false); collapsePanel(panelOpen); }}>
-                  <UIIcon name="bottomPanel" size={17} />
-                </button>
-              )}
-            </div>
-          )}
+            )}
+            {panels && !notebookEditor.active && (
+              <button aria-label={cn ? "底部面板" : "Bottom panel"} aria-pressed={panelOpen}
+                title={(cn ? "底部面板" : "Bottom panel") + " (" + mod + "J)"}
+                onClick={() => { study.setOpen(false); collapsePanel(panelOpen); }}>
+                <UIIcon name="bottomPanel" size={17} />
+              </button>
+            )}
+          </div>
           {editorSync.reviews.available && (
             <button
               className="fq-disk-launch"

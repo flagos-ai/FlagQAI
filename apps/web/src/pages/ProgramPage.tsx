@@ -128,6 +128,7 @@ export function ProgramPage({
           )}
           <div className="push" />
           <button
+            aria-label={tr("Info")}
             aria-pressed={showInfo}
             aria-expanded={showInfo}
             aria-controls="fq-program-info-panel"
@@ -141,11 +142,11 @@ export function ProgramPage({
             }}
           >
             <UIIcon name="info" size={14} />
-            {tr("Info")}
+            <span className="fq-circuit-action-label">{tr("Info")}</span>
           </button>
-          <button onClick={() => setReference("")}>
+          <button aria-label={tr("Gate reference")} title={tr("Gate reference")} onClick={() => setReference("")}>
             <UIIcon name="book" size={14} />
-            {tr("Gate reference")}
+            <span className="fq-circuit-action-label">{tr("Gate reference")}</span>
           </button>
           <button
             disabled={!program}

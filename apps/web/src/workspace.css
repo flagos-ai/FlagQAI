@@ -7876,8 +7876,21 @@ body,
   gap: 6px;
   flex-wrap: wrap;
 }
+.fq-visualizer > .fq-circuit-header {
+  container: circuit-actions / inline-size;
+}
+@container circuit-actions (max-width: 660px) {
+  .fq-circuit-action-label,
+  .fq-circuit-header > .fq-experiment-time {
+    display: none;
+  }
+}
 .fq-circuit-header .fq-circuit-name {
-  flex: 1 1 140px;
+  flex: 1 1 76px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 12px;
 }
 .fq-circuit-header > .push {

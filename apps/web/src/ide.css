@@ -94,11 +94,6 @@
   font: inherit;
   font-size: 11px;
 }
-@media (max-width: 860px) {
-  .fq-command-launch :is(kbd, span) {
-    display: none;
-  }
-}
 @media (max-width: 720px) {
   .fq-workspace .fq-app.with-agent:not(:has(:where(.fq-model-workspace,.fq-program-workspace).focused)) {
     grid-template-columns: var(--rail) minmax(0, 1fr) !important;
