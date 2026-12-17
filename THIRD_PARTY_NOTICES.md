@@ -51,3 +51,8 @@ tokens are rendered as React elements without executing HTML.
 The optional Web formula renderer uses KaTeX 0.19.1 and its bundled fonts
 (MIT; Khan Academy and contributors). Its full license is included in
 apps/web/public/THIRD_PARTY_LICENSES.txt; CSS and fonts are served locally.
+
+The optional Studio compiler patch modifies [FlagQuantum](https://github.com/flagos-ai/FlagQuantum/tree/0c88d5af9cd1f9dd0d39dca8d54309199c81c086)
+by the FlagQuantum Team under the [Apache License 2.0](LICENSE). Modified
+files are marked in the patch. The SDK is supplied separately and is not
+included in the native CLI package.

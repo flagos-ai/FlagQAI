@@ -39,13 +39,17 @@ export default defineConfig({
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
-  webServer: hosts.map((host) => ({
+  webServer: hosts.map((host, index) => ({
     command: "node scripts/agent-protocol-fixture.mjs",
     url: baseURL(host) + "/api/python/environment",
     timeout: 60000,
     reuseExistingServer: false,
     env: {
       ...host,
+      // Keep the workspace and workbench servers on the unmodified SDK.
+      ...(groups[index]?.name === "studio" && process.env.FQ_STUDIO_SDK
+        ? { PYTHONPATH: process.env.FQ_STUDIO_SDK }
+        : {}),
       FQ_TEST_REPAIR: "1",
       FQ_TEST_CONTROL: "1",
       FQ_TEST_RECOVERY: "1",

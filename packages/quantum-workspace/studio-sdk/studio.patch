@@ -1,0 +1,498 @@
+--- a/flagquantum/compiler/_construction/codegen/arithmetic.py
++++ b/flagquantum/compiler/_construction/codegen/arithmetic.py
+@@ -1,3 +1,4 @@
++# Modified by FlagQAI Studio for source tracking and hardware targets.
+ """Exact arithmetic with retained or dependency-aware cleanup/recomputation.
+
+ Only verified unsigned expressions enter here. Both schedules compute into an
+@@ -12,6 +13,7 @@
+ from dataclasses import dataclass, field, replace
+ from typing import Literal
+
++from .origins import emitted, reversed_gate
+ from ....core.ir import CircuitIR, Instruction
+ from ..._hybrid.model import INDEX, HybridProgram, Operation, ValueId
+ from ..._hybrid.verifier import Diagnostic, HybridVerificationError
+@@ -127,7 +129,7 @@
+         candidate,
+         circuit=replace(
+             candidate.circuit,
+-            instructions=tuple(reversed(candidate.circuit.instructions)),
++            instructions=tuple(reversed_gate(g) for g in reversed(candidate.circuit.instructions)),
+         ),
+         events=events,
+         recomputations=(
+@@ -301,7 +303,7 @@
+         peak = max(peak, len(occupied))
+         return result
+
+-    def emit(gates: Iterable[Instruction], op: Operation) -> int:
++    def emit(gates: Iterable[Instruction], op: Operation, action: str = "compute") -> int:
+         start = len(instructions)
+         for gate in gates:
+             if len(instructions) >= max_operations:
+@@ -310,7 +312,7 @@
+                     "compute/uncompute exceeds operation budget",
+                     op,
+                 )
+-            instructions.append(gate)
++            instructions.append(emitted(gate, op, action))
+         return len(instructions) - start
+
+     def bound(key: ValueId) -> int:
+@@ -522,7 +524,7 @@
+                     _fail("lowering.operations", "inverse exceeds operation budget", op)
+                 buffered.append(gate)
+             gates = reversed(buffered)
+-        count = emit(gates, op)
++        count = emit(gates, op, "uncompute" if inverse else "compute")
+         if len(events) >= 100_000:
+             _fail(
+                 "lowering.schedule.budget",
+@@ -620,7 +622,9 @@
+         )
+         # Invert the actual selected prefix, including its earlier cleanups and
+         # physical rebindings. Preparation is composed later, outside this U.
+-        emit(reversed(prefix), block.operations[-1])
++        if len(instructions) + len(prefix) > max_operations:
++            _fail("lowering.operations", "phase inverse exceeds operation budget", block.operations[-1])
++        instructions.extend(reversed_gate(gate) for gate in reversed(prefix))
+         for event in reversed(forward_events):
+             action: Literal["compute", "uncompute"] = (
+                 "uncompute" if event.action == "compute" else "compute"
+@@ -663,7 +667,7 @@
+             events.append(
+                 ScheduleEvent("compute", returned, (), scratch, len(occupied), count)
+             )
+-            count = emit(reversed(prefix), final)
++            count = emit(reversed(prefix), final, "uncompute")
+             events.append(
+                 ScheduleEvent("uncompute", returned, (), scratch, len(occupied), count)
+             )
+--- /dev/null
++++ b/flagquantum/compiler/_construction/codegen/origins.py
+@@ -0,0 +1,85 @@
++"""Collect source sites per candidate without changing arithmetic proof inputs."""
++# Modified by FlagQAI Studio for source tracking and hardware targets.
++
++from contextlib import contextmanager
++from contextvars import ContextVar
++from dataclasses import replace
++
++from ..._origins import ORIGINS
++
++# Track emitted objects, not instruction equality: two identical H gates can
++# come from different lines. Hold references until the candidate is sealed.
++_active = ContextVar("construction_sites", default=None)
++
++
++@contextmanager
++def capture_sites():
++    sites = {}
++    token = _active.set(sites)
++    try:
++        yield sites
++    finally:
++        _active.reset(token)
++
++
++def emitted(gate, op, action="compute", *, enclosing=False):
++    sites = _active.get()
++    if sites is None or op.location is None:
++        return gate
++    if id(gate) in sites:
++        if enclosing:
++            return gate
++        gate = replace(gate)
++    operation = op.attributes["gate"] if op.name == "qreg.gate" else op.name
++    sites[id(gate)] = (gate, op.location, operation, action)
++    return gate
++
++
++def reversed_gate(gate, inverse=None):
++    sites = _active.get()
++    if sites is None or id(gate) not in sites:
++        return gate if inverse is None else inverse
++    _, location, operation, action = sites[id(gate)]
++    inverse = replace(gate) if inverse is None else inverse
++    sites[id(inverse)] = (inverse, location, operation,
++                          "compute" if action == "uncompute" else "uncompute")
++    return inverse
++
++
++def annotate_source(circuit, sites, registers, preparation_count):
++    nodes = {}
++    instructions = []
++    for index, gate in enumerate(circuit.instructions):
++        if index < preparation_count:
++            # Preparation precedes the user's main() and has no statement there.
++            instructions.append(replace(gate, metadata={
++                **gate.metadata, "flagquantum.synthesis.generated": "input_preparation"
++            }))
++            continue
++        site = sites.get(id(gate))
++        if site:
++            _, location, operation, action = site
++            key = (location, operation, action)
++            if key not in nodes:
++                nodes[key] = dict(id=f"s{len(nodes)}", label=operation, operation=operation,
++                                  line=location.line, column=location.column, action=action)
++            gate = replace(gate, metadata={**gate.metadata, ORIGINS: (nodes[key]["id"],)})
++        instructions.append(gate)
++    if not nodes:
++        return circuit
++    manifest = {"schema": "flagquantum.synthesis-source.v1",
++                "nodes": tuple(nodes.values()), "registers": dict(registers)}
++    # Preserve the actual pre-target sequence. Do not serialize matrices,
++    # tensor objects, or symbolic values as if they were scalar gates.
++    if len(instructions) <= 2000 and all(
++        gate.matrix is None and all(type(v) in (int, float) for v in gate.params.values())
++        for gate in instructions
++    ):
++        manifest["logical_gates"] = tuple(
++            {"name": gate.name, "wires": gate.wires, "params": dict(gate.params),
++             "source_ids": gate.metadata.get(ORIGINS, ()),
++             "preparation": index < preparation_count}
++            for index, gate in enumerate(instructions)
++        )
++    return replace(circuit, instructions=tuple(instructions),
++                   metadata={**circuit.metadata, "flagquantum.synthesis": manifest})
+--- a/flagquantum/compiler/_construction/codegen/registers.py
++++ b/flagquantum/compiler/_construction/codegen/registers.py
+@@ -1,3 +1,4 @@
++# Modified by FlagQAI Studio for source tracking and hardware targets.
+ """Compose fresh-register effects with the existing arithmetic scheduler.
+
+ All declared output storage stays live. Arithmetic and phase segments clean their
+@@ -37,6 +38,7 @@
+     unitary_matrix,
+     verify_register_program,
+ )
++from .origins import emitted
+ from .arithmetic import (
+     ArithmeticCandidate,
+     BoundArithmetic,
+@@ -742,7 +744,7 @@
+             gates = (*flips, *gates, *reversed(flips))
+         if len(instructions) + len(gates) > max_operations:
+             _fail("lowering.operations", "whole program exceeds operation budget", op)
+-        instructions.extend(gates)
++        instructions.extend(emitted(gate, op, enclosing=True) for gate in gates)
+         if op.name == "qreg.release":
+             live_locals.remove(op.operands[1].id)
+         if op.name in {"qreg.release", "qreg.unitary_call"}:
+--- a/flagquantum/compiler/_construction/scheduling/selection.py
++++ b/flagquantum/compiler/_construction/scheduling/selection.py
+@@ -1,4 +1,5 @@
+ """Finite, deterministic selection of checked target circuits."""
++# Modified by FlagQAI Studio for source tracking and hardware targets.
+
+ from collections.abc import Callable, Mapping, Sequence
+ from dataclasses import dataclass, field, replace
+@@ -14,6 +15,7 @@
+ from ..._hybrid.verifier import Diagnostic, HybridVerificationError
+ from ...optimization.resource_estimation import ResourceEstimate, estimate_resources
+ from ..codegen.arithmetic import ArithmeticCandidate, BoundArithmetic, Schedule
++from ..codegen.origins import annotate_source, capture_sites
+ from ..codegen.boolean import BooleanCandidateError
+ from ..codegen.register_expansion import expand_register_calls
+ from ..codegen.registers import RegisterCandidate, schedule_register_program
+@@ -456,7 +458,8 @@
+             complete = False
+         else:
+             try:
+-                arithmetic = build_candidate()
++                with capture_sites() as sites:
++                    arithmetic = build_candidate()
+                 # Contiguous fresh pool: trim unused trailing capacity, not costs.
+                 circuit = replace(
+                     arithmetic.circuit,
+@@ -469,6 +472,7 @@
+                 source = replace(
+                     circuit, instructions=(*preparation, *circuit.instructions)
+                 )
++                source = annotate_source(source, sites, mapping, len(preparation))
+                 source_identity = source.content_hash
+                 product = products.get(source_identity)
+                 if product is None:
+--- /dev/null
++++ b/flagquantum/compiler/_origins.py
+@@ -0,0 +1,23 @@
++"""Gate provenance shared by synthesis and exact circuit rewrites."""
++# Modified by FlagQAI Studio for source tracking and hardware targets.
++
++ORIGINS = "flagquantum.synthesis.origins"
++GENERATED = "flagquantum.synthesis.generated"
++
++
++def combined_metadata(gates):
++    """Preserve pass annotations, joining origins only for actual fusions."""
++    metadata = gates[0].metadata
++    if not any(ORIGINS in gate.metadata or GENERATED in gate.metadata for gate in gates):
++        return metadata
++    merged = dict(metadata)
++    keys = {}
++    for gate in gates:
++        origins = gate.metadata.get(ORIGINS)
++        if isinstance(origins, (tuple, list)):
++            keys.update((key, None) for key in origins if isinstance(key, str))
++        if GENERATED in gate.metadata:
++            merged[GENERATED] = gate.metadata[GENERATED]
++    if keys:
++        merged[ORIGINS] = tuple(keys)
++    return merged
+--- a/flagquantum/compiler/optimization/canonicalization.py
++++ b/flagquantum/compiler/optimization/canonicalization.py
+@@ -1,4 +1,5 @@
+ """Canonical circuit rewrites and their shared opcode facts."""
++# Modified by FlagQAI Studio for source tracking and hardware targets.
+
+ from __future__ import annotations
+
+@@ -8,6 +9,7 @@
+ from types import MappingProxyType
+ from typing import Any, cast
+
++from .._origins import combined_metadata
+ from ...core.ir import CircuitIR, Instruction
+
+ # The opcodes the pipeline treats as their own inverse. `i` is deliberately absent
+@@ -261,7 +263,8 @@
+             else:
+                 program.rewrite(
+                     position,
+-                    _replace_param(previous, param_name, merged_value),
++                    replace(_replace_param(previous, param_name, merged_value),
++                            metadata=combined_metadata((previous, instruction))),
+                 )
+         else:
+             program.append(instruction)
+--- a/flagquantum/compiler/optimization/one_qubit_optimization.py
++++ b/flagquantum/compiler/optimization/one_qubit_optimization.py
+@@ -1,3 +1,4 @@
++# Modified by FlagQAI Studio for source tracking and hardware targets.
+ """Collapse a same-qubit run of single-qubit gates into one exact instruction.
+
+ `pipeline` already removes identities, cancels self-inverse pairs, and adds up
+@@ -86,6 +87,7 @@
+ from dataclasses import replace
+ from typing import Any
+
++from .._origins import combined_metadata
+ from ...core.ir import CircuitIR, Instruction
+ from ...core.operator_schema import canonical_opcode
+ from .one_qubit_synthesis import (
+@@ -431,7 +433,7 @@
+     replacement = _emit(
+         product,
+         qubit=instructions[0].wires[0],
+-        metadata=instructions[0].metadata,
++        metadata=combined_metadata(instructions),
+     )
+     if preserve_u3 and all(item.name == "u3" for item in instructions):
+         # Preserve an already universal U vocabulary through Runtime's normal
+--- a/flagquantum/compiler/optimization/two_qubit_optimization.py
++++ b/flagquantum/compiler/optimization/two_qubit_optimization.py
+@@ -1,3 +1,4 @@
++# Modified by FlagQAI Studio for source tracking and hardware targets.
+ """Collapse a block over one ordered qubit pair into one exact gate.
+
+ `pipeline` already removes identities, cancels self-inverse and declared inverse
+@@ -84,6 +85,7 @@
+ from dataclasses import replace
+ from typing import Any
+
++from .._origins import combined_metadata
+ from ...core.ir import CircuitIR, Instruction
+ from ...core.operator_schema import (
+     OPERATOR_SCHEMAS,
+@@ -797,7 +799,7 @@
+         positions: Sequence[int], pair: tuple[int, ...]
+     ) -> tuple[Instruction, ...] | None:
+         instructions = [output[position] for position in positions]
+-        metadata = instructions[0].metadata
++        metadata = combined_metadata(instructions)
+         key = _block_key(instructions, pair)
+         if key is not None and key in replacements:
+             cached = replacements[key]
+--- a/flagquantum/compiler/topology/routing_emission.py
++++ b/flagquantum/compiler/topology/routing_emission.py
+@@ -1,8 +1,10 @@
+ """Emit routed CircuitIR instructions, restore layouts and record routing evidence."""
++# Modified by FlagQAI Studio for source tracking and hardware targets.
+
+ from __future__ import annotations
+
+ from dataclasses import replace
++from .._origins import ORIGINS
+ from typing import Any
+
+ from ...core.ir import CircuitIR, Instruction
+@@ -30,6 +32,8 @@
+         name="swap",
+         wires=(left, right),
+         metadata={
++            **({ORIGINS: source.metadata[ORIGINS]}
++               if phase == "forward" and ORIGINS in source.metadata else {}),
+             "routed_from": source.name,
+             "routing_strategy": strategy,
+             "routing_phase": phase,
+--- a/flagquantum/services/synthesis.py
++++ b/flagquantum/services/synthesis.py
+@@ -1,4 +1,5 @@
+ """Constrained synthesis workflow composing Compiler and checked Runtime APIs."""
++# Modified by FlagQAI Studio for source tracking and hardware targets.
+
+ from __future__ import annotations
+
+@@ -403,19 +404,72 @@
+ _LINE_BASIS = ("x", "h", "s", "sdg", "t", "tdg", "ry", "rz", "cx", "u3", "swap")
+
+
++_Topology = Literal["line", "ring", "grid"] | tuple[tuple[int, int], ...] | None
++
++
++def _couplings(position: int, maximum: int, topology: _Topology) -> tuple[CouplingMap, ...]:
++    """Build width-specific undirected targets. Never silently disable routing."""
++    if topology is None:
++        return ()
++    from builtins import max
++
++    start = max(1, position)
++    if start > maximum:
++        raise ValueError("input registers exceed the construction budget")
++    widths = range(start, maximum + 1)
++    if topology == "line":
++        return tuple(CouplingMap.line(n) for n in widths)
++    if topology == "ring":
++        return tuple(CouplingMap.ring(n) for n in widths)
++    if topology == "grid":
++        from math import isqrt
++
++        def grid(n: int) -> CouplingMap:
++            columns = isqrt(n - 1) + 1
++            edges = [(i - 1, i) for i in range(1, n) if i % columns]
++            edges.extend((i - columns, i) for i in range(columns, n))
++            return CouplingMap(n, edges)
++
++        return tuple(grid(n) for n in widths)
++    if not isinstance(topology, tuple) or not topology or len(topology) > 32640:
++        raise ValueError("expected line, ring, grid or a tuple of undirected edges")
++    adjacency: dict[int, set[int]] = {}
++    for edge in topology:
++        if (not isinstance(edge, tuple) or len(edge) != 2 or edge[0] == edge[1]
++                or any(type(q) is not int or not 0 <= q < 256 for q in edge)):
++            raise ValueError("invalid coupling edge")
++        a, b = edge
++        adjacency.setdefault(a, set()).add(b)
++        adjacency.setdefault(b, set()).add(a)
++    size = max(adjacency) + 1
++    profiles = []
++    for n in range(1, size + 1):
++        reached, stack = {0}, [0]
++        while stack:
++            for q in adjacency.get(stack.pop(), ()):
++                if q < n and q not in reached:
++                    reached.add(q)
++                    stack.append(q)
++        if len(reached) != n:
++            if n == size:
++                raise ValueError("custom graph must connect all qubits starting at 0")
++            continue
++        if start <= n <= maximum:
++            profiles.append(CouplingMap(n, ((a, b) for a, b in topology if max(a, b) < n)))
++    if not profiles:
++        raise ValueError("no connected device prefix fits the input registers and budget")
++    return tuple(profiles)
++
++
+ def _target(
+     position: int,
+     budget: ConstructionBudget,
+     basis: tuple[str, ...] | None,
+-    topology: Literal["line"] | None,
++    topology: _Topology,
+ ) -> Target:
+     return Target(
+         basis=basis,
+-        couplings=(
+-            tuple(CouplingMap.line(n) for n in range(position, budget.qubits + 1))
+-            if topology == "line"
+-            else ()
+-        ),
++        couplings=_couplings(position, budget.qubits, topology),
+         optimize=topology is None,
+         restore_layout=topology is None,
+     )
+@@ -436,7 +490,7 @@
+     construction_budget: ConstructionBudget = _DEFAULT_BUDGET,
+     objective: Literal["width", "depth"] = "width",
+     basis: Iterable[str] | None = None,
+-    topology: Literal["line"] | None = None,
++    topology: _Topology = None,
+     preparation: CircuitIR | None = None,
+     preparation_map: Mapping[str, Sequence[int]] | None = None,
+     source_format: None = None,
+@@ -490,7 +544,7 @@
+     construction_budget: ConstructionBudget = _DEFAULT_BUDGET,
+     objective: Literal["width", "depth"] = "width",
+     basis: Iterable[str] | None = None,
+-    topology: Literal["line"] | None = None,
++    topology: _Topology = None,
+     preparation: None = None,
+     preparation_map: None = None,
+     source_format: Literal["qmod"],
+@@ -517,7 +571,7 @@
+     construction_budget: ConstructionBudget = _DEFAULT_BUDGET,
+     objective: Literal["width", "depth"] = "width",
+     basis: Iterable[str] | None = None,
+-    topology: Literal["line"] | None = None,
++    topology: _Topology = None,
+     preparation: None = None,
+     preparation_map: None = None,
+     source_format: Literal["qmod"] | None = None,
+@@ -544,7 +598,7 @@
+     construction_budget: ConstructionBudget = _DEFAULT_BUDGET,
+     objective: Literal["width", "depth"] = "width",
+     basis: Iterable[str] | None = None,
+-    topology: Literal["line"] | None = None,
++    topology: _Topology = None,
+     preparation: None = None,
+     preparation_map: None = None,
+     source_format: None = None,
+@@ -570,7 +624,7 @@
+     construction_budget: ConstructionBudget = _DEFAULT_BUDGET,
+     objective: Literal["width", "depth"] = "width",
+     basis: Iterable[str] | None = None,
+-    topology: Literal["line"] | None = None,
++    topology: _Topology = None,
+     preparation: CircuitIR | None = None,
+     preparation_map: Mapping[str, Sequence[int]] | None = None,
+     source_format: Literal["qmod"] | None = None,
+@@ -673,7 +727,7 @@
+     construction_budget: ConstructionBudget = _DEFAULT_BUDGET,
+     objective: Literal["width", "depth"] = "width",
+     basis: Iterable[str] | None = None,
+-    topology: Literal["line"] | None = None,
++    topology: _Topology = None,
+     preparation: CircuitIR | None = None,
+     preparation_map: Mapping[str, Sequence[int]] | None = None,
+     source_format: Literal["qmod"] | None = None,
+@@ -703,8 +757,6 @@
+     )
+     if not isinstance(construction_budget, ConstructionBudget):
+         raise TypeError("construction_budget must be ConstructionBudget")
+-    if topology not in {None, "line"}:
+-        raise ValueError("the admitted topology profiles are logical (None) and line")
+     if objective not in {"width", "depth"}:
+         raise ValueError("objective must be width or depth")
+     ExecutionOptions(memory_limit_bytes=memory_limit_bytes)
+@@ -715,7 +767,7 @@
+     if not isinstance(functions, Sequence) or isinstance(functions, (str, bytes)):
+         raise TypeError("functions must be a sequence of Python definitions")
+     selected_basis = (
+-        (_LINE_BASIS if topology == "line" else None)
++        (_LINE_BASIS if topology is not None else None)
+         if basis is None
+         else require_basis(basis)
+     )
