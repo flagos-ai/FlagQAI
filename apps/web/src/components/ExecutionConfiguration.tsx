@@ -20,13 +20,11 @@ export function ExecutionConfiguration({
   profile,
   target,
   busy,
-  transport,
 }: {
   hardware: ReturnType<typeof useComputeBackend>["hardware"];
   profile: ReturnType<typeof useSimulatorProfile>;
   target: string;
   busy: boolean;
-  transport?: string;
 }) {
   const { selection, draft, device, edit, error, checking, available, retry } =
     profile;
@@ -204,7 +202,7 @@ export function ExecutionConfiguration({
           >
             <legend>Configure next run</legend>
             <label>
-              Compute
+              Device
               <select
                 aria-label="Compute device"
                 value={draft.device}
@@ -226,14 +224,15 @@ export function ExecutionConfiguration({
                   >
                     {value.disabled
                       ? value.label
-                      : (value.id === "cpu" ? "PyTorch CPU" : value.label) +
-                        (transport ? " · " + transport : "")}
+                      : value.id === "cpu"
+                        ? "PyTorch CPU"
+                        : value.label}
                   </option>
                 ))}
               </select>
             </label>
             <label>
-              Simulation method
+              Method
               <select
                 aria-label="Simulation method"
                 value={draft.method}

@@ -623,6 +623,16 @@ export function SynthesisStudio({
               </button>
             )}
             <div className="push" />
+              {result && (
+                <button
+                  disabled={blocked || !result.source.trim()}
+                  title={cn ? "配置已保存的电路，不提交任务" : "Configure the saved circuit without submitting"}
+                  onClick={() => dispatch({ type: "prepare-synthesis-run", program: result })}
+                >
+                  <UIIcon name="play" size={13} />
+                  {cn ? "运行配置" : "Run setup"}
+                </button>
+              )}
             {result && (
               <button
                 title={cn ? "打开电路" : "Open circuit"}

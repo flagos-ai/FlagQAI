@@ -1117,6 +1117,7 @@ export function ModelPage({
               aria-pressed={!notebookEditor.active && isPython}
               onClick={() => {
                 onNotebookEditorChange({ ...notebookEditor, active: false });
+                if (runOpen && !isPython && !state.execution && backend.targetPreview === "simulator") setRunOpen(false);
                 dispatch({ type: "language", language: "python" });
               }}
             >
@@ -2396,9 +2397,6 @@ export function ModelPage({
           <Separator label="Resize configuration" reverse value={runWidth} onChange={resizeRun} min={288} max={480} initial={320} />
           <RunConfiguration
             python={{
-              run: runCurrent,
-              disabled: !canRun || !!codePreview,
-              save: !!needsProjectSave,
               transport: python.environment?.transport,
               openEnvironment: () => {
                 setRunOpen(false);

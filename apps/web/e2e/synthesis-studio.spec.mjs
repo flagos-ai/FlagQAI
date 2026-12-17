@@ -758,3 +758,36 @@ test("synthesis studio compares multiple chips and applies a lower cost placemen
   await btn("Swap plans").click();
   await expect(diff.locator("article").first()).toContainText("FakePittsburgh");
 });
+
+test("Synthesis handoff opens the saved output without replacing the draft or submitting", async ({
+  page,
+}, info) => {
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const draft = "print('keep this draft')";
+  await page.goto("/#model");
+  const editor = page.getByRole("textbox", {
+    name: "Quantum model code editor",
+  });
+  await editor.fill(draft);
+  await button("Synthesis").click();
+  await button("Programs").click();
+  await page
+    .locator(".fq-synth-config")
+    .getByRole("button", { name: /Fourier transform/ })
+    .click();
+  await button("Synthesize circuit").click();
+  await expect(button("Run setup")).toBeEnabled({ timeout: 35000 });
+  const jobs = async () =>
+    (await (await page.request.get("/api/jobs")).json()).map((j) => j.id);
+  const before = await jobs();
+  await button("Run setup").click();
+  await expect(page).toHaveURL(/#execution$/);
+  await expect(page.getByLabel("Execution circuit")).not.toHaveValue("");
+  await expect(page.getByLabel("Execution source")).toContainText("4 qubits");
+  await expect(editor).toHaveValue(draft);
+  await expect(button("Run simulation")).toBeEnabled({ timeout: 20000 });
+  await page
+    .locator(".ex-inspector")
+    .screenshot({ path: info.outputPath("handoff.png") });
+  expect(await jobs()).toEqual(before);
+});

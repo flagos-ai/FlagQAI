@@ -116,3 +116,17 @@ test("pending execution never defaults to draft and a restored rerun preserves e
     undefined,
   );
 });
+
+test("a restored synthesis output replaces a prior selection without changing the editor or starting a job", () => {
+  const state = { ...fixture(), page: "synthesis", pendingCircuitId: "old" };
+  const program = { ...state.programs[1], id: "restored" };
+  const action = { type: "prepare-synthesis-run", program };
+  const next = workspaceReducer(state, action);
+  assert.equal(next.page, "execution");
+  assert.equal(next.execution, program);
+  assert.equal(next.pendingCircuitId, undefined);
+  for (const key of ["source", "language", "undo", "programs", "jobs", "shots", "seed"])
+    assert.equal(next[key], state[key]);
+  const busy = { ...state, busy: true };
+  assert.equal(workspaceReducer(busy, action), busy);
+});

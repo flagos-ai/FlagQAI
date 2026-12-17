@@ -4386,8 +4386,8 @@ test("Execution separates common settings from advanced options without losing s
     .getByRole("region", { name: "Compute backend", exact: true })
     .locator("details")
     .filter({ has: page.getByText("Device information", { exact: true }) });
-  const shots = execution.getByRole("spinbutton", {
-    name: "Num Shots",
+  const shots = execution.getByRole("combobox", {
+    name: "Shots",
     exact: true,
   });
   const seed = execution.getByRole("spinbutton", {
@@ -4507,9 +4507,9 @@ test("Execution separates common settings from advanced options without losing s
   await page.getByRole("button", { name: "Run again", exact: true }).click();
   await circuit.selectOption("");
   await expect(submit).toHaveCount(0);
-  await expect(execution.getByRole("button",{name:"Run Python draft"})).toBeEnabled();
+  await expect(page.getByRole("button",{name:"Run Python",exact:true})).toBeEnabled();
   await expect(execution.getByRole("status")).toContainText(
-    "Run Python directly",
+    "Run Python in the editor toolbar",
   );
   await execution
     .getByRole("button", { name: "Close run configuration", exact: true })

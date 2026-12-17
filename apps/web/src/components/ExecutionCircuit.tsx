@@ -11,7 +11,7 @@ export function ExecutionCircuit({
   state: WorkspaceState;
   dispatch: React.Dispatch<WorkspaceAction>;
 }) {
-  const { t: tr } = useLocale();
+  const { chinese } = useLocale();
   const programs =
     state.execution &&
     !state.programs.some((program) => program.id === state.execution!.id)
@@ -19,7 +19,7 @@ export function ExecutionCircuit({
       : state.programs;
   return (
     <label className="fq-execution-circuit">
-      {tr("Circuit")}
+      {chinese ? "来源" : "Source"}
       <select
         aria-label="Execution circuit"
         value={state.pendingCircuitId || state.execution?.id || ""}
@@ -37,10 +37,7 @@ export function ExecutionCircuit({
           </option>
         )}
         <optgroup label="Current draft">
-          <option value="">
-            {state.name} ·{" "}
-            {state.language === "python" ? tr("Python draft") : "Model draft"}
-          </option>
+          <option value="">{chinese ? "当前编辑器" : "Current editor"}</option>
         </optgroup>
         {!!programs.length && (
           <optgroup label="Saved circuits">

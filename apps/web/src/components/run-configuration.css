@@ -66,7 +66,8 @@
   }
   & .ex-source {
     padding: 12px 16px;
-    border-block: 1px solid var(--rule);
+    border-top: 1px solid var(--rule);
+    padding-bottom: 0;
   }
   & .fq-execution-circuit {
     max-width: 100%;
@@ -173,7 +174,7 @@
   }
   & .fq-execution-profile fieldset {
     margin: 0 0 12px;
-    gap: 10px;
+    gap: 12px;
   }
   & .fq-execution-profile legend {
     display: none;
@@ -200,37 +201,111 @@
     padding: 0 16px 8px;
     background: transparent;
   }
-  & .fq-execution-common {
+  & :is(.fq-execution-circuit, .fq-execution-profile label, .ex-shots) {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 5px;
-    margin: 0 0 8px;
-  }
-  & .fq-execution-common label {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: 68px minmax(0, 1fr);
     align-items: center;
     gap: 8px;
-    font-size: 12px;
+    color: var(--quiet);
   }
-  & .fq-execution-common input {
+  &
+    .ex-inspector
+    :is(
+      .fq-execution-circuit select,
+      .fq-execution-profile select,
+      .ex-picker input
+    ) {
+    height: 32px;
+    min-height: 32px;
+    border-radius: 6px;
     margin: 0;
-    height: 30px;
-    min-height: 30px;
-    padding: 4px 8px;
+    box-shadow: none;
+    width: 100%;
     min-width: 0;
   }
-  & .fq-shot-presets {
-    margin: 0 0 4px;
-    display: flex;
-    gap: 5px;
+  & .ex-shots {
+    margin: 0 0 16px;
+    align-items: start;
   }
-  & .fq-shot-presets button {
-    flex: 1;
-    padding: 3px 5px;
-    min-height: 26px;
-    height: 26px;
-    font-size: 12px;
+  & .ex-shots label {
+    line-height: 32px;
+  }
+  & .ex-picker {
+    position: relative;
+  }
+  & .ex-picker input {
+    padding: 4px 32px 4px 9px;
+    appearance: textfield;
+  }
+  & .ex-picker input::-webkit-inner-spin-button {
+    appearance: none;
+  }
+  & .ex-picker button {
+    position: absolute;
+    top: 1px;
+    right: 1px;
+    width: 30px;
+    height: 30px;
+    min-height: 0;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    border: none;
+    background: transparent;
+    color: var(--quiet);
+  }
+  & .ex-picker button svg {
+    transform: rotate(90deg);
+  }
+  & .ex-picker [role="listbox"] {
+    background: var(--paper);
+    margin-top: 4px;
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    padding: 3px;
+  }
+  & .ex-picker [role="option"] {
+    padding: 6px;
+    cursor: pointer;
+    border-radius: 4px;
+  }
+  & .ex-picker [role="option"]:is(:hover, [data-active]) {
+    background: var(--tint);
+    color: var(--mark);
+  }
+  & .ex-picker [aria-selected="true"] {
+    font-weight: 600;
+    color: var(--mark);
+  }
+  & .ex-readiness {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+  }
+  & .ex-readiness span:first-child {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  & .ex-readiness span:first-child::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--quiet);
+  }
+  & .ex-readiness[data-ready] span:first-child::before {
+    background: light-dark(#198660, #56c398);
+  }
+  & .ex-readiness span:last-child {
+    text-transform: capitalize;
+    text-align: right;
+  }
+  & .ex-inspector footer {
+    flex-direction: column;
+    align-items: stretch;
   }
   & .fq-execution-advanced summary {
     padding: 8px 0 0;

@@ -304,6 +304,16 @@ export function SynthesisPage({
                   {result.name} · {new Date(result.created).toLocaleString()}
                 </small>
               </div>
+              {current && (
+                <button
+                  disabled={blocked || !current.source.trim()}
+                  title={cn ? "配置已保存的电路，不提交任务" : "Configure the saved circuit without submitting"}
+                  onClick={() => dispatch({ type: "prepare-synthesis-run", program: current })}
+                >
+                  <UIIcon name="play" size={13} />
+                  {cn ? "运行配置" : "Run setup"}
+                </button>
+              )}
               <button onClick={openCircuit}>
                 {previous ? "View previous circuit" : "Open circuit"}{" "}
                 <UIIcon name="arrow" size={14} />

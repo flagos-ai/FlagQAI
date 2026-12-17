@@ -690,6 +690,16 @@ function reduceWorkspace(
     }
     case "agent":
       return { ...state, agentOpen: action.open };
+    case "prepare-synthesis-run":
+      // A restored studio output may not be in the current library page.
+      if (state.busy || !action.program.source.trim()) return state;
+      return {
+        ...state,
+        page: "execution",
+        execution: action.program,
+        pendingCircuitId: undefined,
+        error: null,
+      };
     case "prepare-rerun": {
       const job = state.jobs.find(item => item.id === action.id);
       if (state.busy || !job?.result || job.status !== "completed" ||

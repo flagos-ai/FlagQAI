@@ -1,3 +1,4 @@
+import { ShotPicker } from "./ShotPicker";
 import { useSimulatorProfile } from "../hooks/useSimulatorProfile";
 import { ExecutionConfiguration } from "./ExecutionConfiguration";
 import { QuafuExecution, bellSource } from "./QuafuExecution";
@@ -26,9 +27,6 @@ export function RunConfiguration({
   dispatch: React.Dispatch<WorkspaceAction>;
   run: (prepare?: () => Promise<void>) => void;
   python: {
-    run: () => void;
-    disabled: boolean;
-    save: boolean;
     transport?: string;
     openEnvironment: () => void;
   };
@@ -95,6 +93,33 @@ export function RunConfiguration({
     ? ""
     : (savedCircuit?.source ??
       (state.language === "python" ? "" : state.source));
+  const checking = managed
+    ? profile.checking
+    : backend.checking && !backend.info;
+  const unavailable =
+    !backend.info || (managed && (profile.error || !profile.available));
+  const phase = state.busy
+    ? "Submitting"
+    : checking
+      ? "Checking"
+      : unavailable
+        ? "Unavailable"
+        : !valid
+          ? "Check settings"
+          : blockedReason || !source.trim()
+            ? "Choose a circuit"
+            : "Ready";
+  const ready = phase === "Ready";
+  const status = chinese
+    ? {
+        Submitting: "提交中",
+        Checking: "检测中",
+        Unavailable: "设备不可用",
+        "Check settings": "请检查参数",
+        "Choose a circuit": "请选择电路",
+        Ready: "就绪",
+      }[phase]
+    : phase;
   return (
     <section
       className="ex-inspector"
@@ -137,22 +162,45 @@ export function RunConfiguration({
               className="fq-execution-source"
               aria-label={tr("Execution source")}
             >
-              <p>
-                {hardware
-                  ? "Review uses this saved circuit, independent of the editor draft."
-                  : "Run creates a new job from this circuit’s OpenQASM with the current backend and run settings."}
-              </p>
-              {synthesis && (
-                <p>
-                  To change synthesis constraints, synthesize again from the
-                  original Python source.
-                </p>
-              )}
+              <strong>
+                {rerunId
+                  ? chinese
+                    ? "历史任务"
+                    : "Job snapshot"
+                  : synthesis || savedCircuit.compiled.synthesis_logical
+                    ? chinese
+                      ? "综合结果"
+                      : "Synthesis result"
+                    : chinese
+                      ? "已保存电路"
+                      : "Saved circuit"}
+              </strong>
+              <div>
+                {savedCircuit.compiled.qubits} qubits ·{" "}
+                {chinese ? "深度" : "Depth"} {savedCircuit.compiled.depth} ·{" "}
+                {savedCircuit.compiled.instructions.length}{" "}
+                {chinese ? "个操作" : "operations"}
+              </div>
               <details>
                 <summary>
-                  {chinese ? "查看电路源码" : "View circuit source"} ·{" "}
-                  {savedCircuit.compiled.qubits} qubits
+                  {chinese ? "查看电路源码" : "View circuit source"}
                 </summary>
+                <p>
+                  {hardware
+                    ? "Review uses this saved circuit, independent of the editor draft."
+                    : "Run creates a new job from this circuit’s OpenQASM with the current backend and run settings."}
+                </p>
+                {synthesis && (
+                  <>
+                    <p>
+                      {synthesis.label} · {synthesis.report.resources.basis}
+                    </p>
+                    <p>
+                      To change synthesis constraints, synthesize again from the
+                      original Python source.
+                    </p>
+                  </>
+                )}
                 <pre>{source}</pre>
               </details>
             </section>
@@ -161,8 +209,8 @@ export function RunConfiguration({
             <p className="fq-run-guidance" role="status">
               {pythonMode
                 ? chinese
-                  ? "直接运行编辑器中的 Python 代码。设备和采样次数由代码指定。"
-                  : "Run Python directly from the editor. Your script controls the device and shots."
+                  ? "点击编辑器工具栏中的“运行 Python”。设备和采样次数由代码指定。"
+                  : "Use Run Python in the editor toolbar. Your script controls the device and shots."
                 : hardware && !state.pendingCircuitId
                   ? chinese
                     ? "切换到 OpenQASM 或选择已保存的电路。"
@@ -199,7 +247,6 @@ export function RunConfiguration({
               hardware={backend.hardware}
               target={backend.targetPreview}
               busy={busy || state.busy}
-              transport={backend.info?.transport}
             />
           </fieldset>
         )}
@@ -227,42 +274,14 @@ export function RunConfiguration({
             className="fq-execution-settings"
             aria-label={tr("Run settings")}
           >
-            <div className="fq-form-grid fq-execution-common">
-              <label>
-                {tr("Num Shots")}
-                <input
-                  type="number"
-                  min={1}
-                  max={100000}
-                  aria-invalid={!validShots}
-                  value={emptyShots ? "" : state.shots}
-                  onChange={(e) => {
-                    const value = e.currentTarget.valueAsNumber;
-                    setEmptyShots(!Number.isFinite(value));
-                    if (Number.isFinite(value))
-                      dispatch({ type: "preferences", shots: value });
-                  }}
-                />
-              </label>
-              <div
-                className="fq-shot-presets"
-                role="group"
-                aria-label="Shot presets"
-              >
-                {[128, 1024, 2048, 8192].map((n) => (
-                  <button
-                    key={n}
-                    aria-pressed={!emptyShots && state.shots === n}
-                    onClick={() => {
-                      setEmptyShots(false);
-                      dispatch({ type: "preferences", shots: n });
-                    }}
-                  >
-                    {n.toLocaleString("en-US")}
-                  </button>
-                ))}
-              </div>
-            </div>
+            <ShotPicker
+              value={emptyShots ? null : state.shots}
+              valid={validShots}
+              onChange={(shots) => {
+                setEmptyShots(shots === null);
+                if (shots !== null) dispatch({ type: "preferences", shots });
+              }}
+            />
             <details className="fq-execution-advanced" open={advanced}>
               <summary
                 onClick={(event) => {
@@ -329,55 +348,38 @@ export function RunConfiguration({
         )}
         {simulator && <ExecutionBackend backend={backend} profile={profile} />}
       </div>
-      {pythonMode ? (
+      {simulator && (
         <footer>
+          <div className="ex-readiness" data-ready={ready || undefined}>
+            <span>{status}</span>
+            <span>
+              {managed
+                ? [backend.info?.transport, profile.draft.device.toUpperCase()]
+                    .filter(Boolean)
+                    .join(" · ")
+                : backend.label}
+            </span>
+          </div>
           <button
             className="primary"
-            disabled={python.disabled}
-            onClick={python.run}
-            aria-label={
-              python.save ? "Save and run Python draft" : "Run Python draft"
+            disabled={!ready}
+            title={
+              blockedReason || (!valid ? tr("Check shots and seed") : undefined)
             }
+            onClick={() => run(managed ? profile.prepare : undefined)}
           >
-            <UIIcon name="play" size={14} />
-            {python.save ? tr("Save & run") : tr("Run Python")}
+            <UIIcon
+              name={state.busy ? "refresh" : "play"}
+              className={state.busy ? "fq-ui-busy" : ""}
+              size={14}
+            />
+            {state.busy
+              ? tr("Submitting…")
+              : chinese
+                ? "运行模拟"
+                : "Run simulation"}
           </button>
         </footer>
-      ) : (
-        simulator && (
-          <footer>
-            <button
-              className="primary"
-              disabled={
-                state.busy ||
-                !backend.info ||
-                (managed &&
-                  (profile.checking ||
-                    !!profile.error ||
-                    !profile.available)) ||
-                !valid ||
-                !!blockedReason ||
-                !source.trim()
-              }
-              title={
-                blockedReason ||
-                (!valid ? tr("Check shots and seed") : undefined)
-              }
-              onClick={() => run(managed ? profile.prepare : undefined)}
-            >
-              <UIIcon
-                name={state.busy ? "refresh" : "play"}
-                className={state.busy ? "fq-ui-busy" : ""}
-                size={14}
-              />
-              {state.busy
-                ? tr("Submitting…")
-                : chinese
-                  ? "运行模拟"
-                  : "Run simulation"}
-            </button>
-          </footer>
-        )
       )}
     </section>
   );
