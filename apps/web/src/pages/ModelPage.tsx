@@ -1,3 +1,4 @@
+import { circuitProject } from "../state/project-session";
 import type { useComputeBackend } from "../hooks/useComputeBackend";
 import { useLocale } from "../components/Locale";
 import { repairGoal } from "../state/repair-loop";
@@ -590,7 +591,7 @@ export function ModelPage({
   };
   const remoteError =
     state.error?.source === state.source ? state.error.message : null;
-  const compiled = state.programs.find((p) => p.source === state.source);
+  const compiled = state.programs.find((p) => p.source === state.source && circuitProject(state, p) === state.project?.id);
   const agentLines = useMemo(() => {
     const latest = state.checkpoints?.[0];
     if (latest?.label === "AI edit") {

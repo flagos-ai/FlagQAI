@@ -251,6 +251,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     setTaskHidden(false);
     navigate("model");
   };
+  const [chooseProject, setChooseProject] = useState(false);
   const [libraryRequest, setLibraryRequest] = useState<{ tab: "project" | "models" }>();
   const [configuration, setConfiguration] = useState(() => {
     try {
@@ -363,6 +364,16 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
   const studio = useSynthesisStudio(state);
   const synthInput = state.page === "synthesis" ? studio.input : null;
   const python = usePythonWorkspace(state, dispatch, bridge);
+  const switchingBlocked = state.busy || projectWorkspace.busy || python.submitting;
+  const switchFolder = async (path: string, create = false) => {
+    if (switchingBlocked) return;
+    const success = await projectWorkspace.openProject(path, create);
+    if (success) {
+      setTaskHidden(true);
+      setNotebookEditor(value => ({ ...value, active: false }));
+    }
+    return success;
+  };
   const programUpload = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
   const importingRef = useRef(false);
@@ -590,7 +601,9 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
               welcome={welcome ? <Welcome start={openGuide} dismiss={dismissWelcome} /> : null}
               onTask={()=>showTask()}
               state={state}
-              workspace={{ ...projectWorkspace, openFile: openProjectFile }}
+              chooseProject={chooseProject}
+              onChooserShown={() => setChooseProject(false)}
+              workspace={{ ...projectWorkspace, openFile: openProjectFile, openProject: switchFolder }}
               dispatch={dispatch}
             />
           }
@@ -793,6 +806,33 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
         >
           <span className="fq-brand">FlagQuantum</span>
         </a>
+        {!sshActive && (state.project || projectWorkspace.registry.projects.length > 0) && (
+          <div className="fq-project-switch" title={state.project?.root ?? tr("Open project")}>
+            <UIIcon name="folder" size={16} />
+            <span>{state.project?.name ?? (cn ? "项目" : "Projects")}</span>
+            <UIIcon name="chevron" size={13} />
+            <select
+              aria-label={cn ? "切换项目" : "Switch project"}
+              disabled={switchingBlocked}
+              value={state.project?.id ?? ""}
+              onChange={async event => {
+                const id = event.target.value;
+                const item = projectWorkspace.registry.projects.find(p => p.id === id);
+                if (item) await switchFolder(item.path);
+                else setChooseProject(true);
+                navigate("model");
+                revealProject();
+              }}
+            >
+              {!state.project && <option value="" disabled>{cn ? "最近项目" : "Recent projects"}</option>}
+              {state.project && <option value={state.project.id}>{state.project.path}</option>}
+              {projectWorkspace.registry.projects.filter(p => p.id !== state.project?.id).map(p =>
+                <option value={p.id} key={p.id}>{p.path}</option>
+              )}
+              <option value="open">{cn ? "打开其他项目…" : "Open another project…"}</option>
+            </select>
+          </div>
+        )}
         {parked && (
           <button className="fq-restore-ssh" aria-label={restoreLabel}
             title={[restoreLabel, parked.root, parked.dirty && (cn ? "有未保存的修改" : "Unsaved changes"),

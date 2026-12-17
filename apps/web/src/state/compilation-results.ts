@@ -1,3 +1,4 @@
+import { circuitProject } from "./project-session.ts";
 import type { PythonRun } from "../api/python-runs";
 import type { WorkspaceState } from "../contracts/quantum-workspace";
 import { pythonResultFreshness } from "./python-feedback.ts";
@@ -22,12 +23,14 @@ export function compilationResults(state: WorkspaceState, run?: PythonRun) {
     }
     return state.programs.filter(
       (program) =>
+        circuitProject(state, program) === state.project?.id &&
         program.origin?.language === "python" &&
         program.origin.source === state.source,
     );
   }
   return state.programs.filter(
     (program) =>
+      circuitProject(state, program) === state.project?.id &&
       program.origin?.language !== "python" &&
       (program.source === state.source || program.name === state.name),
   );

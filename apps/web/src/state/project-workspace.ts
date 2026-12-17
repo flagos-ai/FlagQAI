@@ -1,3 +1,4 @@
+import { switchProject } from "./project-session.ts";
 import { activateLibrary, checkpointLibrary, openTabs } from "./editor-tabs.ts";
 import type {
   WorkspaceState,
@@ -46,7 +47,7 @@ export type ProjectDraft = Pick<
   "name" | "source" | "language" | "undo" | "editorLink" | "pythonRunId"
 >;
 export type ProjectAction =
-  | { type: "project-select"; project: ProjectInfo }
+  | { type: "project-select"; project: ProjectInfo; refresh?: boolean }
   | { type: "project-pin"; id: string }
   | {
       type: "project-open-file";
@@ -167,7 +168,8 @@ export function projectTransition(
 ): WorkspaceState | undefined {
   switch (action.type) {
     case "project-select":
-      return { ...state, project: action.project };
+      if (action.refresh && action.project.id !== state.project?.id) return state;
+      return switchProject(state, action.project);
     case "project-pin":
       return state;
     case "project-reorder":
@@ -189,6 +191,7 @@ export function projectTransition(
         : next;
     }
     case "project-open-file": {
+      if (state.project && action.project.id !== state.project.id) return state;
       state = {
         ...state,
         projectTabs: state.projectTabs?.filter(

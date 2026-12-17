@@ -1,3 +1,4 @@
+import { circuitProject, jobProject } from "./project-session.ts";
 import { jobCircuit, selectCircuit } from "./circuit-context.ts";
 import {replaceDrafts} from "./search-replace.ts";
 import {captureChanges,rollback} from "./checkpoints.ts";
@@ -207,7 +208,14 @@ function reduceWorkspace(
       };
     }
     case "python-run":
-      return { ...state, pythonRunId: action.id };
+      return {
+        ...state,
+        pythonRunId: action.id,
+        projectRuns: action.projectId
+          ? [{ run: action.id, project: action.projectId },
+              ...(state.projectRuns ?? []).filter(item => item.run !== action.id)].slice(0, 100)
+          : state.projectRuns,
+      };
     case "python-style": {
       if (state.language !== "python") return state;
       return {
@@ -518,7 +526,8 @@ function reduceWorkspace(
         selectedProgramId:
           action.page === "program" &&
           !state.programs.some((p) => p.id === state.selectedProgramId)
-            ? state.programs[0]?.id || null
+            ? (state.project && state.programs.find(p => circuitProject(state, p) === state.project?.id)?.id)
+              || state.programs[0]?.id || null
             : state.selectedProgramId,
         pendingCircuitId: action.page === "execution" && state.page === "execution" ? state.pendingCircuitId : undefined,
         execution:
@@ -612,8 +621,10 @@ function reduceWorkspace(
     }
     case "compiled": {
       const programs = [
-        action.program,
-        ...state.programs.filter((p) => p.source !== action.program.source),
+        state.project ? { ...action.program, projectId: state.project.id } : action.program,
+        ...state.programs.filter((p) => p.id !== action.program.id &&
+          (p.source !== action.program.source || !!p.experiment ||
+            circuitProject(state, p) !== state.project?.id)),
       ].slice(0, 8);
       return {
         ...state,
@@ -668,6 +679,7 @@ function reduceWorkspace(
         ? links.find((link) => "job-circuit:" + link.job === program.id)
         : undefined;
       const circuit = prior?.circuit ?? program?.id;
+      const project = prior?.project ?? (program ? circuitProject(state, program) : state.project?.id);
       const remaining = links.filter((link) => link.job !== job.id);
       return {
         ...state,
@@ -679,8 +691,8 @@ function reduceWorkspace(
         selectedResearchRunId: undefined,
         comparison: undefined,
         jobSource: "circuits",
-        jobCircuits: circuit && program?.source === job.request.source
-          ? [{ job: job.id, circuit }, ...remaining].slice(0, 100)
+        jobCircuits: (circuit || project) && (!program || program.source === job.request.source)
+          ? [{ job: job.id, circuit, project }, ...remaining].slice(0, 100)
           : remaining,
         page: "jobs",
         execution: null,
@@ -708,7 +720,8 @@ function reduceWorkspace(
         jobs: action.jobs,
         selectedJobId: action.jobs.some((j) => j.id === state.selectedJobId)
           ? state.selectedJobId
-          : action.jobs[0]?.id || null,
+          : (state.project && action.jobs.find(job => jobProject(state, job) === state.project?.id)?.id)
+            || action.jobs[0]?.id || null,
       };
     case "job-source":
       if (state.page !== "jobs") return state;
@@ -725,6 +738,7 @@ function reduceWorkspace(
       return {
         ...state,
         jobSource: "circuits",
+        comparison: undefined,
         selectedJobId: action.id,
         selectedResearchRunId: undefined,
       };

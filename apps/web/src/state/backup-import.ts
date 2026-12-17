@@ -69,21 +69,30 @@ export function backupDrafts(text: string): Model[] {
         );
     }
   };
-  add(data);
-  for (const key of ["models", "projectTabs"]) {
-    if (data[key] == null) continue;
-    if (!Array.isArray(data[key]) || data[key].length > 128)
-      throw Error("Invalid backup draft list.");
-    data[key].forEach((item) => add(item));
-  }
-  if (data.projectScratch != null) add(data.projectScratch);
-  if (data.agentDraft != null) add(data.agentDraft);
-  if (data.languageDrafts != null) {
-    for (const [kind, value] of Object.entries(object(data.languageDrafts))) {
-      if (!["python", "qasm"].includes(kind))
-        throw Error("Invalid backup language.");
-      add(value, kind);
+  function readView(data: Record<string, unknown>) {
+    add(data);
+    for (const key of ["models", "projectTabs", "libraryTabs"]) {
+      if (data[key] == null) continue;
+      if (!Array.isArray(data[key]) || data[key].length > 128)
+        throw Error("Invalid backup draft list.");
+      data[key].forEach((item) => add(item));
     }
+    if (data.projectScratch != null) add(data.projectScratch);
+    if (data.agentDraft != null) add(data.agentDraft);
+    if (data.languageDrafts != null) {
+      for (const [kind, value] of Object.entries(object(data.languageDrafts))) {
+        if (!["python", "qasm"].includes(kind))
+          throw Error("Invalid backup language.");
+        add(value, kind);
+      }
+    }
+  }
+  readView(data);
+  if (data.projectSessions != null) {
+    if (!Array.isArray(data.projectSessions))
+      throw Error("Invalid project sessions.");
+    for (const session of data.projectSessions)
+      readView(object(object(session).view));
   }
   return models;
 }

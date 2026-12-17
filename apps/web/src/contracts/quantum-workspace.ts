@@ -181,6 +181,7 @@ export type ExperimentImport = {
   job?: QuantumJob;
 };
 export type ProgramSnapshot = {
+  projectId?: string;
   experiment?: ExperimentInfo;
   origin?: SourceOrigin;
   id: string;
@@ -258,6 +259,8 @@ export type WorkspaceState = {
  checkpoints?:import("../state/checkpoints").Checkpoint[];
   agentDraft?: AgentDraft;
   project?: ProjectInfo;
+  projectSessions?: import("../state/project-session").ProjectSession[];
+  projectRuns?: { run: string; project: string }[];
   libraryTabs?: import("../state/editor-tabs").LibraryTab[];
   activeLibraryTab?: string;
   previewTab?: string;
@@ -287,7 +290,7 @@ export type WorkspaceState = {
   pythonStyles?: Record<string, PythonStyle>;
   jobs: QuantumJob[];
   selectedJobId: string | null;
-  jobCircuits?: { job: string; circuit: string }[];
+  jobCircuits?: { job: string; circuit?: string; project?: string }[];
   selectedResearchRunId?: string;
   jobSource?: "circuits" | "python" | "hardware";
   runHost?: "synthesis" | "program" | "jobs";
@@ -330,7 +333,7 @@ export type WorkspaceAction =
   | { type: "python-style"; style?: PythonStyle }
   | { type: "model-folder-create"; path: string }
   | { type: "model-folder-move"; key: string; path: string }
-  | { type: "python-run"; id: string }
+  | { type: "python-run"; id: string; projectId?: string }
   | { type: "add-agent-model"; model: Model }
   | { type: "return-agent-draft" }
   | {

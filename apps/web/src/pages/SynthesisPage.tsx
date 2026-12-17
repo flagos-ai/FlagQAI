@@ -1,3 +1,4 @@
+import { circuitProject } from "../state/project-session";
 import { SynthesisRunSetup } from "../components/SynthesisRunSetup";
 import { matchesStudioOutput } from "../state/studio-output";
 import { useEffect, useRef } from "react";
@@ -31,13 +32,13 @@ export function synthesisSelection(
       ? py.run
       : undefined;
   const matches = state.programs.filter((program) =>
-    python
+    circuitProject(state, program) === state.project?.id && (python
       ? program.origin?.language === "python" &&
         program.origin.source === source &&
         matchesStudioOutput(program, input.outputFile) &&
         program.origin.project?.id === project?.id &&
         (!project || program.origin.project?.entry === project.path)
-      : program.source === source,
+      : program.origin?.language !== "python" && program.source === source),
   );
   const fresh = run && matches.find((p) => p.origin?.run_id === run.id);
   const current = fresh || studio.restoredProgram || matches[0];
@@ -127,7 +128,7 @@ export function SynthesisPage({
   const previous =
     !python && !current
       ? state.programs.find(
-          (program) => !program.experiment && program.name === state.name,
+          (program) => !program.experiment && circuitProject(state, program) === state.project?.id && program.name === state.name,
         )
       : undefined;
   const result = current || previous;

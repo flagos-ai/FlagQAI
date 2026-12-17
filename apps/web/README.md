@@ -65,6 +65,20 @@ explicit local runtime:
 - `.fqx` reading: `FQ_EXPERIMENT_PYTHON=/path/to/python` with official SDK
   `fq.save`/`fq.load` support. The Web host itself requires only Python's stdlib.
 
+### Switch local projects
+
+Use **Project → Open project** to open a folder. The folder menu beside the
+FlagQuantum logo switches between recent local projects. Each folder keeps
+its open files, unsaved drafts, synthesis recipes, selected circuit and job,
+shots, seed and job name in this browser. Switching closes Run setup.
+Save files explicitly to write drafts to disk.
+
+The Project panel lists matching recent circuits and jobs. Circuits and Jobs
+still provide workspace-wide history. Local ownership uses project metadata
+and up to 100 recent Python run links and 100 simulator job links. Clearing
+browser site data removes unsaved drafts, local associations and preferences.
+SSH workspaces retain their own connection and switching controls.
+
 ### Edit, compile and inspect
 
 The main navigation has five destinations. **Editor** (`#model`) is for authoring,

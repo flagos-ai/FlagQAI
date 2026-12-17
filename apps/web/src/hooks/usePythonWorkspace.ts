@@ -408,7 +408,7 @@ export function usePythonWorkspace(
         result,
         ...previous.filter((item) => item.id !== result.id),
       ]);
-      dispatch({ type: "python-run", id: result.id });
+      dispatch({ type: "python-run", id: result.id, projectId: state.project?.id });
       return result;
     } catch (problem) {
       setError(

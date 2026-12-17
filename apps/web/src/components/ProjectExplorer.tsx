@@ -1,3 +1,4 @@
+import { circuitProject, jobProject } from "../state/project-session";
 import { useLocale } from "./Locale";
 import { SourceControl } from "./SourceControl";
 import { ResearchProjects } from "./ResearchProjects";
@@ -112,6 +113,8 @@ function FileTree({
   );
 }
 export function ProjectExplorer({
+  chooseProject,
+  onChooserShown,
   onRemote,
   welcome,
   onTask,
@@ -122,11 +125,14 @@ export function ProjectExplorer({
   dispatch: React.Dispatch<WorkspaceAction>;
   state: WorkspaceState;
   workspace: ProjectWorkspace;
+  chooseProject: boolean;
+  onChooserShown: () => void;
   onRemote: () => void;
   welcome?: React.ReactNode;
   onTask: () => void;
 }) {
   const { t: tr, chinese: cn } = useLocale();
+  const project = state.project;
   const [control, setControl] = useState(false);
   const [opening, setOpening] = useState(false),
     [mode, setMode] = useState<"open" | "create">("open"),
@@ -149,6 +155,13 @@ export function ProjectExplorer({
     setAttemptedProject(null);
     setOpening(true);
   };
+  useEffect(() => {
+    if (!chooseProject) return;
+    setMode("open");
+    setPath(project?.path ?? ".");
+    showChooser();
+    onChooserShown();
+  }, [chooseProject]);
   const closeChooser = () => {
     chooserVersion.current++;
     setOpening(false);
@@ -162,7 +175,7 @@ export function ProjectExplorer({
   const pathInput = useRef<HTMLInputElement>(null);
   const newFileButton = useRef<HTMLButtonElement>(null);
   const fileSearch = useRef<HTMLInputElement>(null);
-  const project = state.project;
+
   const search = query.trim().toLowerCase();
   const matchingFiles = (project?.files || []).filter((item) =>
     item.path.toLowerCase().includes(search),
@@ -189,7 +202,10 @@ export function ProjectExplorer({
     }
   };
   const outputs = state.programs.filter(
-    (program) => program.origin?.project?.id === project?.id,
+    (program) => project && circuitProject(state, program) === project.id,
+  );
+  const jobs = state.jobs.filter(
+    (job) => project && jobProject(state, job) === project.id,
   );
   return (
     <div className="fq-library-body fq-project-explorer">
@@ -334,8 +350,7 @@ export function ProjectExplorer({
           )}
           <div className="fq-project-heading">
             <span title={project.root}>
-              <b>{project.name}</b>
-              <small>Local project</small>
+              <b>{cn ? "文件" : "Files"}</b>
             </span>
             <button
               className="fq-sc-trigger"
@@ -491,39 +506,32 @@ export function ProjectExplorer({
             </p>
           )}
           {!!outputs.length && (
-            <section className="fq-project-outputs">
-              <small className="eyebrow">RECENT OUTPUTS</small>
-              {outputs.slice(0, 3).map((program) => (
-                <button
-                  key={program.id}
-                  onClick={() => {
-                    dispatch({ type: "program", id: program.id });
-                    dispatch({ type: "navigate", page: "program" });
-                  }}
-                >
+            <details className="fq-project-outputs" open>
+              <summary>{tr("Circuits")} <small>{outputs.length}</small></summary>
+              {outputs.map(program => (
+                <button key={program.id} onClick={() => dispatch({ type: "open-circuit", program })}>
                   <UIIcon name="circuit" />
                   <span>
                     {program.experiment?.filename || program.name}
-                    <small>
-                      {program.origin?.project?.entry} ·{" "}
-                      {new Date(program.created).toLocaleTimeString([], {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </small>
+                    <small>{program.compiled.qubits} {cn ? "量子比特" : program.compiled.qubits === 1 ? "qubit" : "qubits"} · {program.origin?.project?.entry ?? (program.experiment ? "Python" : "OpenQASM")}</small>
                   </span>
                 </button>
               ))}
-              {outputs.length > 3 && (
-                <button
-                  onClick={() =>
-                    dispatch({ type: "navigate", page: "program" })
-                  }
-                >
-                  All outputs ↗
+            </details>
+          )}
+          {!!jobs.length && (
+            <details className="fq-project-outputs" open>
+              <summary>{tr("Jobs")} <small>{jobs.length}</small></summary>
+              {jobs.map(job => (
+                <button key={job.id} onClick={() => {
+                  dispatch({ type: "job", id: job.id });
+                  dispatch({ type: "navigate", page: "jobs" });
+                }}>
+                  <UIIcon name="clock" />
+                  <span>{job.name}<small>{tr(job.status)} · {job.request.shots} {tr("Shots")}</small></span>
                 </button>
-              )}
-            </section>
+              ))}
+            </details>
           )}
           <details className="fq-project-location">
             <summary>Project details</summary>

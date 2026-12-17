@@ -133,7 +133,7 @@ export function TurnChanges({
         if (result.files.some((f) => f.path === t.path && f.revision === null))
           dispatch({ type: "project-close-tab", id: t.id });
       const tree = await projectsAPI.tree(project.id);
-      dispatch({ type: "project-select", project: tree });
+      dispatch({ type: "project-select", project: tree, refresh: true });
     } catch (e) {
       fail((e as Error).message);
     } finally {
