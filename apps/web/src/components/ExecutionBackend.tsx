@@ -7,7 +7,11 @@ import { UIIcon } from "./UIIcon";
 
 export function ExecutionBackend({
   backend,
+  busy,
+  setBusy,
 }: {
+  busy: boolean;
+  setBusy: (value: boolean) => void;
   backend: ReturnType<typeof useComputeBackend>;
 }) {
   const { t: tr } = useLocale();
@@ -22,7 +26,7 @@ export function ExecutionBackend({
   return (
     <>
       <div className="fq-pane-title">
-        Execution backend
+        {tr("Configuration")}
         {backend.targetPreview === "simulator" && (
           <button
             className="fq-control-icon"
@@ -48,7 +52,8 @@ export function ExecutionBackend({
             hardware={backend.hardware}
             onApplied={backend.refresh}
             target={backend.targetPreview}
-            onTargetChange={backend.setTargetPreview}
+            busy={busy}
+            setBusy={setBusy}
           />
         )}
         {backend.targetPreview === "simulator" && (

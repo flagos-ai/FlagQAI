@@ -23,12 +23,14 @@ export function ExecutionConfiguration({
   hardware,
   onApplied,
   target,
-  onTargetChange,
+  busy,
+  setBusy,
 }: {
   hardware: ReturnType<typeof useComputeBackend>["hardware"];
   onApplied: () => void;
   target: string;
-  onTargetChange: (target: string) => void;
+  busy: boolean;
+  setBusy: (value: boolean) => void;
 }) {
   const { t: tr } = useLocale();
   const [selection, setSelection] = useState<ExecutionSelection>();
@@ -50,7 +52,7 @@ export function ExecutionConfiguration({
       return false;
     }
   });
-  const [busy, setBusy] = useState(false);
+
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   useEffect(() => {
@@ -131,26 +133,6 @@ export function ExecutionConfiguration({
       className="fq-execution-profile"
       aria-label="Execution target and simulator settings"
     >
-      <div
-        className="fq-execution-target"
-        role="group"
-        aria-label="Execution target"
-      >
-        <button
-          aria-pressed={target === "simulator"}
-          onClick={() => onTargetChange("simulator")}
-          disabled={busy}
-        >
-          Simulator
-        </button>
-        <button
-          aria-pressed={target === "hardware"}
-          onClick={() => onTargetChange("hardware")}
-          disabled={busy}
-        >
-          Real QPU
-        </button>
-      </div>
       {target === "hardware" ? (
         <div className="fq-execution-unavailable">
           <fieldset>

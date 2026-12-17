@@ -1,209 +1,99 @@
-.fq-workspace.fq-ui-controls {
-  & .fq-execution-backend {
-    display: block;
-    padding: 16px 14px;
-  }
-  & .fq-execution-target {
-    background: var(--wash);
-    border-color: var(--rule);
-    margin-bottom: 18px;
-  }
-  & .fq-execution-target button[aria-pressed="true"] {
-    color: var(--mark);
-    background: var(--paper);
-    box-shadow: 0 1px 4px #18274220;
-    font-weight: 600;
-  }
-  & .fq-execution-profile .fq-execution-apply-state {
-    margin-block: 12px;
-  }
-  & .fq-simulator-details {
-    border-top: 1px solid var(--rule);
-    margin-top: 18px;
-    padding-top: 14px;
-    display: grid;
-    gap: 8px;
-  }
-  & .fq-execution-circuit {
+.fq-workspace.fq-ui-controls[data-execution] {
+  & .fq-quafu {
     display: flex;
-    align-items: center;
-    gap: 10px;
+    flex-direction: column;
+    gap: 14px;
+    padding: 16px;
     min-width: 0;
-  }
-  & .fq-execution-content {
-    flex: 1;
-  }
-  & .fq-run-sheet,
-  & .fq-quafu {
-    max-width: 1120px;
-    margin: clamp(0px, 2cqw, 28px) auto;
-    color: var(--ink);
-  }
-  & .fq-run-sheet {
-    max-width: 840px;
-  }
-  & .fq-execution-common {
-    grid-template-columns: minmax(104px, 132px) max-content minmax(0, 1fr);
-    align-items: end;
-    gap: 18px;
-    margin: 0 0 12px;
-  }
-  & .fq-execution-common .fq-shot-presets {
     margin: 0;
-    min-height: 36px;
+    border: none;
+    border-top: 1px solid var(--rule);
   }
-  & .fq-quafu h3 {
-    font-size: 15px;
-    font-weight: 600;
-    display: flex;
-    gap: 9px;
-    align-items: center;
-    color: var(--ink);
-    margin: 0;
-  }
-  & .fq-quafu {
-    font-size: 13px;
+  & :is(.fq-quafu, .ex-history) {
+    font-size: 12px;
+    color: var(--quiet);
     overflow-wrap: anywhere;
-    & header {
-      margin-bottom: 22px;
-    }
-    & h2 {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      margin: 0 0 6px;
-      font-size: 22px;
-    }
-    & h2 span {
-      font-size: 12px;
-      background: var(--tint);
-      color: var(--mark);
-      border-radius: 6px;
-      padding: 4px 8px;
-    }
-    & p {
-      margin: 0;
-      color: var(--quiet);
-      line-height: 1.6;
-    }
-    & fieldset {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(306px, 32%);
-      gap: 18px;
-      margin: 0;
-      padding: 0;
-      border: none;
-      min-width: 0;
-    }
-    & .fq-qpu-card {
-      background: var(--paper);
-      padding: 20px;
-      border: 1px solid var(--rule);
-      border-radius: 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-      min-width: 0;
-    }
-    & .fq-qpu-target {
-      grid-column: 2;
-      grid-row: 1;
-      align-self: start;
-    }
-    & .fq-qpu-source {
-      grid-column: 1;
-      grid-row: 1;
-    }
-    & .fq-qpu-jobs {
-      grid-column: 1/-1;
-    }
-    & .fq-qpu-actions {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 8px;
-      justify-content: space-between;
-    }
-    & label {
-      display: grid;
-      gap: 6px;
-      color: var(--quiet);
-      font-size: 12px;
-      font-weight: 500;
-    }
-    & :is(select, input, textarea, pre) {
-      box-sizing: border-box;
-      min-width: 0;
-      width: 100%;
-      color: var(--ink);
-      border: 1px solid var(--rule);
-      border-radius: 7px;
-      background-color: var(--paper);
-      padding: 8px 12px;
-      font-size: 13px;
-    }
-    & select {
-      padding-right: 30px;
-    }
-    & :is(textarea, pre) {
-      background: var(--wash);
-      padding: 16px;
-      font:
-        13px/1.7 ui-monospace,
-        monospace;
-    }
-    & pre {
-      margin: 0;
-      max-height: 180px;
-      overflow: auto;
-    }
-    & textarea {
-      resize: vertical;
-      flex: 1 0 auto;
-      min-height: 260px;
-    }
-    & button {
-      white-space: normal;
-      height: auto;
-      min-height: 34px;
-      padding: 7px 12px;
-    }
-    & button.link {
-      color: var(--mark);
-      padding-inline: 2px;
-    }
-    & button.primary,
-    & .fq-quafu-confirm {
-      background: var(--action);
-      color: white;
-      border-color: transparent;
-    }
-    & .fq-qpu-jobs :is(input, select) {
-      flex: 1 1 180px;
-    }
-    & > p {
-      margin-top: 16px;
-    }
-    & p:is(.fq-quafu-warning, [role="alert"]) {
-      color: var(--ui-negative);
-      padding: 8px 12px;
-      border-left: 2px solid currentColor;
-    }
   }
-  @container (max-width: 760px) {
-    & .fq-quafu fieldset {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    & .fq-quafu .fq-qpu-card {
-      grid-column: 1;
-      grid-row: auto;
-      padding: 16px;
-    }
+  & :is(.fq-quafu, .ex-history) p {
+    margin: 0;
+    line-height: 1.6;
   }
-  @container (max-width: 650px) {
-    & .fq-execution-common {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 10px;
-    }
+  & .fq-quafu label {
+    display: grid;
+    gap: 6px;
+    font-weight: 500;
+  }
+  & :is(.fq-quafu, .ex-history) :is(select, input) {
+    box-sizing: border-box;
+    min-width: 0;
+    width: 100%;
+    background-color: var(--paper);
+    color: var(--ink);
+    height: 34px;
+    font-size: 13px;
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    padding: 5px 28px 5px 10px;
+  }
+  & .fq-qpu-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: space-between;
+  }
+  & .fq-quafu button {
+    white-space: normal;
+    height: auto;
+    min-height: 32px;
+    font-size: 12px;
+    padding: 6px 10px;
+  }
+  & .fq-quafu button.link {
+    padding-inline: 0;
+    color: var(--mark);
+  }
+  & .ex-review {
+    border-top: 1px solid var(--rule);
+    padding-top: 14px;
+  }
+  & .ex-review,
+  & .ex-review .fq-qpu-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  & .ex-review button.primary,
+  & .fq-quafu .fq-quafu-confirm {
+    background: var(--action);
+    color: white;
+    font-size: 13px;
+    min-height: 36px;
+    border-color: transparent;
+  }
+  & .fq-quafu p:is(.fq-quafu-warning, [role="alert"]) {
+    color: var(--ui-negative);
+    padding-left: 10px;
+    border-left: 2px solid currentColor;
+  }
+  & .fq-qpu-jobs {
+    display: grid;
+    gap: 12px;
+    padding: 16px 20px;
+  }
+  & .fq-qpu-jobs h3 {
+    font-size: 14px;
+    color: var(--ink);
+    margin: 0;
+  }
+  & .fq-qpu-jobs :is(select, input) {
+    flex: 1 1 160px;
+  }
+  & .fq-qpu-jobs pre {
+    margin: 0;
+    max-height: 150px;
+    overflow: auto;
+    background: var(--wash);
+    padding: 10px;
   }
 }

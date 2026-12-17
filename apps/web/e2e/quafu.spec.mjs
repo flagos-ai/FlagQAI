@@ -58,6 +58,21 @@ test("QUAFU review binds the selected account and requires a separate confirmati
   await expect(source).toHaveValue(qasm);
   await source.fill("");
   await button("Load Bell example").click();
+  await expect(
+    panel.getByRole("img", { name: "Bell pair circuit" }),
+  ).toBeVisible();
+  await button("Toggle configuration").click();
+  await expect(button("Load accounts")).toBeHidden();
+  await button("Toggle configuration").click();
+  await expect(button("Load accounts")).toBeVisible();
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 720, height: 800 });
+  const box = await panel.boundingBox();
+  expect(box.width).toBeGreaterThan(600);
+  expect(
+    await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  ).toBe(true);
+  await page.setViewportSize(viewport);
   await button("Simulator").click();
   await expect(panel).toHaveCount(0);
   await button("Real QPU").click();

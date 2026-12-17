@@ -23,7 +23,7 @@ test("checked simulator profile records actual execution and the hardware catalo
     name: "Execution target and simulator settings",
   });
   const run = page.getByRole("button", { name: "Run", exact: true });
-  await profile.getByRole("button", { name: "Real QPU", exact: true }).click();
+  await page.getByRole("button", { name: "Real QPU", exact: true }).click();
   await expect(run).toHaveCount(0);
   await expect(
     page.getByRole("combobox", { name: "Real QPU device" }),
@@ -31,7 +31,7 @@ test("checked simulator profile records actual execution and the hardware catalo
   expect((await get("/api/jobs")).every(({ id }) => oldJobs.has(id))).toBe(
     true,
   );
-  await profile.getByRole("button", { name: "Simulator", exact: true }).click();
+  await page.getByRole("button", { name: "Simulator", exact: true }).click();
   await profile
     .getByRole("button", { name: "Check environment", exact: true })
     .click();

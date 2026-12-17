@@ -18,7 +18,6 @@ import { ToolbarMenu } from "./components/ToolbarMenu";
 import { RemoteWorkspace } from "./components/RemoteWorkspace";
 import { ComputeEnvironment } from "./components/ComputeEnvironment";
 import { ResearchPackages } from "./components/ResearchPackages";
-import { ExecutionBackend } from "./components/ExecutionBackend";
 import { WorkspaceBackupNotice } from "./components/WorkspaceBackupNotice";
 import { WorkspaceBackups } from "./components/WorkspaceBackups";
 import { JobsLibrary } from "./components/JobsLibrary";
@@ -248,7 +247,11 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     navigate("model");
   };
   const [libraryRequest, setLibraryRequest] = useState<{ tab: "project" | "models" }>();
-  const [slim, setSlim] = usePreference("fq-nav-compact");
+  const [navSlim, setNavSlim] = usePreference("fq-nav-compact");
+  const [executionSlim, setExecutionSlim] = usePreference("fq-execution-nav-compact", true);
+  const executing = state.page === "execution";
+  const slim = executing ? executionSlim : navSlim;
+  const setSlim = executing ? setExecutionSlim : setNavSlim;
   const [left, setLeft] = usePreference("fq-agent-left");
   const [editorFocus, setEditorFocus] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -662,10 +665,10 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
         backend={synthInput.python ? python.environment?.transport : backendLabel}
         disabled={python.submitting || ["queued","running"].includes(python.run?.status || "") || compilingSource !== null}
       />;
-    return <ExecutionBackend backend={backend} />;
+    return null;
   };
   return (
-    <div className="fq-workspace fq-ui-controls" data-theme={theme}>
+    <div className="fq-workspace fq-ui-controls" data-theme={theme} data-execution={executing || undefined}>
       {editorSync.reviews.open && <DiskReview jobs={editorSync.reviews} />}
       {experiments && (
         <ExperimentHub initial={experiments} jobs={study}
@@ -858,7 +861,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
       <div
         className={
           "fq-app" +
-          ((synthInput || (state.page === "model" && explorerHidden)) ? " explorer-hidden" : "") +
+          ((executing || synthInput || (state.page === "model" && explorerHidden)) ? " explorer-hidden" : "") +
           (sshActive ? " ssh-active" : "") +
           (showAgent ? " with-agent" : "") +
           (slim ? " slim" : "") +
@@ -1105,8 +1108,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
           )}
           {state.page === "execution" && (
             <ExecutionPage
-              hardware={backend.targetPreview === "hardware" ? backend.hardware.vendor : undefined}
-              backendLabel={backendLabel}
+              backend={backend}
               state={state}
               dispatch={dispatch}
               run={() => void run()}

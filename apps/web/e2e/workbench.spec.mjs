@@ -4433,17 +4433,17 @@ test("Execution separates common settings from advanced options without losing s
   await expect(runtime).toContainText("CPU threads / task");
   await runtime.locator("summary").click();
   const sidebar = page.getByRole("separator", {
-    name: "Resize left sidebar",
+    name: "Resize configuration",
     exact: true,
   });
   const handle = await sidebar.boundingBox();
   await page.mouse.move(handle.x + handle.width / 2, handle.y + 50);
   await page.mouse.down();
-  await page.mouse.move(handle.x + handle.width / 2 + 40, handle.y + 50);
+  await page.mouse.move(handle.x + handle.width / 2 - 40, handle.y + 50);
   await page.mouse.up();
-  await expect(sidebar).toHaveAttribute("aria-valuenow", "320");
+  await expect(sidebar).toHaveAttribute("aria-valuenow", "360");
   await page.reload();
-  await expect(sidebar).toHaveAttribute("aria-valuenow", "320");
+  await expect(sidebar).toHaveAttribute("aria-valuenow", "360");
   await page.screenshot({
     path: testInfo.outputPath("compact-execution.png"),
     fullPage: true,
@@ -4828,17 +4828,17 @@ test("Execution backend uses service metadata and preserves folded limits and ma
   await expect(details).toHaveAttribute("open");
   await details.locator("summary").click();
   const resize = page.getByRole("separator", {
-    name: "Resize left sidebar",
+    name: "Resize configuration",
     exact: true,
   });
   const handle = await resize.boundingBox();
   await page.mouse.move(handle.x + handle.width / 2, handle.y + 50);
   await page.mouse.down();
-  await page.mouse.move(handle.x + handle.width / 2 + 24, handle.y + 50);
+  await page.mouse.move(handle.x + handle.width / 2 - 24, handle.y + 50);
   await page.mouse.up();
-  await expect(resize).toHaveAttribute("aria-valuenow", "304");
+  await expect(resize).toHaveAttribute("aria-valuenow", "344");
   await page.reload();
-  await expect(resize).toHaveAttribute("aria-valuenow", "304");
+  await expect(resize).toHaveAttribute("aria-valuenow", "344");
   await expect(details).not.toHaveAttribute("open");
   await page.screenshot({
     path: testInfo.outputPath("compact-execution-backend.png"),
@@ -4898,8 +4898,8 @@ test("Execution backend uses service metadata and preserves folded limits and ma
     "PyTorch CPUlocal",
   );
   await expect(backend.getByRole("alert")).toHaveCount(0);
-  for (let step = 0; step < 4; step++) await resize.press("Shift+ArrowLeft");
-  await expect(resize).toHaveAttribute("aria-valuenow", "170");
+  for (let step = 0; step < 4; step++) await resize.press("Shift+ArrowRight");
+  await expect(resize).toHaveAttribute("aria-valuenow", "288");
   expect(
     await backend.evaluate(
       (element) => element.scrollWidth <= element.clientWidth + 1,
