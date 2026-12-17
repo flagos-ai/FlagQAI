@@ -1,0 +1,234 @@
+import { test, expect } from "@playwright/test";
+test.use({ locale: "en-US" });
+test("two GitHub logins require a choice and the selected account is confirmed before a draft PR", async ({
+  page,
+  request,
+}) => {
+  const project = await (
+    await request.post("/api/projects", { data: { path: "." } })
+  ).json();
+  expect(project.id).toBeTruthy();
+  await page.addInitScript(
+    (project) =>
+      localStorage.setItem(
+        "fq-react-workspace-v1",
+        JSON.stringify({
+          project,
+          source: "x = 1",
+          language: "python",
+          name: "Scratch",
+        }),
+      ),
+    project,
+  );
+  const calls = [];
+  await page.route("**/api/github", (route) => {
+    const data = route.request().postDataJSON();
+    calls.push(data);
+    const json = {
+      context: {
+        project: project.id,
+        repo: "lab/demo",
+        branch: "feature/ui",
+        sha: "a".repeat(40),
+        author: "Commit Author",
+      },
+      accounts: { accounts: [] },
+      discover: {
+        accounts: ["alice", "bob"].map((login) => ({
+          login,
+          name: "GitHub CLI",
+          id: "gh:" + login,
+        })),
+      },
+      review: { ticket: "fixture-review", login: "bob" },
+      create: {
+        number: 47,
+        login: "bob",
+        identity: "gh:bob",
+        repo: "lab/demo",
+      },
+    }[data.action];
+    return route.fulfill({ json });
+  });
+  await page.goto("/#model");
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const agent = button("FlagQAI Agent");
+  if ((await agent.getAttribute("aria-expanded")) === "false")
+    await agent.click();
+  const switcher = button("GitHub account");
+  await expect(switcher).toContainText("Connect GitHub");
+  await switcher.click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await button("Check GitHub CLI accounts").click();
+  await page.getByRole("button", { name: /@bob · GitHub CLI/ }).click();
+  await expect(switcher).toContainText("@bob");
+  await expect(switcher).toHaveAttribute("aria-expanded", "false");
+  await switcher.click();
+  await page.keyboard.press("Escape");
+  await expect(switcher).toHaveAttribute("aria-expanded", "false");
+  const choice = page.getByRole("combobox", { name: "PR account" });
+  const editor = page.getByRole("textbox", {
+    name: "Message FlagQAI",
+    exact: true,
+  });
+  await editor.fill("Keep this draft");
+  await switcher.click();
+  await editor.click();
+  await expect(switcher).toHaveAttribute("aria-expanded", "false");
+  await switcher.click();
+  await button("Add or manage accounts").click();
+  await expect(
+    page.getByRole("dialog").getByLabel("Filter by category"),
+  ).toHaveValue("git");
+  await expect(
+    page
+      .getByRole("dialog")
+      .locator("strong")
+      .filter({ hasText: "@bob · GitHub CLI" }),
+  ).toBeVisible();
+  await button("Close credentials").click();
+  await expect(editor).toHaveValue("Keep this draft");
+  await expect(switcher).toContainText("@bob");
+  await editor.fill("/pr @alice Verify choice");
+  await editor.press("Enter");
+  await expect(choice).toHaveValue("gh:alice");
+  expect(calls.filter((c) => c.action === "discover")).toHaveLength(1);
+  await expect(page.getByLabel("Title", { exact: true })).toHaveValue(
+    "Verify choice",
+  );
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await button("Cancel").click();
+  await expect(editor).toHaveValue("/pr @alice Verify choice");
+  await editor.fill("");
+  await switcher.click();
+  await button("New draft PR").click();
+  await expect(choice).toHaveValue("gh:bob");
+  await page.getByLabel("Title", { exact: true }).fill("Synthetic test");
+  await button("Review PR").click();
+  const confirm = button("Confirm draft PR");
+  await expect(confirm).toBeVisible();
+  expect(calls.find((c) => c.action === "review").identity).toBe("gh:bob");
+  expect(calls.some((c) => c.action === "create")).toBeFalsy();
+  await confirm.click();
+  await expect(page.getByRole("link", { name: /lab\/demo #47/ })).toBeVisible();
+  expect(calls.at(-1)).toEqual({ action: "create", ticket: "fixture-review" });
+});
+
+test("credential center reuses gh logins, selects an SSH fingerprint and routes a reviewed push", async ({
+  page,
+  request,
+}) => {
+  const project = await (
+    await request.post("/api/projects", { data: { path: "." } })
+  ).json();
+  await page.addInitScript(
+    (project) =>
+      localStorage.setItem(
+        "fq-react-workspace-v1",
+        JSON.stringify({
+          project,
+          source: "x = 1",
+          language: "python",
+          name: "Scratch",
+        }),
+      ),
+    project,
+  );
+  const calls = [];
+  const fingerprint = "SHA256:" + "x".repeat(43);
+  await page.route("**/api/github", (route) => {
+    const data = route.request().postDataJSON();
+    calls.push(data);
+    const json = {
+      context: {
+        project: project.id,
+        repo: "baai-lab/demo",
+        branch: "feat/demo",
+        sha: "a".repeat(40),
+        author: "Author",
+      },
+      accounts: { accounts: [] },
+      discover: {
+        accounts: ["alice", "bob"].map((login) => ({
+          login,
+          name: "GitHub CLI",
+          id: "gh:" + login,
+        })),
+      },
+      keys: { keys: [fingerprint] },
+      browse: {
+        links: [
+          {
+            label: "Build · success",
+            url: "https://github.com/baai-lab/demo/actions/runs/17",
+          },
+        ],
+      },
+      reviewPush: { ticket: "review", login: "bob" },
+      push: { login: "bob" },
+    }[data.action];
+    return route.fulfill({ json });
+  });
+  await page.goto("/#model");
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await button("Workspace settings").click();
+  await button("Credentials").click();
+  await page
+    .locator("summary")
+    .filter({ hasText: "Accounts and routing" })
+    .click();
+  await button("Check GitHub CLI accounts").click();
+  await button("List ssh-agent keys").click();
+  await page
+    .getByLabel("SSH key for Git push")
+    .nth(1)
+    .selectOption(fingerprint);
+  await page.getByLabel("Repository pattern").fill("github.com/BAAI-*/**");
+  await page.getByLabel("Rule account").selectOption("gh:bob");
+  await button("Save rule").click();
+  await expect(page.getByText(/baai-\*\/\* → @bob/)).toBeVisible();
+  await button("Close credentials").click();
+  await page.keyboard.press("Escape");
+  const agent = button("FlagQAI Agent");
+  if ((await agent.getAttribute("aria-expanded")) === "false")
+    await agent.click();
+  await button("Source control").click();
+  await button("GitHub").click();
+  await expect(
+    page.getByRole("combobox", { name: "GitHub account" }),
+  ).toHaveValue("gh:bob");
+  await page.getByLabel("Binding scope").selectOption("branch");
+  await button("Bind identity").click();
+  await expect(button("Unbind")).toBeVisible();
+  await button("CI").click();
+  await expect(
+    page.getByRole("link", { name: "Build · success" }),
+  ).toBeVisible();
+  await button("Review push").click();
+  await expect(button("Confirm push")).toBeVisible();
+  expect(calls.find((c) => c.action === "reviewPush")).toMatchObject({
+    identity: "gh:bob",
+    fingerprint,
+  });
+  expect(calls.some((c) => c.action === "push")).toBe(false);
+  await button("Confirm push").click();
+  await expect(page.getByText("Pushed as @bob")).toBeVisible();
+  expect(calls.at(-1)).toEqual({ action: "push", ticket: "review" });
+});
+
+test("no GitHub switcher without a local repository", async ({ page }) => {
+  await page.goto("/#model");
+  const agent = page.getByRole("button", {
+    name: "FlagQAI Agent",
+    exact: true,
+  });
+  if ((await agent.getAttribute("aria-expanded")) === "false")
+    await agent.click();
+  await expect(
+    page.getByRole("textbox", { name: "Message FlagQAI", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "GitHub account", exact: true }),
+  ).toHaveCount(0);
+});

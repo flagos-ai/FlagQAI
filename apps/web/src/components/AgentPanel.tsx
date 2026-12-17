@@ -1,3 +1,5 @@
+import { GitHubIdentity } from "./GitHubIdentity";
+import { githubContext, pullIntent } from "../state/github-identity.ts";
 import { useLocale } from "./Locale";
 import {
   chatMode,
@@ -182,7 +184,19 @@ export function AgentPanel({
   onRepairConsumed?: () => void;
   onAttachmentConsumed?: () => void;
 }) {
-  const { t: tr } = useLocale();
+  const { t: tr, chinese: githubChinese } = useLocale();
+  const [githubIntent, showGithub] = useState<{
+    title: string;
+    login?: string;
+    pr?: string;
+    prompt?: string;
+  }>();
+  const [githubName, setGithubName] = useState("");
+  const githubScope = JSON.stringify([project?.id, agent.session?.id]);
+  useEffect(() => {
+    showGithub(undefined);
+    setGithubName("");
+  }, [githubScope]);
   const roster = useAgentSubagents(
     agent.session?.id,
     agent.phase === "connected",
@@ -486,7 +500,9 @@ export function AgentPanel({
     Object.keys(agent.view.questions).length;
   const ready = agent.phase === "connected" && agent.view.projected;
   const localCommand = exactCommand(draft);
-  const slashQuery = commandQuery(draft);
+  const prIntent = pullIntent(draft);
+  const prNumber = draft.match(/#([1-9][0-9]*)/)?.[1];
+  const slashQuery = prIntent ? null : commandQuery(draft);
   const commands = matchCommands(draft);
   const selectedIndex = Math.min(
     commandIndex,
@@ -553,24 +569,25 @@ export function AgentPanel({
   const opt =
     experiment.enabled && experiment.research && experiment.limits.optimize;
   const canSend =
-    !(opt && invalid(opt)) &&
-    !progress?.busy &&
-    !experiment.studies.locked &&
-    !experiment.studies.busy &&
-    ((!!localCommand && !commandDisabled(localCommand)) ||
-      (commandQuery(draft.trim()) === null &&
-        ready &&
-        (!editable || !!bridge.controls) &&
-        agent.view.controls?.plan?.pending == null &&
-        !agent.view.working &&
-        !agent.sending &&
-        !agent.stopping &&
-        agent.view.stop !== "stopping" &&
-        !agent.pendingDelivery &&
-        !pending &&
-        !agent.busy &&
-        !agent.view.context?.compaction &&
-        !!draft.trim()));
+    !!prIntent ||
+    (!(opt && invalid(opt)) &&
+      !progress?.busy &&
+      !experiment.studies.locked &&
+      !experiment.studies.busy &&
+      ((!!localCommand && !commandDisabled(localCommand)) ||
+        (commandQuery(draft.trim()) === null &&
+          ready &&
+          (!editable || !!bridge.controls) &&
+          agent.view.controls?.plan?.pending == null &&
+          !agent.view.working &&
+          !agent.sending &&
+          !agent.stopping &&
+          agent.view.stop !== "stopping" &&
+          !agent.pendingDelivery &&
+          !pending &&
+          !agent.busy &&
+          !agent.view.context?.compaction &&
+          !!draft.trim())));
   const [contextSession, setContextSession] = useState<string>();
   const selectionRef = references.find((r) => r.id === "selection");
   const contextItem =
@@ -622,15 +639,25 @@ export function AgentPanel({
         )
       : [];
   const submit = async () => {
+    if (prIntent) {
+      if (!githubIntent)
+        showGithub({ ...prIntent, pr: prNumber, prompt: draft });
+      return;
+    }
     if (localCommand) {
       selectCommand(localCommand);
       return;
     }
     if (!canSend || reading || (useRelated && sourceIndex.loading)) return;
     const submitted = draft;
+    const routing = githubContext(submitted, githubName);
     const snapshot = [...pinned, ...related];
     const text = platformMessage(
-      attachmentMessage(submitted, snapshot, editable && useRelated),
+      attachmentMessage(
+        routing ? submitted + "\n\n" + routing : submitted,
+        snapshot,
+        editable && useRelated,
+      ),
       editable
         ? followUpMessageControls(
             bridge.controls,
@@ -1012,6 +1039,37 @@ export function AgentPanel({
         </Modal>
       )}
       <div className="fq-agent-composer">
+        {project?.id ? (
+          <GitHubIdentity
+            key={githubScope}
+            intent={githubIntent}
+            pr={githubIntent ? githubIntent.pr : prNumber}
+            onChange={setGithubName}
+            project={project.id}
+            session={agent.session?.id ?? ""}
+            start={() =>
+              showGithub({
+                ...prIntent,
+                title: prIntent?.title ?? "",
+                pr: prNumber,
+                prompt: prIntent ? draft : undefined,
+              })
+            }
+            close={(created) => {
+              showGithub(undefined);
+              if (created && draft === githubIntent?.prompt) setDraft("");
+            }}
+          />
+        ) : (
+          githubIntent && (
+            <div className="fq-gh-hint" role="status">
+              {githubChinese
+                ? "请先打开 GitHub 仓库。"
+                : "Open a GitHub repository first."}
+              <button onClick={() => showGithub(undefined)}>×</button>
+            </div>
+          )
+        )}
         {(progress || experiment.enabled) && (
           <div
             className="fq-experiment"

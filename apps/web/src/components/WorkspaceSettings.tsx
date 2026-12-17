@@ -1,4 +1,5 @@
-import { useContext, type ReactNode } from "react";
+import { Credentials } from "./Credentials";
+import { useState, useContext, type ReactNode } from "react";
 import { Modal } from "./Modal";
 import { CloseButton } from "./CloseButton";
 import { WorkspaceTheme } from "./WorkspaceTheme";
@@ -59,6 +60,9 @@ export function WorkspaceSettings({
 }) {
   const { theme, toggle } = useContext(WorkspaceTheme);
   const { chinese: cn, change } = useLocale();
+  const [credentials, showCredentials] = useState(false);
+  if (credentials)
+    return <Credentials back={() => showCredentials(false)} close={close} />;
   const title = cn ? "工作台设置" : "Workspace settings";
   const link = (action: Action, icon: ReactNode, label: string) => (
     <button className="fq-pref-link" onClick={() => open(action)}>
@@ -122,6 +126,11 @@ export function WorkspaceSettings({
           choose={collapse}
         />
         <h3>{cn ? "配置与帮助" : "Setup & help"}</h3>
+        <button className="fq-pref-link" onClick={() => showCredentials(true)}>
+          <UIIcon name="lock" />
+          <span>{cn ? "凭证管理" : "Credentials"}</span>
+          <UIIcon name="chevron" size={15} />
+        </button>
         {link(
           "agent",
           <UIIcon name="plug" />,

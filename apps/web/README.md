@@ -1114,3 +1114,139 @@ the current browser session, including after refresh. Existing compact output an
 manually adjusted heights are unchanged. Synthesis/computation phase labels come
 from actual observed SDK calls; a collection failure is explicitly distinguished
 from Python execution failure.
+
+### Local credentials
+
+Open **Workspace settings → Credentials** to see available platforms. Choose a
+preset or add custom fields, environment references and an optional HTTPS URL.
+Saving does not connect to a provider, refresh tokens, submit jobs, or authorize
+an Agent. Existing Harness and SSH settings are unchanged. A default account is
+a preference within each platform and store.
+
+- **System keychain** is the default. From the repository root, install
+  `python -m pip install -r packages/quantum-workspace/credentials-requirements.txt`
+  in the Python environment running the Web host, then restart it. A random
+  AES-GCM key lives in macOS Keychain, Windows Credential Manager or Linux
+  Secret Service. The encrypted accounts and templates live in a SQLite file
+  next to the workspace database with suffix `.credentials`. Keep this path
+  stable and private. A temporary workspace may discard this file. Both the file
+  and the original OS key are required. Missing dependencies or a locked
+  keychain can prevent access. No automatic fallback occurs.
+- **This tab only** keeps records in memory until reload or navigation away.
+- **Browser vault** opens the original password-based vault for this origin.
+  The stores are independent. No records are migrated automatically.
+
+The system service returns metadata and presence flags, never saved field
+values. Do not put secrets in account names, field names, notes or endpoints.
+To refer to an environment variable, leave the field value empty and enter its
+variable name. Only the calling Python process resolves the reference.
+
+For trusted, local terminal use, run from the repository root with the same
+`FQ_DATABASE_PATH` as the Web host. The following optional helper lists
+account names and platforms only.
+
+```sh
+PYTHONPATH=packages/quantum-workspace/local python -m flagqai_store
+```
+
+With the same module path, `flagqai_store.get("Lab", "token")` asks for
+interactive confirmation for one field. Noninteractive requests are denied.
+This prompt is a convenience within a trusted OS account, not an isolation
+boundary against arbitrary code running as that user. No secrets are injected
+into shell, Agent or remote processes. Use only trusted workspace hosts and
+keep untrusted tools separate from this OS account.
+
+#### Optional browser vault and encrypted exports
+
+The browser stores an AES-GCM encrypted vault in IndexedDB for the current
+origin, including its port. Web Crypto derives a key with PBKDF2-SHA256, a random
+salt and 600,000 iterations. Closing settings, reloading or five minutes of
+inactivity locks it. Only unlock in a trusted browser and workspace. Scripts
+running on the same origin can access unlocked data. Clearing site storage or
+losing the password can permanently remove access. Keep an independent backup.
+
+For browser vault or tab records, **Export for Python** downloads one encrypted account. Choose
+a separate password and download the Python reader from the same dialog. Keep
+the file outside project folders. In a trusted interactive terminal with
+`cryptography` installed, import the reader and enter the export password at
+its prompt. Access only the fields your SDK needs.
+
+```python
+from flagqai_credentials import load_account
+
+account = load_account("account.fqc")
+token = account["values"]["token"]  # Replace with your field name.
+```
+
+The optional `account["environment"]` mapping is returned as data. Avoid printing
+it or passing it wholesale to other processes. Removing a local record does not
+revoke an issued token or delete previously downloaded files.
+
+### GitHub accounts, routing, pushes and draft pull requests
+
+Open a local project whose Git origin is a GitHub.com repository. The repository
+and Git metadata must be inside the configured Agent workspace. In the Agent
+composer, the GitHub switcher appears only for a recognized repository
+on a committed branch. Choose an account for the next PR, or keep that
+choice for this chat. A single available account is selected automatically
+when no rule applies. Press Escape or click outside to dismiss the menu.
+**Add or manage accounts** opens the credentials center at Source control.
+**Check GitHub CLI accounts** runs
+`gh auth status` for github.com on demand. It may contact GitHub. Alternatively,
+save a **GitHub** account under **Credentials → System keychain** with the exact
+GitHub login and a repository-scoped PAT. Only literal secret token fields in
+matching, unexpired system records qualify. Use the minimum permissions needed
+to read branches and create pull requests. SSH authenticates Git operations
+separately and cannot identify the GitHub API user.
+
+In **Credentials → System keychain → GitHub · Accounts and routing**, check
+CLI logins once to reuse their references, set display aliases and verify the
+API login. A PAT can be classic or fine-grained. Other hosting presets store
+credentials only. The GitHub integration is limited to github.com.
+
+Choose **List ssh-agent keys** to attach a loaded public key by SHA-256
+fingerprint or add a separate SSH account. The service supports RSA, Ed25519
+and ECDSA agent keys. It does not import private keys. **Verify SSH login**
+uses the selected agent identity and checks the GitHub greeting. GitHub must
+already be trusted in known_hosts. An SSH-only profile cannot call the API.
+
+Add a rule like `github.com/flagos-ai/*` or `github.com/BAAI-*/**`. One
+trailing wildcard is allowed on the owner. Exact repository names take
+priority over wildcard repositories, then exact owners over owner prefixes,
+then the longest prefix. Set project, organization and global defaults in
+**Source control → GitHub**. Browser metadata includes references, fingerprints,
+aliases and routing rules. Forgetting a reference does not log out of gh.
+Use the actual GitHub login in chat, even when the profile has an alias.
+
+The explicit login takes priority, followed by next PR, locally recorded PR
+identity, chat, branch, project, repository, matching rule, organization and
+GitHub.com default. Missing or ambiguous identities require
+a choice. The globally active CLI login, commit author and platform default do
+not determine the PR author. A binding stores an ID and login in this browser.
+Next-PR bindings are tab-scoped and consumed on successful creation. Other
+bindings persist in local storage for this origin. Clear bindings with **Unbind**.
+
+In **Source control → GitHub**, the selected account can list recent PRs, workflow runs, issues and releases
+and open them on GitHub. **Review push** checks the account before offering
+a one-use confirmation for the current commit and same-named branch on
+the GitHub.com origin. An attached SSH key selects SSH. Otherwise HTTPS
+uses the selected gh account or PAT. Push uses an isolated temporary bare
+repository without user URL rewrites, hooks or credential helpers. Use
+your regular Git tooling for Git LFS or required pre-push hooks. There is
+no force option, upstream change or automatic retry. Check the remote after
+an interrupted push.
+
+For example, type `/pr @alice Fix notebook layout` in the Agent composer to
+open the inline review card without leaving chat. Short requests such as `open a PR as alice` also open it.
+A title or an account in the draft does not publish anything. The local service
+checks the authenticated GitHub user and published branch SHA twice, before
+review and again on confirmation. Confirmation expires after three minutes.
+The Web flow creates draft PRs only, from an already pushed branch in the same
+repository. It never switches the active CLI account, edits Git configuration,
+changes commit authors, pushes during PR creation, or retries uncertain writes. Check GitHub
+before retrying after a connection loss.
+
+Push review and PR creation require separate confirmations. Login hints for related
+chat messages are advisory. Other Agent tools, terminals and manually invoked
+Git commands keep their own permissions. Only use the loopback workspace with
+trusted local processes and projects. No PAT or CLI token enters model context.
