@@ -1,3 +1,4 @@
+import { matchesStudioOutput } from "../state/studio-output";
 import { useEffect, useRef, useState } from "react";
 import type { PythonWorkspace } from "./usePythonWorkspace";
 import type {
@@ -19,6 +20,7 @@ export type Trial = {
   id: number;
   settings: SynthesisSettings;
   source: string;
+  outputFile?: string;
   cost?: number;
   swaps?: number;
   noise?: ReturnType<typeof noiseReport>;
@@ -82,10 +84,10 @@ export function useExploration(
     setFinishing(false);
     setBatch({
       key,
-      rows: preview.map((r) => ({
-        ...r,
-        source: synthesisInput(state, r.settings, draft).source,
-      })),
+      rows: preview.map((r) => {
+        const { source, outputFile } = synthesisInput(state, r.settings, draft);
+        return { ...r, source, outputFile };
+      }),
       index: 0,
     });
   };
@@ -142,7 +144,10 @@ export function useExploration(
       return;
     }
     const program = state.programs.find(
-      (p) => p.origin?.run_id === run.id && p.origin.source === active.source,
+      (p) =>
+        p.origin?.run_id === run.id &&
+        p.origin.source === active.source &&
+        matchesStudioOutput(p, active.outputFile),
     );
     if (program) {
       if (active.settings.chip) {
