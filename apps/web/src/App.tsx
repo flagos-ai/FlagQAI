@@ -247,11 +247,8 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     navigate("model");
   };
   const [libraryRequest, setLibraryRequest] = useState<{ tab: "project" | "models" }>();
-  const [navSlim, setNavSlim] = usePreference("fq-nav-compact");
-  const [executionSlim, setExecutionSlim] = usePreference("fq-execution-nav-compact", true);
   const executing = state.page === "execution";
-  const slim = executing ? executionSlim : navSlim;
-  const setSlim = executing ? setExecutionSlim : setNavSlim;
+  const [slim, setSlim] = usePreference("fq-nav-compact");
   const [left, setLeft] = usePreference("fq-agent-left");
   const [editorFocus, setEditorFocus] = useState(false);
   const [expanded, setExpanded] = useState(false);

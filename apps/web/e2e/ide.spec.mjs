@@ -84,3 +84,31 @@ test("tab drag and context menu reorder without writing to disk", async ({
   await page.getByRole("menuitem", { name: "Move left" }).click();
   await expect(tabs.first()).toContainText("main.py");
 });
+
+test("navigation width follows the user across Execution and other pages", async ({
+  page,
+}) => {
+  await page.goto("/#execution");
+  const nav = page.getByRole("navigation", { name: "Research workspace" });
+  const button = (name) => nav.getByRole("button", { name, exact: true });
+  const checkWidth = async (compact) => {
+    await expect(
+      button(compact ? "Expand navigation" : "Collapse navigation"),
+    ).toBeVisible();
+    await expect(nav).toHaveCSS("width", compact ? "54px" : "92px");
+  };
+  await button("Collapse navigation").click();
+  for (const name of ["Model", "Jobs", "Execution"]) {
+    await button(name).click();
+    await expect(button(name)).toHaveAttribute("aria-current", "page");
+    await checkWidth(true);
+  }
+  await page.reload();
+  await checkWidth(true);
+  await button("Model").click();
+  await button("Expand navigation").click();
+  await button("Execution").click();
+  await checkWidth(false);
+  await page.reload();
+  await checkWidth(false);
+});
