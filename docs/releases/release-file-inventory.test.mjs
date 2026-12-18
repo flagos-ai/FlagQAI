@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { digestPackageContents, isBinary, isReviewedSourceBinary, reviewedSourceBinaries, parseGitBlobs, parseGitTree, validateArchiveMembers } from './release-file-inventory.mjs'
 
@@ -67,5 +69,18 @@ test('pinned example data is reviewed only at its exact source path and Git iden
     assert.equal(isReviewedSourceBinary({path, oid, binary:true}), true)
     assert.equal(isReviewedSourceBinary({path, oid:'0'.repeat(40), binary:true}), false)
     assert.equal(isReviewedSourceBinary({path:'apps/cli/lib/' + path.split('/').at(-1), oid, binary:true}), false)
+  }
+})
+
+test('workbench screenshots are limited to the documented files and exact Git identities', () => {
+  const prefix = 'docs/images/workbench/'
+  const paths = Object.keys(reviewedSourceBinaries).filter(path => path.startsWith(prefix))
+  assert.deepEqual(paths.sort(), ['circuits', 'editor', 'jobs', 'synthesis'].map(name => prefix + name + '.png'))
+  for (const path of paths) {
+    const bytes = readFileSync(new URL('../../' + path, import.meta.url))
+    const oid = createHash('sha1').update('blob ' + bytes.length + '\0').update(bytes).digest('hex')
+    assert.equal(isReviewedSourceBinary({ path, oid, binary: true }), true)
+    assert.equal(isReviewedSourceBinary({ path, oid: '0'.repeat(40), binary: true }), false)
+    assert.equal(isReviewedSourceBinary({ path: 'apps/cli/lib/screen.png', oid, binary: true }), false)
   }
 })
