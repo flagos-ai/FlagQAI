@@ -816,3 +816,89 @@ test("original credit-card notebook runs with verified external data and preserv
   expect(JSON.stringify(observed.runs[0])).toContain("948");
   await expect(model).toHaveValue("# preserve my unrelated Python draft");
 });
+
+test("mixed project keeps edited sources and shows the latest result after each rerun", async ({
+  page,
+}) => {
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const editor = page.getByLabel("Quantum model code editor", { exact: true });
+  const create = async (name) => {
+    await button("New file").click();
+    await page.getByLabel("New project file", { exact: true }).fill(name);
+    await button("Create project file").click();
+    await expect(button("Switch to " + name)).toBeVisible();
+  };
+  await page.goto("/#model");
+  await page
+    .locator(".fq-project-explorer")
+    .getByRole("button", { name: "Open project", exact: true })
+    .click();
+  await button("Create new").click();
+  await page
+    .getByLabel("Project directory", { exact: true })
+    .fill("mixed-workflow");
+  await button("Create folder").click();
+  await create("main.py");
+  for (const n of [1, 2]) {
+    await editor.fill("print('value', 40 + " + n + ")");
+    await page
+      .getByRole("button", { name: /^(Run Python|Save & run)$/ })
+      .click();
+    await expect(
+      page.getByRole("region", { name: "Python output", exact: true }),
+    ).toContainText("value " + (40 + n));
+  }
+  await create("main.qasm");
+  const circuit = (gate) =>
+    'OPENQASM 2.0;\ninclude "qelib1.inc";\nqreg q[1];\ncreg c[1];\n' +
+    gate +
+    " q[0];\nmeasure q[0] -> c[0];\n";
+  let previous;
+  for (const gate of ["x", "h"]) {
+    await editor.fill(circuit(gate));
+    await button("Synthesis").click();
+    await button("Compile model →").click();
+    await expect(page).toHaveURL(/#program$/);
+    await button("Run setup").click();
+    const id = await page
+      .locator(".ex-snapshot-name")
+      .getAttribute("data-circuit-id");
+    expect(id).toBeTruthy();
+    expect(id).not.toBe(previous);
+    previous = id;
+    await button("Run simulation").click();
+    await expect(button("Review & rerun")).toBeVisible();
+    await button("Code").click();
+    await expect(page.locator(".fq-job-code")).toContainText(gate + " q[0]");
+    await button("Editor").click();
+    await expect(editor).toHaveValue(circuit(gate));
+  }
+  await button("Notebook").click();
+  const notebook = page.getByRole("region", { name: "Notebook workspace" });
+  await expect(button("Run all")).toBeEnabled();
+  await button("+ Code cell").click();
+  const cell = notebook.locator(".fq-notebook-edit-cell").last();
+  for (const n of [1, 2]) {
+    await cell.getByRole("textbox").fill("print('cell', 20 + " + n + ")");
+    await cell.getByRole("button", { name: /^Run cell / }).click();
+    await expect(cell.locator(".fq-notebook-cell-output")).toContainText(
+      "cell " + (20 + n),
+    );
+  }
+  await button("OpenQASM").click();
+  await expect(editor).toHaveValue(circuit("h"));
+  await button("Switch to main.py").click();
+  await expect(editor).toHaveValue("print('value', 40 + 2)");
+  await button("Notebook").click();
+  await expect(cell.locator(".fq-notebook-cell-output")).toContainText(
+    "cell 22",
+  );
+  await create("next.py");
+  await expect(editor).toBeVisible();
+  await expect(editor).toHaveValue("");
+  await button("Notebook").click();
+  await expect(cell.getByRole("textbox")).toHaveValue("print('cell', 20 + 2)");
+  await expect(cell.locator(".fq-notebook-cell-output")).toContainText(
+    "cell 22",
+  );
+});

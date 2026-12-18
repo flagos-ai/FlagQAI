@@ -250,6 +250,14 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     if (opened) setNotebookEditor((value) => ({ ...value, active: false }));
     return opened;
   };
+  const createProjectFile = async (path: string) => {
+    const created = await projectWorkspace.createFile(path);
+    if (created) {
+      setTaskHidden(true);
+      setNotebookEditor((value) => ({ ...value, active: false }));
+    }
+    return created;
+  };
   const [taskDraft, setTaskDraft] = useState<{project:string; goal:string; entry?:string;tests?:boolean}>();
   const [taskProgress,setTaskProgress]=useState<import("./api/projects").ProjectTask>();
   const [taskHidden, setTaskHidden] = useState(false);
@@ -616,7 +624,12 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
               state={state}
               chooseProject={chooseProject}
               onChooserShown={() => setChooseProject(false)}
-              workspace={{ ...projectWorkspace, openFile: openProjectFile, openProject: switchFolder }}
+              workspace={{
+                ...projectWorkspace,
+                createFile: createProjectFile,
+                openFile: openProjectFile,
+                openProject: switchFolder,
+              }}
               dispatch={dispatch}
             />
           }
