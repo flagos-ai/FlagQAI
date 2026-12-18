@@ -4,7 +4,7 @@
 
 **在浏览器和终端中编写、运行和验证量子程序，按需使用 AI 辅助开发。**
 
-从一对纠缠量子比特开始。在编辑器中编写 Python，查看电路里的量子门，再将测量分布与理论值对照。如果结果偏离预期，可以从任务记录回到当时的电路和源码，检查究竟运行了哪个版本。
+从一对纠缠量子比特开始。在编辑器中编写 Python，查看电路里的量子门，再将测量分布与理论值对照。如果结果偏离预期，可以从任务记录回到当时的电路和源码，检查究竟运行了哪个版本。对于已支持的计算，还可以[从高层函数推导电路](#从意图推导电路)，无需逐个编写量子门。
 
 [启动 Web 工作台](#启动-web-工作台) · [安装命令行工具](#安装命令行工具) · [Web 使用手册](apps/web/README.md) · [CLI 使用手册](apps/cli/README.md)
 
@@ -42,6 +42,34 @@ pnpm web --no-agent
 | 电路 · 检查量子门和模拟参数 | 任务 · 对照测量分布并追溯源码 |
 | --- | --- |
 | [![双量子比特 Bell 态电路和模拟器配置](docs/images/workbench/circuits.png)](docs/images/workbench/circuits.png) | [![采样 2,048 次得到的两种测量结果](docs/images/workbench/jobs.png)](docs/images/workbench/jobs.png) |
+
+## 从意图推导电路
+
+**目前已支持从高层函数自动综合电路。** 在 Web 工作台中，用 Python 函数表达要计算的内容，再指定硬件约束和优化目标。FlagQAI 将这些信息交给 FlagQuantum，由它生成电路并报告资源用量。
+
+例如，你想计算 `x² + y`，其中 `x` 是 1 位无符号整数，`y` 是 2 位无符号整数。芯片只支持线性连接，最多可用 16 个量子比特，希望尽量少用量子比特。打开 **Synthesis → Programs → Polynomial**，在“约束”中选择“宽度优先”和“线性连接”，将“量子比特上限”设为 16，然后点击“综合电路”。下面的代码可以在安装了 FlagQuantum 的 Python 环境中直接运行。
+
+```python
+from flagquantum import synth
+
+def main(x: int, y: int) -> int:
+    square = x * x
+    return square + y
+
+program = synth.synthesize(
+    main,
+    inputs={"x": synth.UInt(1), "y": synth.UInt(2)},
+    input_state=synth.InputState.uniform(),
+    objective="width",
+    topology="line",
+    max_qubits=16,
+)
+print(program.report["resources"])
+```
+
+在本地使用 FlagQuantum 0.4.0 运行这段代码，生成的电路用了 9 个量子比特，深度为 74。资源报告描述这次生成的电路，无法单独证明它是最优方案或完全符合原始需求。可以在 **Circuit** 中检查量子门，在 **Explore** 中比较候选方案。
+
+**智能体目前可以辅助编写函数。**将任意自然语言目标转化为可核对的计算规格、自主选择算法，并验证电路是否满足原始意图，仍是[后续研发目标](README.md#roadmap)。
 
 ### 探索电路综合
 
@@ -87,7 +115,7 @@ flagqai
 
 - **就绪、执行与验证**分别回答环境能否使用、工具是否运行、数值结果是否通过独立检查。可通过[科学运行记录示例](README.md#record-a-scientific-run)保存指标、阈值、检查点和产物摘要。
 - **计算环境**。Web 使用配置好的本地或 SSH Python 环境。原生命令行通过固定版本的 `flagquantum-mcp-server==0.3.2` 调用量子工具。DSH 管理默认智能体的工具、权限和持久会话。详见[架构说明](docs/ARCHITECTURE.md)与[工作台架构](docs/architecture/QUANTUM_WORKSPACE_WEB.md)。
-- **能力范围**。CLI 已验证的变分训练使用给定的约化哈密顿量和固定的双量子比特拟设。Web 支持预设综合方案。根据任意功能描述自动设计电路、扩展变分训练和完成真机验证仍在[路线图](README.md#roadmap)中。
+- **能力范围**。CLI 已验证的变分训练使用给定的约化哈密顿量和固定的双量子比特拟设。Web 工作台支持[高层函数综合](#从意图推导电路)、GHZ 态制备和量子傅里叶变换。CLI 的固定版本 MCP 可以编译、优化和路由已有电路。
 - **平台限制**。Windows 当前配置使用 `danger-full-access` 和 `never` 审批模式，尚未验证沙箱隔离。请在受信任的环境中运行。各平台测试范围见[验收记录](docs/releases/ACCEPTANCE_STATUS.md)。
 
 ## 开发与许可

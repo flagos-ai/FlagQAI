@@ -7,7 +7,9 @@ English · [简体中文](README.zh-CN.md)
 Write a Bell circuit in Python, inspect its gates, then compare the measured
 outcomes with the distribution you expected. FlagQAI keeps the source,
 circuit and result connected so you can trace a surprising result back to the
-code that produced it.
+code that produced it. For supported functions, you can also [derive a
+circuit from a high-level specification](#from-intent-to-circuit) without
+writing individual gates.
 
 [Start the Web workbench](#start-the-web-workbench) · [Install the CLI](#quick-start) · [Web guide](apps/web/README.md) · [CLI guide](apps/cli/README.md)
 
@@ -58,6 +60,48 @@ interpreter, follow the [SSH setup](apps/web/README.md#build-and-run-locally).
 | Circuits · Inspect gates and configure a run | Jobs · Check the distribution and revisit the source |
 | --- | --- |
 | [![Two-qubit Bell circuit with simulator settings](docs/images/workbench/circuits.png)](docs/images/workbench/circuits.png) | [![Bell simulation with 2,048 shots and two observed states](docs/images/workbench/jobs.png)](docs/images/workbench/jobs.png) |
+
+## From intent to circuit
+
+**Available today.** In the Web workbench, express a supported computation as
+a Python function and specify constraints. FlagQAI passes both to FlagQuantum,
+which synthesizes a circuit and reports its resource use.
+
+For example, suppose you want to compute `x² + y` with a one-bit unsigned
+`x` and a two-bit unsigned `y`. The chip has linear connectivity and you want
+to minimize qubit use within a budget of 16 qubits. Open **Synthesis → Programs → Polynomial**.
+In **Constraints**, choose **Minimize width** and **Linear chain**, set
+**Max qubits** to 16, then choose **Synthesize circuit**.
+Here is the equivalent core SDK example.
+
+```python
+from flagquantum import synth
+
+def main(x: int, y: int) -> int:
+    square = x * x
+    return square + y
+
+program = synth.synthesize(
+    main,
+    inputs={"x": synth.UInt(1), "y": synth.UInt(2)},
+    input_state=synth.InputState.uniform(),
+    objective="width",
+    topology="line",
+    max_qubits=16,
+)
+print(program.report["resources"])
+```
+
+With FlagQuantum 0.4.0, one local run reported 9 qubits and a depth of 74.
+These are measurements of the generated circuit for this configuration.
+They do not establish optimality or prove that the circuit implements every
+requirement. Use **Circuit** to inspect the gates and **Explore** to compare
+candidate plans.
+
+**Still in development.** An Agent can help draft the function. Turning an
+arbitrary natural-language goal into a precise specification, choosing an
+algorithm and verifying the circuit against the original goal remain open
+steps in the [roadmap](#roadmap).
 
 ### Explore a synthesis recipe
 
@@ -320,13 +364,10 @@ explicitly supplied reduced Hamiltonian. It is not an end-to-end molecular
 electronic-structure workflow, and it does not scale to chemically relevant
 system sizes.
 
-**Synthesis.** Describing a computation in functional terms and having the
-system derive a circuit is the direction, not a shipped capability. The pinned
-MCP compiles, optimizes and routes a circuit you already specified; it does not
-choose an ansatz family, size a state-preparation routine, or trade
-approximation error against gate count on your behalf. Compilation and routing
-are circuit-to-circuit transforms, and `route_circuit_tool` reports its SWAP
-overhead rather than producing a shorter circuit.
+**Synthesis.** The Web workbench supports [high-level function synthesis](#from-intent-to-circuit),
+including the polynomial example, GHZ state preparation and the quantum Fourier
+transform. The pinned CLI MCP compiles, optimizes and routes supplied circuits.
+Its routing tool reports SWAP overhead as `instruction_delta`.
 
 **Hardware.** CLI calculations above use local simulation and synthetic
 coupling maps. The [Web hardware workflow](#quafu-hardware-execution) has
@@ -358,10 +399,9 @@ Current development priorities include the following work.
 1. Generalize beyond the two-qubit fixed-ansatz route: ansatz families,
    fermion-to-qubit mappings, and error mitigation, reusing established public
    implementations rather than reimplementing them.
-2. Build the synthesis level above the existing compiler: a functional
-   description that the system turns into a circuit, including ansatz choice
-   and explicit approximation-error budgets. Compilation and routing already
-   exist; deriving the circuit from intent does not.
+2. Extend function-based synthesis to natural-language goals. Translate intent
+   into a reviewable specification, select an algorithm or ansatz and make
+   approximation-error budgets explicit.
 3. Close the loop from model-proposed circuit to deterministic acceptance:
    structural checks, comparison against analytic references, and recorded
    evidence for each step.
