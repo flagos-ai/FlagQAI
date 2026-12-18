@@ -477,7 +477,7 @@
 .fq-model-center .fq-python-result-toolbar {
   border-bottom-color: var(--ui-line);
 }
-@container (max-width: 900px) {
+@container (max-width: 979px) {
   .fq-model-command-label {
     display: none;
   }

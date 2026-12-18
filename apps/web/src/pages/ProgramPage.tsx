@@ -72,6 +72,7 @@ export function ProgramPage({
   const svg = useRef<SVGSVGElement>(null),
     program = state.programs.find((p) => p.id === state.selectedProgramId),
     c = program?.compiled;
+  const showInfo = info && !focus && state.runHost !== "program";
   const selectedModule =
     selection && "module" in selection ? selection.module : null;
   const sourceStart = selectedModule?.source_start;
@@ -89,7 +90,7 @@ export function ProgramPage({
       className={"fq-program-workspace " + (focus ? "focused" : "")}
       style={{
         gridTemplateColumns:
-          info && !focus ? `minmax(0,1fr) 6px ${infoWidth}px` : "minmax(0,1fr)",
+          showInfo ? `minmax(0,1fr) 6px ${infoWidth}px` : "minmax(0,1fr)",
       }}
     >
       <section className="fq-visualizer">
@@ -99,9 +100,9 @@ export function ProgramPage({
         >
           <span
             className="fq-circuit-name"
-            title={program?.name || "Quantum Program"}
+            title={program?.name || tr("Quantum Program")}
           >
-            {program?.name || "Quantum Program"}
+            {program?.name || tr("Quantum Program")}
           </span>
           {program?.experiment && (
             <small
@@ -122,28 +123,30 @@ export function ProgramPage({
               onClick={() => dispatch({ type: "navigate", page: "model" })}
               title="Return to your editor draft and reading position"
             >
-              Back to code
+              {tr("Back to code")}
             </button>
           )}
           <div className="push" />
           <button
-            aria-pressed={info && !focus}
-            aria-expanded={info && !focus}
+            aria-label={tr("Info")}
+            aria-pressed={showInfo}
+            aria-expanded={showInfo}
             aria-controls="fq-program-info-panel"
             title={
-              info && !focus ? "Hide program information" : "Show program information"
+              showInfo ? "Hide program information" : "Show program information"
             }
             onClick={() => {
               setFocus(false);
-              changeInfo(focus || !info);
+              if (state.runHost === "program") dispatch({type: "close-run"});
+              changeInfo(!showInfo);
             }}
           >
             <UIIcon name="info" size={14} />
-            {tr("Info")}
+            <span className="fq-circuit-action-label">{tr("Info")}</span>
           </button>
-          <button onClick={() => setReference("")}>
+          <button aria-label={tr("Gate reference")} title={tr("Gate reference")} onClick={() => setReference("")}>
             <UIIcon name="book" size={14} />
-            {tr("Gate reference")}
+            <span className="fq-circuit-action-label">{tr("Gate reference")}</span>
           </button>
           <button
             disabled={!program}
@@ -172,12 +175,12 @@ export function ProgramPage({
           </button>
           <button
             className="primary"
-            disabled={!program}
+            disabled={!program || state.busy}
             title={program ? undefined : emptyHint}
-            onClick={() => dispatch({ type: "navigate", page: "execution" })}
+            onClick={() => program && dispatch({ type: "prepare-circuit-run", program })}
           >
             <UIIcon name="play" size={14} />
-            {program?.experiment ? tr("Run again") : tr("Execute")}
+            {chinese ? "运行配置" : "Run setup"}
           </button>
         </div>
         {c ? (
@@ -215,8 +218,8 @@ export function ProgramPage({
             <p>
               {state.language === "python"
                 ? chinese
-                  ? "在模型编辑器运行 Python 并保存电路，或导入 OpenQASM 和 .fqx 文件。"
-                  : "Run Python in Model and save a circuit, or import an OpenQASM or .fqx file."
+                  ? "在编辑器运行 Python 并保存电路，或导入 OpenQASM 和 .fqx 文件。"
+                  : "Run Python in Editor and save a circuit, or import an OpenQASM or .fqx file."
                 : chinese
                   ? "编译当前 OpenQASM 模型，或导入已有电路。"
                   : "Compile the current OpenQASM model or import a saved circuit."}
@@ -228,7 +231,7 @@ export function ProgramPage({
                   onClick={() => dispatch({ type: "navigate", page: "model" })}
                 >
                   <UIIcon name="code" size={15} />
-                  {chinese ? "在模型中打开 Python" : "Open Python in Model"}
+                  {tr("Open Python in Editor")}
                 </button>
               ) : (
                 <button
@@ -247,7 +250,7 @@ export function ProgramPage({
           </div>
         )}
       </section>
-      {info && !focus && (
+      {showInfo && (
         <>
           <Separator
             label="Resize program information"
@@ -265,7 +268,7 @@ export function ProgramPage({
             style={stacked ? { height: infoWidth + 100 } : undefined}
           >
             <div className="fq-pane-title">
-              Program info
+              {tr("Program info")}
               <CloseButton
                 label="Collapse program information"
                 title="Hide program information"
@@ -357,7 +360,7 @@ export function ProgramPage({
                         })
                       }
                     >
-                      Open source in Model ↗
+                      {tr("Open source in Editor ↗")}
                     </button>
                     <button
                       className="link"
@@ -379,8 +382,7 @@ export function ProgramPage({
                 </>
               ) : (
                 <p>
-                  Program resources and source information appear after
-                  compilation.
+                  {tr("Program resources and source information appear after compilation.")}
                 </p>
               )}
             </section>
@@ -394,7 +396,7 @@ export function ProgramPage({
               initial={290}
             />
             <section className="fq-node-details">
-              <small className="eyebrow">SELECTED NODE</small>
+              <small className="eyebrow">{tr("SELECTED NODE")}</small>
               {selection ? (
                 "module" in selection ? (
                   <>
@@ -488,8 +490,7 @@ export function ProgramPage({
                 )
               ) : (
                 <p>
-                  Expand a module with ＋ or select a gate to inspect its
-                  operands and source.
+                  {tr("Expand a module with ＋ or select a gate to inspect its operands and source.")}
                 </p>
               )}
               {program && (

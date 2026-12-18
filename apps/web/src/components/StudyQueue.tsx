@@ -24,7 +24,7 @@ export function StudyQueue({
   choose: (view: QueueView) => void;
   inspect: (id: string) => void;
 }) {
-  const { t: tr } = useLocale();
+  const { t: tr, chinese } = useLocale();
   const [goal, write] = useState(""),
     [backend, setBackend] = useState("dsh"),
     [limits, setLimits] = useState(defaults);
@@ -80,12 +80,12 @@ export function StudyQueue({
                 t === "Tasks" ? "queue" : t === "Compare" ? "compare" : "plus"
               }
             />
-            {t}
+            {tr(t)}
           </button>
         ))}
         <small>
           <i aria-hidden="true" />
-          {running.length}/{capacity} running · {waiting.length} queued
+          {running.length}/{capacity} {tr("running")} · {waiting.length} {tr("queued")}
         </small>
       </div>
       <section className="rc-body">
@@ -136,20 +136,19 @@ export function StudyQueue({
                     <circle cx="30" cy="79" r="2" fill="currentColor" />
                   </g>
                 </svg>
-                <h3>Your queue is empty</h3>
+                <h3>{tr("Your queue is empty")}</h3>
                 <p>
-                  Run up to {capacity} studies at once. Additional studies wait
-                  for a free slot.
+                  {chinese ? <>最多同时运行 {capacity} 项研究，其余研究将排队等待。</> : <>Run up to {capacity} studies at once. Additional studies wait for a free slot.</>}
                 </p>
                 <button className="primary" onClick={() => choose("New study")}>
                   <Icon name="plus" />
-                  Start a study
+                  {tr("Start a study")}
                 </button>
               </div>
             )}
             {!tasks.length && completed.length > 0 && (
               <div className="queue-recent">
-                <h4>Recently completed</h4>
+                <h4>{tr("Recently completed")}</h4>
                 {completed.slice(0, 2).map((r) => (
                   <button
                     key={r.id}
@@ -239,13 +238,13 @@ export function StudyQueue({
             }}
           >
             <label>
-              Research goal
+              {tr("Research goal")}
               <textarea
                 rows={3}
                 value={goal}
                 maxLength={2000}
                 onChange={(e) => write(e.target.value)}
-                placeholder="Describe the experiment and metric"
+                placeholder={tr("Describe the experiment and metric")}
               />
             </label>
             <div>
@@ -263,9 +262,9 @@ export function StudyQueue({
                 <label key={k}>
                   {
                     {
-                      rounds: "Rounds",
-                      minutes: "Minutes",
-                      tokens: "Est. tokens",
+                      rounds: tr("Rounds"),
+                      minutes: tr("Minutes"),
+                      tokens: tr("Est. tokens"),
                     }[k]
                   }
                   <select
@@ -388,8 +387,7 @@ export function StudyQueue({
       {tab === "New study" && (
         <footer className="queue-submit">
           <small>
-            {tr("New")} {backend === "dsh" ? "DSH" : "Codex"} chat · sends the goal and
-            simulation results to the Agent.
+            {chinese ? <>将新建 {backend === "dsh" ? "DSH" : "Codex"} 对话，并把目标和仿真结果发送给智能体。</> : <>New {backend === "dsh" ? "DSH" : "Codex"} chat · sends the goal and simulation results to the Agent.</>}
           </small>{" "}
           <button
             form="queue-study"
@@ -401,7 +399,7 @@ export function StudyQueue({
               !!(limits.optimize && invalid(limits.optimize))
             }
           >
-            {jobs.busy ? tr("Submitting…") : "Submit study"}
+            {jobs.busy ? tr("Submitting…") : tr("Submit study")}
           </button>
         </footer>
       )}

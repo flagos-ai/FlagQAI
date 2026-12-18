@@ -22,7 +22,7 @@ test("preferences persist and switching language preserves the editor", async ({
   await expect(
     page.getByRole("textbox", { name: "量子模型代码编辑器" }),
   ).toHaveValue(draft);
-  await expect(button("模型")).toHaveAttribute("aria-current", "page");
+  await expect(button("编辑器")).toHaveAttribute("aria-current", "page");
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
   await expect(page.locator(".fq-welcome")).toHaveCount(0);
@@ -164,4 +164,61 @@ test("discovered Agents appear in settings and the chat switcher without opening
     await expect(selector.locator('option[value="' + id + '"]')).toBeEnabled();
   }
   expect(created).toEqual([]);
+});
+
+test("Chinese workspace keeps filter values and retries history without starting a run", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    localStorage.setItem("fq-interface-language", "zh-CN"),
+  );
+  await page.route("**/api/{experiments,jobs}", (route) =>
+    route.fulfill({ json: [] }),
+  );
+  await page.goto("/#model");
+  const navigate = (name) =>
+    page.locator(".fq-nav").getByRole("button", { name, exact: true }).click();
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await button("笔记本").click();
+  await expect(button("全部运行")).toBeVisible();
+  await expect(button("重启内核")).toBeVisible();
+  await button("Python").click();
+  await navigate("综合");
+  await expect(
+    page.getByText("可以运行 Python", { exact: true }),
+  ).toBeVisible();
+  await navigate("电路");
+  await expect(page.getByText("本地最多保留 8 个快照")).toBeVisible();
+  await navigate("任务");
+  await expect(page.getByLabel("按状态筛选任务")).toContainText("全部状态");
+
+  const methods = [];
+  let offline = true;
+  await page.route("**/api/python/runs", (route) => {
+    methods.push(route.request().method());
+    return route.fulfill(
+      offline
+        ? { status: 503, json: { error: "History unavailable" } }
+        : { json: [] },
+    );
+  });
+  await page
+    .locator(".fq-job-sources")
+    .getByText("Python", { exact: true })
+    .click();
+  const alert = page
+    .getByRole("alert")
+    .filter({ hasText: "History unavailable" });
+  await expect(alert).toBeVisible();
+  await expect(page.getByText("暂无 Python 运行记录")).toHaveCount(0);
+  offline = false;
+  await alert.getByRole("button", { name: "重试" }).click();
+  await expect(page.getByText("暂无 Python 运行记录")).toBeVisible();
+  expect(methods.length).toBeGreaterThanOrEqual(2);
+  expect([...new Set(methods)]).toEqual(["GET"]);
+  const status = page.getByRole("combobox", { name: "运行状态", exact: true });
+  await status.selectOption({ label: "已超时" });
+  await expect(status).toHaveValue("timed_out");
+  await navigate("实验");
+  await expect(page.getByRole("dialog").getByText("全部研究")).toBeVisible();
 });

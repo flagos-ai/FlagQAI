@@ -1,3 +1,4 @@
+import { projectAgentKey } from "../state/agent-recovery";
 import { GitHubIdentity } from "./GitHubIdentity";
 import { githubContext, pullIntent } from "../state/github-identity.ts";
 import { useLocale } from "./Locale";
@@ -132,6 +133,7 @@ function TaskIcon({ name }: { name: string }) {
   );
 }
 export function AgentPanel({
+  target,
   onChanges,
   onProjectTask,
   taskProgress,
@@ -158,6 +160,7 @@ export function AgentPanel({
   onRepairConsumed,
   onAttachmentConsumed,
 }: {
+  target?: ReturnType<typeof import("../state/agent-target").agentTarget>;
   onChanges?: () => void;
   onProjectTask?: (goal: string, tests?: boolean) => void;
   taskProgress?: import("../api/projects").ProjectTask;
@@ -188,15 +191,20 @@ export function AgentPanel({
   const [githubIntent, showGithub] = useState<{
     title: string;
     login?: string;
+    alias?: string;
     pr?: string;
     prompt?: string;
   }>();
   const [githubHost, setGithubHost] = useState<HTMLDivElement | null>(null);
+  const [repository, setRepository] = useState<import("../state/github-identity").Repo>();
   const [githubName, setGithubName] = useState("");
+  const draftKey = projectAgentKey(DRAFT_KEY, project?.id);
+  const attachmentKey = projectAgentKey(ATTACHMENT_KEY, project?.id);
   const githubScope = JSON.stringify([project?.id, agent.session?.id]);
   useEffect(() => {
     showGithub(undefined);
     setGithubName("");
+    setRepository(undefined);
   }, [githubScope]);
   const roster = useAgentSubagents(
     agent.session?.id,
@@ -214,7 +222,7 @@ export function AgentPanel({
   const [details, setDetails] = useState(false),
     [draft, setDraft] = useState(() => {
       try {
-        return (localStorage.getItem(DRAFT_KEY) || "").slice(0, 6000);
+        return (localStorage.getItem(draftKey) || "").slice(0, 6000);
       } catch {
         return "";
       }
@@ -223,7 +231,7 @@ export function AgentPanel({
     [copied, setCopied] = useState(false);
   const [attachments, setAttachments] = useState<AgentAttachment[]>(() => {
     try {
-      return restoreAttachments(localStorage.getItem(ATTACHMENT_KEY));
+      return restoreAttachments(localStorage.getItem(attachmentKey));
     } catch {
       return [];
     }
@@ -264,7 +272,7 @@ export function AgentPanel({
     );
   useEffect(() => {
     try {
-      localStorage.setItem(ATTACHMENT_KEY, JSON.stringify(attachments));
+      localStorage.setItem(attachmentKey, JSON.stringify(attachments));
     } catch {
       /* Draft stays in memory. */
     }
@@ -477,7 +485,7 @@ export function AgentPanel({
   }, [agent.confirmedDraft]);
   useEffect(() => {
     try {
-      localStorage.setItem(DRAFT_KEY, draft);
+      localStorage.setItem(draftKey, draft);
 
       setSaved(true);
     } catch {
@@ -661,7 +669,16 @@ export function AgentPanel({
       ),
       editable
         ? followUpMessageControls(
-            bridge.controls,
+            bridge.controls && {
+              ...bridge.controls,
+              currentTarget: target,
+              targetGuidance: "Use currentTarget for explicit references to the current file, circuit or job. Check its project before editing. Ask when the target is ambiguous. Do not publish, push, merge or submit hardware jobs without explicit confirmation.",
+              github: routing && repository ? {
+                repository: repository.repo,
+                branch: repository.branch,
+                login: githubName || undefined,
+              } : undefined,
+            },
             followUp,
             submitted,
             snapshot.length > 0,
@@ -692,6 +709,7 @@ export function AgentPanel({
     agent.view.stop === "stopping" ||
     pending > 0;
   const runStatus = agentRunStatus(agent);
+  const statusLabel = tr(runStatus);
   const activeBackend = agent.session?.backendId ?? agent.backend;
   const startChat =
     !agent.session &&
@@ -795,15 +813,15 @@ export function AgentPanel({
           disabled={agent.busy && agent.phase !== "connected"}
           aria-label={
             agent.phase === "connected"
-              ? "Agent connection details"
-              : "Connect Agent"
+              ? tr("Agent connection details")
+              : tr("Connect Agent")
           }
           aria-expanded={agent.phase === "connected" ? details : undefined}
           title={
-            runStatus +
+            statusLabel +
             (agent.phase === "connected"
-              ? " · Connection details"
-              : " · Click to connect")
+              ? tr(" · Connection details")
+              : tr(" · Click to connect"))
           }
           onClick={() =>
             agent.phase === "connected"
@@ -811,7 +829,7 @@ export function AgentPanel({
               : void agent.connect()
           }
         >
-          <span role="status" aria-label={runStatus}>
+          <span role="status" aria-label={statusLabel}>
             <i
               className={ready && (agent.stopping || running) ? "active" : ""}
             />
@@ -837,13 +855,13 @@ export function AgentPanel({
           </svg>
         </button>
         <button
-          aria-label="New chat"
-          title="New chat · /new"
+          aria-label={tr("New chat")}
+          title={tr("New chat") + " · /new"}
           disabled={!agent.cwd || agent.busy || running || !!pending}
           onClick={() => void agent.choose()}
         >
           <UIIcon name="plus" size={14} />
-          <span className="fq-new-chat-label">New chat</span>
+          <span className="fq-new-chat-label">{tr("New chat")}</span>
         </button>
         <button
           aria-label="Resume Agent session"
@@ -881,13 +899,21 @@ export function AgentPanel({
           <UIIcon name="workspace" size={14} />
         </button>
       </div>
+      {project && (
+        <div className="fq-agent-project" aria-label={githubChinese ? "项目上下文" : "Project context"}>
+          <UIIcon name="folder" size={13} />
+          <strong title={project.path}>{project.name}</strong>
+          {repository && <span title={repository.repo + " · " + repository.branch}>{repository.branch}</span>}
+          {target && <span title={target.name}>{target.name}</span>}
+        </div>
+      )}
       {!["Connected", "Working", "Not connected"].includes(runStatus) && (
-        <div className="fq-agent-state-note">{runStatus}</div>
+        <div className="fq-agent-state-note">{statusLabel}</div>
       )}
       {agent.error && (
         <div className="fq-agent-error" role="alert">
           <span>{agent.error}</span>
-          <button aria-label="Dismiss Agent error" onClick={agent.clearError}>
+          <button aria-label={tr("Dismiss Agent error")} onClick={agent.clearError}>
             ×
           </button>
         </div>
@@ -1048,6 +1074,7 @@ export function AgentPanel({
             intent={githubIntent}
             pr={githubIntent ? githubIntent.pr : prNumber}
             onChange={setGithubName}
+            onRepository={setRepository}
             project={project.id}
             session={agent.session?.id ?? ""}
             start={() =>
@@ -1482,7 +1509,7 @@ export function AgentPanel({
                   setExcluded(new Set());
                 }}
               >
-                Project context · {useRelated ? "On" : "Off"}
+                {githubChinese ? "关联文件" : "Related files"} · {useRelated ? (githubChinese ? "开" : "On") : (githubChinese ? "关" : "Off")}
               </button>
               {useRelated && (
                 <small>
@@ -1846,7 +1873,7 @@ export function AgentPanel({
               >
                 {!agent.session && (
                   <option disabled value="">
-                    Choose Agent
+                    {tr("Choose Agent")}
                   </option>
                 )}
                 {agent.backends
@@ -1862,7 +1889,7 @@ export function AgentPanel({
                       value={b.id}
                     >
                       {b.id === "dsh" ? "DSH" : b.label || b.id}
-                      {b.id !== agent.session?.backendId ? " · New chat" : ""}
+                      {b.id !== agent.session?.backendId ? " · " + tr("New chat") : ""}
                     </option>
                   ))}
               </select>
@@ -2039,12 +2066,12 @@ export function AgentPanel({
             </header>
             <div className="fq-agent-connection-details">
               <div className="fq-agent-connection-summary">
-                <p role="status">{runStatus}</p>
+                <p role="status">{statusLabel}</p>
                 <button
                   disabled={agent.busy}
                   onClick={() => void agent.connect()}
                 >
-                  {ready ? "Reconnect Agent" : "Connect Agent"}
+                  {ready ? tr("Reconnect Agent") : tr("Connect Agent")}
                 </button>
               </div>
               {agent.session && (

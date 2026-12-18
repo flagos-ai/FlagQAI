@@ -143,13 +143,15 @@ export function ResearchCenter({
   }
   return (
     <div className="fq-center" role="region" aria-label={tr("Research Center")}>
-      {(libraryError || error) && <p role="alert">{libraryError || error}</p>}
+      {(libraryError || error) && <p role="alert">{libraryError || error}{" "}
+        {libraryError && <button className="link" onClick={() => refresh(n => n + 1)}>{tr("Retry")}</button>}
+      </p>}
       <div className="rc-grid">
         <section className="rc-side">
           <input
             type="search"
-            aria-label="Search studies"
-            placeholder="Search studies, IDs, agents…"
+            aria-label={tr("Search studies")}
+            placeholder={tr("Search studies, IDs, agents…")}
             value={query}
             onChange={(e) => search(e.target.value)}
           />
@@ -164,7 +166,7 @@ export function ResearchCenter({
                     search("");
                   }}
                 >
-                  {f === "Studies" ? "All studies" : f}
+                  {f === "Studies" ? tr("All studies") : tr(f)}
                 </button>
               ),
             )}
@@ -187,7 +189,7 @@ export function ResearchCenter({
                   </small>
                   <strong>{studyName(r)}</strong>
                   <small>
-                    {r.backend} · {r.status}
+                    {r.backend} · {tr(r.status)}
                   </small>
                 </button>
               </div>
@@ -202,9 +204,9 @@ export function ResearchCenter({
               <button onClick={() => setPin("")}>Clear comparison</button>
             </div>
           )}
-          {libraryError && (!loaded || target) ? null : target ||
+          {libraryError && (!entry || target) ? null : target ||
             (!loaded && !error) ? (
-            <p>Loading studies…</p>
+            <p>{tr("Loading studies…")}</p>
           ) : entry && task ? (
             <Detail
               key={id}
@@ -224,28 +226,27 @@ export function ResearchCenter({
               pinned={!!pinned}
             />
           ) : entry && !error ? (
-            <p>Loading study…</p>
+            <p>{tr("Loading study…")}</p>
           ) : (
             !error && (
               <div className="fq-hub-empty">
                 <h3>
                   {query
-                    ? "No matching studies"
+                    ? tr("No matching studies")
                     : folder === "Studies"
                       ? tr("No studies yet")
-                      : "Nothing in " + folder}
+                      : tr("Nothing in " + folder)}
                 </h3>
                 {query ? (
-                  <button onClick={() => search("")}>Clear search</button>
+                  <button onClick={() => search("")}>{tr("Clear search")}</button>
                 ) : (
                   folder === "Studies" && (
                     <>
                       <p>
-                        Set a research goal, choose an Agent and track each
-                        round here.
+                        {tr("Set a research goal, choose an Agent and track each round here.")}
                       </p>
                       <button className="primary" onClick={start}>
-                        New study
+                        {tr("New study")}
                       </button>
                     </>
                   )

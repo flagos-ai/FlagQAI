@@ -122,7 +122,7 @@ export function ProjectTaskPanel({
               dispatch({ type: "project-close-tab", id: t.id });
         const tree = await projectsAPI.tree(project.id);
         if (tree.id === project.id)
-          dispatch({ type: "project-select", project: tree });
+          dispatch({ type: "project-select", project: tree, refresh: true });
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Task unavailable");

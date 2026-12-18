@@ -227,3 +227,70 @@ test("scratch remains editable across library tab changes without a project", ()
   s = reduce(s, { type: "project-tab" });
   assert.equal(s.source, "second draft");
 });
+
+test("switching local projects restores unsaved files and review settings, ignoring stale refreshes", () => {
+  const second = { ...project, id: "b".repeat(32), path: "two", root: "/workspace/two" };
+  let state = open(initial(), "main.py", "disk");
+  state = reduce(state, { type: "edit", source: "first draft" });
+  state = { ...state, page: "jobs", shots: 128, seed: 7, jobName: "check",
+    selectedJobId: "one", runHost: "jobs", pendingCircuitId: "old" };
+  state = reduce(state, { type: "project-select", project: second });
+  assert.equal(state.page, "model");
+  assert.equal(state.runHost, undefined);
+  assert.equal(state.pendingCircuitId, undefined);
+  assert.equal(state.selectedJobId, null);
+  assert.equal(state.activeProjectTab, undefined);
+  assert.equal(state.editorLink, undefined);
+  assert.equal(state.shots, 2048);
+  state = reduce(state, { type: "edit", source: "second draft" });
+  state = reduce(state, { type: "project-select", project, refresh: true });
+  assert.equal(state.project.id, second.id);
+  assert.equal(state.source, "second draft");
+  state = reduce(state, { type: "project-select", project });
+  assert.equal(state.source, "first draft");
+  assert.deepEqual(state.undo, ["disk"]);
+  assert.equal(state.selectedJobId, "one");
+  assert.deepEqual([state.shots, state.seed, state.jobName], [128, 7, "check"]);
+  assert.equal(state.activeProjectTab, file("main.py").id);
+  assert.equal(state.execution, null);
+  state = reduce(state, { type: "project-select", project: second });
+  assert.equal(state.source, "second draft");
+});
+
+test("identical OpenQASM in different projects keeps independent circuits and job ownership", async () => {
+  const { circuitProject, jobProject } = await import("../src/state/project-session.ts");
+  const second = { ...project, id: "other", path: "other" };
+  const program = { id: "first", source: "same", name: "main", compiled: { instructions: [] } };
+  let state = reduce({ ...initial(), project }, { type: "compiled", program });
+  state = reduce(state, { type: "project-select", project: second });
+  state = reduce(state, { type: "compiled", program: { ...program, id: "second" } });
+  assert.deepEqual(state.programs.map(p => circuitProject(state, p)), [second.id, project.id]);
+  const job = { id: "job", request: { source: "same" } };
+  state = reduce(state, { type: "submitted", job, program: state.programs[1] });
+  assert.equal(jobProject(state, job), project.id);
+  state = reduce(state, { type: "python-run", id: "python", projectId: second.id });
+  assert.equal(circuitProject(state, { origin: { run_id: "python" } }), second.id);
+  assert.equal(jobProject(state, { id: "unknown", request: job.request }), undefined);
+});
+
+test("legacy tabs from another folder migrate with unsaved text and export as detached drafts", async () => {
+  const { backupDrafts } = await import("../src/state/backup-import.ts");
+  const first = open(initial(), "main.py", "first");
+  const second = { ...project, id: "other", path: "other" };
+  const tab = first.projectTabs[0];
+  const other = { ...tab, project: second, id: "other:main", source: "pending second",
+    editorLink: { ...tab.editorLink, project: { id: second.id, path: tab.path } } };
+  const legacy = JSON.stringify({ ...first, projectTabs: [tab, other] });
+  const state = restoreWorkspace({
+    getItem: key => key === "fq-react-workspace-v1" ? legacy : null,
+  }, "model");
+  assert.equal(state.projectTabs.length, 1);
+  const storage = new Map();
+  persistWorkspace({ setItem: (key, value) => storage.set(key, value) }, state);
+  const drafts = backupDrafts(storage.get("fq-react-workspace-v1"));
+  assert.ok(drafts.some(d => d.source === "pending second" && !d.editorLink));
+  const restored = restoreWorkspace({ getItem: key => storage.get(key) }, "model");
+  const next = reduce(restored, { type: "project-select", project: second });
+  assert.equal(next.source, "pending second");
+  assert.equal(next.editorLink.project.id, "other");
+});

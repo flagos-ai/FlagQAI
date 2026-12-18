@@ -42,7 +42,7 @@ export function useProjectWorkspace(
           controller.signal,
         );
         if (controller.signal.aborted) return;
-        dispatch({ type: "project-select", project: tree });
+        dispatch({ type: "project-select", project: tree, refresh: true });
         setRefreshError("");
         for (const tab of latest.current.projectTabs || []) {
           if (tab.closed || tab.id === latest.current.activeProjectTab)

@@ -67,7 +67,7 @@ test("saved synthesis attribution preserves semantic groups, gate order and draf
   // The direct API setup occurs after the initial library read; reopening the
   // page exercises normal persisted-archive restoration rather than injecting UI state.
   await page.reload();
-  await page.getByRole("button", { name: "Quantum", exact: true }).click();
+  await page.getByRole("button", { name: "Circuits", exact: true }).click();
   await page
     .getByRole("button", {
       name: "Open quantum program " + record.program.name,
@@ -156,7 +156,7 @@ test("saved synthesis attribution preserves semantic groups, gate order and draf
   expect(reopened.program.experiment.sha256).toBe(
     record.program.experiment.sha256,
   );
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor).toHaveValue(draft);
 });
 
@@ -224,10 +224,10 @@ fq.save("plain-result.fqx", plain.plan, result=plain)`,
   await expect(page.locator(".fq-preview-gate-details")).toContainText("π/4");
   await expect(attribution).toHaveCount(0);
   await page
-    .getByRole("button", { name: "Open in Quantum →", exact: true })
+    .getByRole("button", { name: "Open in Circuits →", exact: true })
     .click();
   await expect(page).toHaveURL(/#program$/);
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor).toHaveValue(draft);
   expect(
     (await get(page, "/api/python/runs"))

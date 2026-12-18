@@ -56,7 +56,7 @@ export function AgentModelSelect({
   const models = [...modelsById.values()];
   const placeholder =
     currentModel ||
-    (!sessionId ? "Model" : failed ? "Models unavailable" : "Choose model");
+    (!sessionId ? tr("Model") : failed ? tr("Models unavailable") : tr("Choose model"));
 
   const canChoose = connected && !disabled && !failed && models.length > 0;
 

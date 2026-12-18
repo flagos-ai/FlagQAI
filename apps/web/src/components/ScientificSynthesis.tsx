@@ -31,7 +31,7 @@ export function ScientificSynthesis({
         <summary>Harmonic potential · x² + y²</summary>
         <p>
           Synthesize reversible arithmetic for a quadratic potential on an
-          integer grid. Run each size in Model to check all grid values against
+          integer grid. Run each size in Editor to check all grid values against
           the classical formula and record the compiled circuit.
         </p>
         <div className="fq-science-grid-controls">
@@ -87,8 +87,7 @@ export function ScientificSynthesis({
                     {program ? (
                       <button
                         onClick={() => {
-                          dispatch({ type: "program", id: program.id });
-                          dispatch({ type: "navigate", page: "program" });
+                          dispatch({ type: "open-circuit", program: program });
                         }}
                       >
                         View circuit

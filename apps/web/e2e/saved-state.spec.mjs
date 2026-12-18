@@ -139,6 +139,6 @@ fq.save("nonunit9.fqx", nonunit.plan, result=nonunit)
     sparse.program.experiment.sha256,
   );
   expect(reopened.job.result.counts).toEqual({});
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor).toHaveValue(draft);
 });

@@ -1,3 +1,6 @@
+import { editorCircuits } from "../state/compilation-results";
+import { RunContext } from "../components/RunContext";
+import type { useComputeBackend } from "../hooks/useComputeBackend";
 import { useLocale } from "../components/Locale";
 import { repairGoal } from "../state/repair-loop";
 import { usePythonTools } from "../hooks/usePythonTools";
@@ -83,6 +86,8 @@ import type { PythonRun } from "../api/python-runs";
 import type { PlatformBridge } from "../hooks/usePlatformBridge";
 import type { ResearchTurn } from "../state/research-record";
 export function ModelPage({
+  backend,
+  configuration, setConfiguration,
   sourceIndex,
   agent,
   focus,
@@ -115,6 +120,9 @@ export function ModelPage({
   research,
   compilingSource,
 }: {
+  backend: ReturnType<typeof useComputeBackend>;
+  configuration: boolean;
+  setConfiguration: (open: boolean) => void;
   sourceIndex: import("../hooks/useProjectIndex").SourceIndex;
   agent: AgentConversation;
   focus: boolean;
@@ -152,7 +160,7 @@ export function ModelPage({
   dispatch: React.Dispatch<WorkspaceAction>;
   compile: (source?: string, name?: string) => Promise<void>;
 }) {
-  const { t: tr } = useLocale();
+  const { t: tr, chinese } = useLocale();
   const notebookId =
     (/^import:[a-f0-9]{32}$/.test(notebookEditor.id || "")
       ? notebookEditor.id
@@ -271,26 +279,14 @@ export function ModelPage({
     };
   }, [contextMenu]);
   const stacked = useStackedPanels();
+  const runOpen = state.page === "execution";
+  const setRunOpen = (open: boolean) => {
+    if (open) setConfiguration(false);
+    dispatch({ type: "navigate", page: open ? "execution" : "model" });
+  };
   const editor = useRef<HTMLTextAreaElement>(null),
     highlight = useRef<HTMLPreElement>(null),
-    [scroll, setScroll] = useState({ top: 0, left: 0 }),
-    [configuration, setConfiguration] = useState(() => {
-      try {
-        return localStorage.getItem("fq-editor-configuration") === "open";
-      } catch {
-        return false;
-      }
-    });
-  useEffect(() => {
-    try {
-      localStorage.setItem(
-        "fq-editor-configuration",
-        configuration ? "open" : "closed",
-      );
-    } catch {
-      /* The panel remains usable without storage. */
-    }
-  }, [configuration]);
+    [scroll, setScroll] = useState({ top: 0, left: 0 });
   const [errorsHeight, setErrorsHeight] = usePanelSize("errors", 180, 80, 500),
     [compilationHeight, setCompilationHeight] = usePanelSize(
       "compilation-results",
@@ -596,7 +592,28 @@ export function ModelPage({
   };
   const remoteError =
     state.error?.source === state.source ? state.error.message : null;
-  const compiled = state.programs.find((p) => p.source === state.source);
+  const circuits = editorCircuits(state, python.run);
+  const compiled = circuits.current;
+  function runStatus() {
+    if (state.execution)
+      return (chinese ? "已选电路 · " : "Selected circuit · ") + state.execution.name;
+    if (isPython) {
+      if (syntax?.source === state.source && syntax.issue)
+        return tr("Python · Syntax error");
+      if (loadingRun) return chinese ? "正在加载…" : "Loading run…";
+      if (python.submitting) return chinese ? "正在启动…" : "Starting…";
+      if (circuits.run && circuits.run.status !== "completed")
+        return tr(circuits.run.status);
+      if (compiled) return chinese ? "已保存电路" : "Saved circuit available";
+      return circuits.run ? (chinese ? "脚本已完成" : "Script completed")
+        : (chinese ? "当前脚本" : "Current script");
+    }
+    if (compilingSource === state.source) return tr("Compiling…");
+    if (errors.length) return chinese ? `${errors.length} 个错误` : `${errors.length} errors`;
+    if (remoteError) return tr("Compilation failed");
+    if (compiled) return tr("Compiled");
+    return chinese ? "待编译" : "Not compiled";
+  }
   const agentLines = useMemo(() => {
     const latest = state.checkpoints?.[0];
     if (latest?.label === "AI edit") {
@@ -1075,7 +1092,7 @@ export function ModelPage({
       className={"fq-model-workspace " + (focus ? "focused" : "")}
       style={{
         gridTemplateColumns:
-          configuration && !focus && !notebookEditor.active
+          !runOpen && configuration && !focus && !notebookEditor.active
             ? `minmax(0,1fr) 6px ${settingsWidth}px`
             : "minmax(0,1fr)",
       }}
@@ -1084,16 +1101,7 @@ export function ModelPage({
         className="fq-model-center"
         data-notebook={notebookEditor.active}
       >
-        <div
-          className={
-            notebookEditor.active
-              ? "fq-pane-title"
-              : "fq-toolbar fq-model-toolbar fq-source-bar"
-          }
-        >
-          <span className="fq-editor-mode-label">
-            {notebookEditor.active ? "NOTEBOOK" : tr("MODEL EDITOR")}
-          </span>
+        <div className="fq-toolbar fq-model-toolbar fq-source-bar">
           <div
             className="fq-language-tabs"
             role="group"
@@ -1104,6 +1112,7 @@ export function ModelPage({
               aria-pressed={!notebookEditor.active && isPython}
               onClick={() => {
                 onNotebookEditorChange({ ...notebookEditor, active: false });
+                if (runOpen && !isPython && !state.execution && backend.targetPreview === "simulator") setRunOpen(false);
                 dispatch({ type: "language", language: "python" });
               }}
             >
@@ -1121,9 +1130,10 @@ export function ModelPage({
             </button>
             <button
               aria-pressed={notebookEditor.active}
-              onClick={() =>
-                onNotebookEditorChange({ active: true, id: notebookId })
-              }
+              onClick={() => {
+                if (runOpen) setRunOpen(false);
+                onNotebookEditorChange({ active: true, id: notebookId });
+              }}
             >
               {tr("Notebook")}
             </button>
@@ -1153,13 +1163,16 @@ export function ModelPage({
                 </button>
                 <button
                   disabled={projectWorkspace.busy || python.submitting}
+                  aria-label={tr("Save")}
                   title="Save current file (⌘S / Ctrl+S)"
                   onClick={() => void projectWorkspace.save()}
                 >
-                  <UIIcon name="save" size={14} /> {tr("Save")}
+                  <UIIcon name="save" size={14} />
+                  <span className="fq-save-label">{tr("Save")}</span>
                 </button>
                 {state.project && needsProjectSave && (
                   <button
+                    className="fq-save-all"
                     disabled={projectWorkspace.busy || python.submitting}
                     onClick={() => void projectWorkspace.saveAll()}
                   >
@@ -1191,12 +1204,16 @@ export function ModelPage({
                   <span className="fq-model-command-label">{tr("Reference")}</span>
                 </button>
                 <button
+                  className="fq-source-settings"
                   aria-label={tr("Configuration")}
                   title={
                     isPython ? tr("Python environment") : tr("Synthesis configuration")
                   }
-                  aria-expanded={configuration}
-                  onClick={() => setConfiguration(!configuration)}
+                  aria-expanded={configuration && !runOpen}
+                  onClick={() => {
+                    if (runOpen) setRunOpen(false);
+                    setConfiguration(runOpen || !configuration);
+                  }}
                 >
                   <UIIcon name="settings" size={14} />
                   <span className="fq-model-command-label">
@@ -1265,17 +1282,18 @@ export function ModelPage({
                     ? tr("Compiling…")
                     : tr("Compile")}
               </button>
+              <button
+                className="fq-run-config-toggle"
+                aria-label={chinese ? "运行配置" : "Run configuration"}
+                aria-expanded={runOpen}
+                title={chinese ? "运行配置 · 模拟器与真机" : "Run configuration · Simulator and Real QPU"}
+                onClick={() => setRunOpen(!runOpen)}
+              >
+                <UIIcon name="server" size={15} />
+                <span className="fq-model-command-label">{chinese ? "运行配置" : "Run setup"}</span>
+              </button>
             </div>
           )}
-          <button
-            title={focus ? tr("Exit focus mode") : tr("Focus model editor")}
-            className="fq-control-icon"
-            aria-pressed={focus}
-            aria-label={tr("Focus model editor")}
-            onClick={() => setFocus(!focus)}
-          >
-            <UIIcon name={focus ? "restore" : "expand"} />
-          </button>
           {!notebookEditor.active && !target && (
             <button
               className="fq-open-edit"
@@ -1286,6 +1304,15 @@ export function ModelPage({
               {tr("AI Edit")}
             </button>
           )}
+          <button
+            title={focus ? tr("Exit focus mode") : tr("Focus model editor")}
+            className="fq-control-icon"
+            aria-pressed={focus}
+            aria-label={tr("Focus model editor")}
+            onClick={() => setFocus(!focus)}
+          >
+            <UIIcon name={focus ? "restore" : "expand"} />
+          </button>
           <ToolbarMenu
             label={tr("Editor tools")}
             className="fq-editor-tools"
@@ -2093,22 +2120,17 @@ export function ModelPage({
             Ln {cursorLine + 1}, Col{" "}
             {selection.end - lineStarts[cursorLine] + 1}
           </span>
-          <span className="fq-run-state">
-            ●{" "}
-            {isPython
-              ? syntax?.source === state.source && syntax.issue
-                ? tr("Python · Syntax error")
-                : python.run?.source === state.source
-                  ? "Python · " + python.run.status
-                  : tr("Python · Ready to run")
-              : errors.length
-                ? `${errors.length} errors`
-                : remoteError
-                  ? tr("Compilation failed")
-                  : compiled
-                    ? tr("Compiled")
-                    : tr("Local checks passed · Not compiled")}
-          </span>
+          {!notebookEditor.active && !target && (
+            <RunContext
+              backend={backend}
+              script={isPython && !state.execution && !(runOpen && backend.targetPreview === "hardware")
+                ? python.environment?.transport ?? "" : undefined}
+              previous={!state.execution && !!circuits.previous}
+              unverified={circuits.unverified}
+            >
+              <span className="fq-run-state">{runStatus()}</span>
+            </RunContext>
+          )}
         </div>
         {!focus && (
           <>
@@ -2364,7 +2386,7 @@ export function ModelPage({
           </>
         )}
       </section>
-      {configuration && !focus && !notebookEditor.active && (
+      {!runOpen && configuration && !focus && !notebookEditor.active && (
         <>
           <Separator
             label="Resize synthesis configuration"

@@ -134,6 +134,29 @@ class CredentialStore:
                 version = hashlib.sha256(blob).hexdigest()
             return {'revision': version, 'vault': redact(vault)}
 
+    def quafu_accounts(self, identity=None):
+        """Only the local provider adapter can resolve a saved key by record ID."""
+        from datetime import date
+        rows = []
+        with closing(sqlite3.connect(self.path)) as db, db:
+            _, _, vault, _ = self._open(db, self.backend())
+            for row in vault['accounts']:
+                if (row['category'] != 'quantum' or row['platform'] != 'QUAFU'
+                        or row['endpoint'].rstrip('/') not in ('', 'https://quafu.com.cn')
+                        or (row['expires'] and date.fromisoformat(row['expires']) <= date.today())):
+                    continue
+                key = {'API Key': 'api_key', 'Bearer': 'token'}.get(row['auth'])
+                for field in row['fields']:
+                    if field['key'] != key or not field['secret'] or field['env']:
+                        continue
+                    token = field['value'].strip()
+                    if not re.fullmatch(r'qf_[a-zA-Z0-9]+', token):
+                        continue
+                    if identity == row['id']:
+                        return token
+                    rows.append(dict(id=row['id'], name=row['name'], primary=row['primary']))
+        return rows if identity is None else None
+
     def github_token(self, identity, login):
         """Only a literal token saved for this exact GitHub identity."""
         from datetime import date

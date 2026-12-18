@@ -1,3 +1,4 @@
+import { commandAliases } from "../state/navigation";
 import { useLocale } from "./Locale";
 import { useRef, useState } from "react";
 import { Modal } from "./Modal";
@@ -13,7 +14,7 @@ export function Commands({
   const [query, setQuery] = useState(""),
     [index, setIndex] = useState(0);
   const list = items.filter(([label]) =>
-    [label,tr(label)].join(" ").toLowerCase().includes(query.trim().toLowerCase()),
+    [label, tr(label), commandAliases[label]].join(" ").toLowerCase().includes(query.trim().toLowerCase()),
   );
   const select = (i: number) => {
     if (list[i]) {

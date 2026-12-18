@@ -28,7 +28,7 @@ test("Quantum can import in focus mode and return to the Python draft", async ({
   ]);
   expect(await chooser.element().getAttribute("accept")).toContain(".qasm");
   await chooser.setFiles([]);
-  await panel.getByRole("button", { name: "Open Python in Model" }).click();
+  await panel.getByRole("button", { name: "Open Python in Editor" }).click();
   await expect(page).toHaveURL(/#model$/);
 });
 
@@ -37,11 +37,11 @@ test("Jobs offers both the editor and the saved experiments", async ({
 }) => {
   await page.goto("/#jobs");
   const panel = page.locator(".fq-workspace-empty");
-  await panel.getByRole("button", { name: "Open Model →" }).click();
+  await panel.getByRole("button", { name: "Open Editor →" }).click();
   await expect(page).toHaveURL(/#model$/);
   await page.goto("/#jobs");
   await panel.getByRole("button", { name: "Browse experiments" }).click();
-  await expect(page.getByRole("dialog")).toContainText("Python runs");
+  await expect(page.getByRole("dialog")).toContainText("Studies");
 });
 
 test("OpenQASM draft can be compiled directly from Quantum", async ({
@@ -49,19 +49,35 @@ test("OpenQASM draft can be compiled directly from Quantum", async ({
 }) => {
   await page.goto("/#model");
   await page.getByRole("button", { name: "OpenQASM", exact: true }).click();
-  await page.getByRole("button", { name: "Quantum", exact: true }).click();
+  await page.getByRole("button", { name: "Circuits", exact: true }).click();
   await page.getByRole("button", { name: "Compile current model →" }).click();
   await expect(
     page.getByRole("button", { name: "Download circuit" }),
   ).toBeEnabled();
 });
 
-test("Execution explains why a Python draft cannot run here and opens the editor", async ({
+test("Python panel keeps a single editor run action without simulator controls", async ({
   page,
 }) => {
   await page.goto("/#execution");
   const message = page.locator(".fq-run-guidance");
   await expect(message).toContainText("Run Python");
-  await message.getByRole("button", { name: "Open Model" }).click();
+  await expect(
+    page
+      .getByRole("navigation")
+      .getByRole("button", { name: "Execution", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Editor", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(page.getByLabel("Quantum model code editor")).toBeVisible();
+  await expect(page.getByLabel("Simulation method")).toHaveCount(0);
+  const code = 'print("panel run")';
+  await page.getByLabel("Quantum model code editor").fill(code);
+  const submitted = page.waitForRequest(r => r.url().endsWith("/api/python/runs") && r.method() === "POST");
+  await expect(page.getByRole("button", { name: /^Run Python/ })).toHaveCount(1);
+  await page.getByRole("button", { name: "Run Python", exact:true }).click();
+  expect((await submitted).postDataJSON().source).toBe(code);
+  await page.getByRole("button", { name: "Close run configuration" }).click();
   await expect(page).toHaveURL(/#model$/);
 });

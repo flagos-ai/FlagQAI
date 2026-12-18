@@ -1,3 +1,4 @@
+import { qpuTechnologies } from "../state/qpu-hardware";
 import { useEffect, useState } from "react";
 import { quantumAPI } from "../api/quantum-workspace";
 import {
@@ -11,6 +12,12 @@ export function useComputeBackend() {
   const [checking, setChecking] = useState(true);
   const [error, setError] = useState("");
   const [targetPreview, setTargetPreview] = useState("simulator");
+  const [technology, setTechnology] = useState(
+    () => qpuTechnologies.find((t) => t.id === "superconducting")!,
+  );
+  const [vendor, setVendor] = useState(
+    () => technology.vendors.find((v) => v.id === "quafu")!,
+  );
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     let live = true;
@@ -41,11 +48,12 @@ export function useComputeBackend() {
   }, [revision]);
   return {
     info,
+    hardware: { technology, vendor, setTechnology, setVendor },
     targetPreview,
     setTargetPreview,
     runBlockedReason:
       targetPreview === "hardware"
-        ? "No QPU is connected. Select Simulator to run locally or over SSH."
+        ? "Use the QUAFU review for hardware. Select Simulator to run locally or over SSH."
         : info?.execution?.stale
           ? "Compute environment changed. Check capabilities and apply an execution profile before running."
           : "",

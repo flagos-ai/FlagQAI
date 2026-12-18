@@ -1,3 +1,4 @@
+import { availableInProject } from "../state/agent-recovery";
 import { useLocale } from "./Locale";
 import { useRef, useState } from "react";
 import type { SessionCatalogResource } from "../../../../packages/sdk/index.d.ts";
@@ -74,7 +75,9 @@ export function AgentHistory({
     if (patch.group !== undefined) setGroup("");
   }
   const hidden = new Set(history.trash.map(key)),
-    all = filterSessionHistory(history.sessions, "", agent.cwd);
+    all = filterSessionHistory(history.sessions, "", agent.cwd).filter(
+      item => availableInProject(item, agent.project),
+    );
   const groups = Array.from(
     new Set(
       all

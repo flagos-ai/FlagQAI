@@ -8,6 +8,7 @@ import { useLocale } from "./Locale";
 import {
   readGithubBindings as read,
   bindingKeys,
+  accountForAlias,
   defaultGithubKey,
   profiles,
   profilesKey,
@@ -19,7 +20,7 @@ import {
 } from "../state/github-identity.ts";
 import "./credentials.css";
 
-type Intent = { login?: string; title: string };
+type Intent = { login?: string; alias?: string; title: string };
 type Props = {
   project: string;
   toolbarHost?: HTMLDivElement | null;
@@ -31,6 +32,7 @@ type Props = {
   close?: (created: boolean) => void;
   start?: () => void;
   onChange?: (login: string) => void;
+  onRepository?: (repo?: Repo) => void;
 };
 export function GitHubIdentity({
   toolbarHost,
@@ -43,6 +45,7 @@ export function GitHubIdentity({
   close,
   start,
   onChange,
+  onRepository,
 }: Props) {
   const menu = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -89,7 +92,11 @@ export function GitHubIdentity({
           !accounts.some((b) => a.id === b.id)),
     ),
   ];
-  const automatic = route(choices, bindings, intent?.login);
+  const alias = intent?.alias;
+  const requested = alias ? accountForAlias(alias, registered, choices) : undefined;
+  const automatic = alias
+    ? { account: requested }
+    : route(choices, bindings, intent?.login);
   // A single detected login is not an explicit browser default.
   const defaults = choices.filter((a) => !a.id.startsWith("ssh:"));
   const selected = !repo
@@ -103,7 +110,7 @@ export function GitHubIdentity({
     (a) => a.id === selected?.id && a.login === selected.login,
   );
   const sshOnly = selected?.id.startsWith("ssh:");
-  const mismatch = !!(
+  const mismatch = !!(alias && selected?.id !== requested?.id) || !!(
     intent?.login &&
     selected &&
     intent?.login.toLowerCase() !== selected.login.toLowerCase()
@@ -163,6 +170,9 @@ export function GitHubIdentity({
           "无法完成操作，请检查项目、GitHub CLI 和本地服务。",
         ),
     );
+  useEffect(() => {
+    onRepository?.(repo);
+  }, [repo, onRepository]);
   useEffect(() => {
     if (!source && !intent)
       onChange?.(
@@ -628,7 +638,18 @@ export function GitHubIdentity({
           <small>
             {t("Next PR", "下一次 PR")} · {repo.repo}
           </small>
+          <small>{t("Branch", "分支")} · {repo.branch}</small>
           {accountButtons(choices, choose)}
+          {selected && bindings.project?.id !== selected.id && (
+            <button onClick={() => remember(false, "project")}>
+              {t("Set @" + selected.login + " as project default", "将 @" + selected.login + " 设为项目默认账号")}
+            </button>
+          )}
+          {bindings.project && (
+            <button onClick={() => remember(true, "project")}>
+              {t("Clear project default", "清除项目默认账号")} · @{bindings.project.login}
+            </button>
+          )}
           {selected && bindings.repository?.id !== selected.id && (
             <button onClick={() => remember(false, "repository")}>
               {t(
@@ -700,6 +721,9 @@ export function GitHubIdentity({
           ))}
         </select>
       </label>
+      {alias && !requested && (
+        <small role="alert">{t("Choose a unique account alias in Credentials", "请在凭证管理中设置唯一的账号别名")} · {alias}</small>
+      )}
       {intent?.login && (!selected || mismatch) && (
         <small>
           {t("Requested", "指定账号")} · @{intent.login}

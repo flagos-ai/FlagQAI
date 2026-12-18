@@ -58,7 +58,7 @@ test("Synthesis navigation preserves Notebook, Python and chat drafts without ex
   await expect(
     page.getByRole("region", { name: "Synthesis workspace" }),
   ).toBeVisible();
-  await rail.getByRole("button", { name: "Model", exact: true }).click();
+  await rail.getByRole("button", { name: "Editor", exact: true }).click();
   await page
     .getByRole("button", { name: "Circuits & resources", exact: true })
     .click();

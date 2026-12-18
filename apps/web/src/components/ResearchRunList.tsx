@@ -40,8 +40,8 @@ export function ResearchRunList({
   }
   if (!visible.length && !error) return empty ?? null;
   return (
-    <section aria-label="Research run history">
-      <h3>Research runs</h3>
+    <section aria-label={tr("Research run history")}>
+      <h3>{tr("Research runs")}</h3>
       {error && (
         <p className="fq-jobs-no-match" role="alert">
           {error}{" "}

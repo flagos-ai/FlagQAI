@@ -1,46 +1,32 @@
+import { SimulatorCapabilities } from "./ExecutionConfiguration";
+import type { useSimulatorProfile } from "../hooks/useSimulatorProfile";
 import { useLocale } from "./Locale";
-import { ExecutionConfiguration } from "./ExecutionConfiguration";
-import { useState } from "react";
 import type { useComputeBackend } from "../hooks/useComputeBackend";
 import { computeBackendName, reportedLimit } from "../state/compute-backend";
 import { UIIcon } from "./UIIcon";
 
 export function ExecutionBackend({
   backend,
+  profile,
 }: {
   backend: ReturnType<typeof useComputeBackend>;
+  profile: ReturnType<typeof useSimulatorProfile>;
 }) {
-  const { t: tr } = useLocale();
-  const [expanded, setExpanded] = useState(() => {
-    try {
-      return localStorage.getItem("fq-execution-backend-details-v1") === "on";
-    } catch {
-      return false;
-    }
-  });
+  const { t: tr, chinese } = useLocale();
   const { info, checking, error } = backend;
   return (
-    <>
-      <div className="fq-pane-title">
-        Execution backend
-        <button
-          className="fq-control-icon"
-          aria-label="Refresh compute backend"
-          title="Refresh backend details"
-          disabled={checking}
-          onClick={backend.refresh}
-        >
-          <UIIcon
-            name="refresh"
-            size={14}
-            className={checking ? "fq-ui-busy" : ""}
-          />
-        </button>
-      </div>
-      <section
-        className="fq-library-body fq-execution-backend"
-        aria-label="Compute backend"
-      >
+    <section className="fq-execution-backend" aria-label="Compute backend">
+      {error && (
+        <p role="alert">
+          {info
+            ? "Could not refresh. Showing the last received details. "
+            : "Could not read backend details. "}
+          {error}
+        </p>
+      )}
+
+      <details open={!info && !!error}>
+        <summary>{chinese ? "设备信息" : "Device information"}</summary>
         <div className="fq-execution-backend-identity">
           <h3>
             {info
@@ -50,35 +36,22 @@ export function ExecutionBackend({
                 : "Backend details unavailable"}
           </h3>
           {info && <span>{info.transport}</span>}
+          <button
+            className="fq-control-icon"
+            aria-label="Refresh compute backend"
+            title="Refresh backend details"
+            disabled={checking}
+            onClick={backend.refresh}
+          >
+            <UIIcon
+              name="refresh"
+              size={14}
+              className={checking ? "fq-ui-busy" : ""}
+            />
+          </button>
         </div>
-        <p>Compute connection is checked when compiling or running.</p>
-        {error && (
-          <p role="alert">
-            {info
-              ? "Could not refresh. Showing the last received details. "
-              : "Could not read backend details. "}
-            {error}
-          </p>
-        )}
         {info && (
-          <details open={expanded}>
-            <summary
-              onClick={(event) => {
-                event.preventDefault();
-                const open = !expanded;
-                setExpanded(open);
-                try {
-                  localStorage.setItem(
-                    "fq-execution-backend-details-v1",
-                    open ? "on" : "off",
-                  );
-                } catch {
-                  /* Keep current controls usable without storage. */
-                }
-              }}
-            >
-              Limits and details
-            </summary>
+          <>
             <dl>
               <div>
                 <dt>Backend</dt>
@@ -113,20 +86,10 @@ export function ExecutionBackend({
                 </>
               )}
             </dl>
-            <p>Credentials stay in the local environment.</p>
-          </details>
+            {info.execution && <SimulatorCapabilities profile={profile} />}
+          </>
         )}
-        {info?.execution && (
-          <details className="fq-execution-selection">
-            <summary>Simulator and hardware targets</summary>
-            <ExecutionConfiguration
-              onApplied={backend.refresh}
-              target={backend.targetPreview}
-              onTargetChange={backend.setTargetPreview}
-            />
-          </details>
-        )}
-      </section>
-    </>
+      </details>
+    </section>
   );
 }

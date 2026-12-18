@@ -1,3 +1,6 @@
+import { JobSummary } from "./JobSummary";
+import { UIIcon } from "./UIIcon";
+import { createPortal } from "react-dom";
 import { useLocale } from "./Locale";
 import { ResultsStudio } from "./ResultsStudio";
 import { groupPoints } from "../state/studio";
@@ -18,14 +21,18 @@ export function ExperimentCenter({
   target,
   consume,
   onClose,
+  historyHost,
+  onRefresh,
 }: {
   dispatch: React.Dispatch<WorkspaceAction>;
-  onClose: () => void;
+  onClose?: () => void;
+  historyHost?: HTMLDivElement;
+  onRefresh?: () => void;
   revision: number;
   target?: string;
-  consume: (value: undefined) => void;
+  consume?: (value: undefined) => void;
 }) {
-  const { t: tr } = useLocale();
+  const { t: tr, chinese } = useLocale();
   const [runs, setRuns] = useState<PythonRun[]>([]),
     [query, setQuery] = useState(""),
     [selection, pick] = useState(""),
@@ -34,6 +41,8 @@ export function ExperimentCenter({
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [readError, setReadError] = useState("");
+  const [retry, retryRead] = useState(0);
   const [listError, setListError] = useState("");
   const [only, setOnly] = useState("all");
   const [notice, setNotice] = useState("");
@@ -45,7 +54,7 @@ export function ExperimentCenter({
     setQuery("");
     setOnly("all");
     setNotice("");
-    consume(undefined);
+    consume?.(undefined);
   }, [target, consume]);
   useEffect(() => {
     let live = true;
@@ -63,7 +72,7 @@ export function ExperimentCenter({
     return () => {
       live = false;
     };
-  }, [revision]);
+  }, [revision, retry]);
   const filtered = runs.filter(
     (r) =>
       (only === "all" || r.status === only) &&
@@ -80,6 +89,7 @@ export function ExperimentCenter({
       : filtered[0]?.id);
   useEffect(() => {
     if (!id) setRun(undefined);
+    setReadError("");
     setError("");
     if (!id) return;
     const c = new AbortController();
@@ -100,7 +110,7 @@ export function ExperimentCenter({
         )
           timer = setTimeout(load, 1200);
       } catch (e) {
-        if (!c.signal.aborted) setError(String(e));
+        if (!c.signal.aborted) setReadError(String(e));
       }
     }
     void load();
@@ -108,7 +118,7 @@ export function ExperimentCenter({
       c.abort();
       clearTimeout(timer);
     };
-  }, [id, revision]);
+  }, [id, revision, retry]);
   useEffect(() => () => navigation.current?.abort(), [id]);
   const current = run?.id === id ? run : undefined;
   const report = current && recordedSearch(current);
@@ -168,7 +178,7 @@ export function ExperimentCenter({
         dispatch({ type: "compare-experiments" });
         dispatch({ type: "job", id: record.job.id });
       }
-      onClose();
+      onClose?.();
     });
   }
   function compare(left: string, right: string) {
@@ -185,68 +195,165 @@ export function ExperimentCenter({
       for (const record of records)
         dispatch({ type: "import-experiment", record });
       dispatch({ type: "compare-experiments", left, right });
-      onClose();
+      onClose?.();
     });
   }
+  const actions = current && (
+    <div className="ex-actions">
+      {study && (
+        <ResultsStudio
+          key={current.id + previous?.id}
+          plot={{
+            title: current.name,
+            kind: "line",
+            x: "x",
+            y: "Value",
+            series: [
+              ...groupPoints(study.points, "Current · "),
+              ...(priorStudy
+                ? groupPoints(priorStudy.points, "Pinned · ")
+                : []),
+            ],
+          }}
+        />
+      )}
+      {report && (
+        <ResultsStudio
+          key={current.id + previous?.id}
+          plot={{
+            title: current.name,
+            kind: "line",
+            x: "Depth",
+            y: "Objective",
+            direction: report.plan.algorithm === "vqe" ? "min" : "max",
+            series: [report, ...(same && other ? [other] : [])].flatMap(
+              (d, i) =>
+                (["score", "sampled"] as const).map((k) => ({
+                  name: (i ? "Pinned" : "Current") + " · " + k,
+                  points: d.rows.map((r) => ({
+                    x: r.depth,
+                    y: r[k],
+                    params: JSON.stringify(r.angles),
+                  })),
+                })),
+            ),
+          }}
+        />
+      )}
+      {(report || study) && (
+        <button className="primary" disabled={busy} onClick={rerun}>
+          Reproduce
+        </button>
+      )}
+      <button
+        onClick={() => pin(pinned?.id === current.id ? undefined : current)}
+      >
+        {pinned?.id === current.id ? "Unpin" : "Pin for comparison"}
+      </button>
+      <button onClick={() => download(current.id + ".py", current.source)}>
+        Save .py
+      </button>
+      {report && (
+        <button
+          onClick={() =>
+            download(
+              current.id + ".json",
+              JSON.stringify(report.report, null, 2),
+              "application/json",
+            )
+          }
+        >
+          Report JSON
+        </button>
+      )}
+    </div>
+  );
+  const list = (
+    <aside>
+      <div className="fq-run-search">
+        <input
+          type="search"
+          placeholder={tr("Find a run or ID")}
+          aria-label={historyHost ? tr("Search Python runs") : tr("Search experiments")}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        {onRefresh && (
+          <button
+            className="fq-control-icon"
+            aria-label={tr("Refresh")}
+            title={tr("Refresh")}
+            onClick={onRefresh}
+          >
+            <UIIcon name="refresh" size={15} />
+          </button>
+        )}
+      </div>
+      <select
+        aria-label={tr("Run status")}
+        value={only}
+        onChange={(e) => setOnly(e.target.value)}
+      >
+        <option value="all">{tr("All runs")}</option>
+        {[
+          "completed",
+          "running",
+          "queued",
+          "failed",
+          "timed_out",
+          "cancelled",
+        ].map((s) => (
+          <option key={s} value={s}>{tr(s)}</option>
+        ))}
+      </select>
+      <div className="ex-list">
+        {filtered.map((r) => (
+          <button
+            key={r.id}
+            aria-current={r.id === id}
+            disabled={busy}
+            onClick={() => {
+              pick(r.id);
+              setNotice("");
+            }}
+          >
+            <strong>{r.name}</strong>
+            <small>
+              {pythonRunTime(r.created_at)} · {tr(r.status)}
+            </small>
+          </button>
+        ))}
+      </div>
+    </aside>
+  );
   return (
     <div className="fq-ex-center" role="region" aria-label={tr("Python runs")}>
       <div className="ex-body">
-        <aside>
-          <input
-            type="search"
-            placeholder="Find a run or ID"
-            aria-label="Search experiments"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          <select
-            aria-label="Run status"
-            value={only}
-            onChange={(e) => setOnly(e.target.value)}
-          >
-            <option value="all">All runs</option>
-            {[
-              "completed",
-              "running",
-              "queued",
-              "failed",
-              "timed_out",
-              "cancelled",
-            ].map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
-          <div className="ex-list">
-            {filtered.map((r) => (
-              <button
-                key={r.id}
-                aria-current={r.id === id}
-                disabled={busy}
-                onClick={() => {
-                  pick(r.id);
-                  setNotice("");
-                }}
-              >
-                <strong>{r.name}</strong>
-                <small>
-                  {pythonRunTime(r.created_at)} · {r.status}
-                </small>
-              </button>
-            ))}
-          </div>
-        </aside>
-        <section key={id}>
-          {listError && <p role="alert">{listError}</p>}
+        {historyHost ? createPortal(list, historyHost) : list}
+        <section
+          key={id}
+          className={historyHost ? "fq-jobs-redesign" : undefined}
+        >
           {error && <p role="alert">{error}</p>}
+          {(listError || readError) && (
+            <div role="alert">
+              {listError && <p>{tr("Could not load Python run history.")} {listError}</p>}
+              {readError && <p>{tr("Could not refresh this run.")} {readError}</p>}
+              <button className="link" onClick={() => retryRead(n => n + 1)}>
+                {tr("Retry")}
+              </button>
+            </div>
+          )}
           {!current &&
             !error &&
+            !readError &&
             !listError &&
             (!loaded || id ? (
               <p>{tr("Loading run…")}</p>
             ) : (
               <div className="fq-hub-empty">
                 <h3>
-                  {runs.length ? "No matching runs" : "No Python runs yet"}
+                  {runs.length ? tr("No matching runs") : tr("No Python runs yet")}
                 </h3>
                 {runs.length ? (
                   <button
@@ -255,22 +362,21 @@ export function ExperimentCenter({
                       setQuery("");
                     }}
                   >
-                    Clear filters
+                    {tr("Clear filters")}
                   </button>
                 ) : (
                   <>
                     <p>
-                      Run Python in Model to inspect results, source and logs
-                      here.
+                      {tr("Run Python in Editor to inspect results, source and logs here.")}
                     </p>
                     <button
                       className="primary"
                       onClick={() => {
                         dispatch({ type: "navigate", page: "model" });
-                        onClose();
+                        onClose?.();
                       }}
                     >
-                      {tr("Open Model")}
+                      {tr("Open Editor")}
                     </button>
                   </>
                 )}
@@ -279,91 +385,56 @@ export function ExperimentCenter({
           {notice && <p role="status">{notice}</p>}
           {current && (
             <>
-              <small>
-                {pythonRunTime(current.created_at)} · {current.status} ·{" "}
-                {current.environment.transport}
-              </small>
-              <h2>{current.name}</h2>
-              <small>
-                Version{" "}
-                {current.source_hash?.slice(0, 12) || current.id.slice(0, 8)} ·
-                SDK {current.runtime?.sdk_version || "—"}
-              </small>
-              <div className="ex-actions">
-                {study && (
-                  <ResultsStudio
-                    key={current.id + previous?.id}
-                    plot={{
-                      title: current.name,
-                      kind: "line",
-                      x: "x",
-                      y: "Value",
-                      series: [
-                        ...groupPoints(study.points, "Current · "),
-                        ...(priorStudy
-                          ? groupPoints(priorStudy.points, "Pinned · ")
-                          : []),
-                      ],
-                    }}
-                  />
-                )}
-                {report && (
-                  <ResultsStudio
-                    key={current.id + previous?.id}
-                    plot={{
-                      title: current.name,
-                      kind: "line",
-                      x: "Depth",
-                      y: "Objective",
-                      direction:
-                        report.plan.algorithm === "vqe" ? "min" : "max",
-                      series: [
-                        report,
-                        ...(same && other ? [other] : []),
-                      ].flatMap((d, i) =>
-                        (["score", "sampled"] as const).map((k) => ({
-                          name: (i ? "Pinned" : "Current") + " · " + k,
-                          points: d.rows.map((r) => ({
-                            x: r.depth,
-                            y: r[k],
-                            params: JSON.stringify(r.angles),
-                          })),
-                        })),
-                      ),
-                    }}
-                  />
-                )}
-                {(report || study) && (
-                  <button className="primary" disabled={busy} onClick={rerun}>
-                    Reproduce
-                  </button>
-                )}
-                <button
-                  onClick={() =>
-                    pin(pinned?.id === current.id ? undefined : current)
-                  }
-                >
-                  {pinned?.id === current.id ? "Unpin" : "Pin for comparison"}
-                </button>
-                <button
-                  onClick={() => download(current.id + ".py", current.source)}
-                >
-                  Save .py
-                </button>
-                {report && (
-                  <button
-                    onClick={() =>
-                      download(
-                        current.id + ".json",
-                        JSON.stringify(report.report, null, 2),
-                        "application/json",
-                      )
-                    }
+              {historyHost ? (
+                <>
+                  <JobSummary
+                    name={current.name}
+                    id={current.id}
+                    status={current.status}
+                    source={"Python · " + current.environment.transport}
+                    time={pythonRunTime(current.created_at)}
                   >
-                    Report JSON
-                  </button>
-                )}
-              </div>
+                    {actions}
+                  </JobSummary>
+                  <dl className="fq-job-metrics">
+                    <div>
+                      <dt>{tr("Execution")}</dt>
+                      <dd>
+                        {current.elapsed_seconds == null
+                          ? "—"
+                          : current.elapsed_seconds.toFixed(2) + " s"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>{chinese ? "实验文件" : "Experiment files"}</dt>
+                      <dd>{current.experiments?.length ?? "—"}</dd>
+                    </div>
+                    <div>
+                      <dt>SDK</dt>
+                      <dd>{current.runtime?.sdk_version || "—"}</dd>
+                    </div>
+                    <div>
+                      <dt>{chinese ? "源码版本" : "Source version"}</dt>
+                      <dd>{current.source_hash?.slice(0, 12) || "—"}</dd>
+                    </div>
+                  </dl>
+                </>
+              ) : (
+                <>
+                  <small>
+                    {pythonRunTime(current.created_at)} · {current.status} ·{" "}
+                    {current.environment.transport}
+                  </small>
+                  <h2>{current.name}</h2>
+                  <small>
+                    Version{" "}
+                    {current.source_hash?.slice(0, 12) ||
+                      current.id.slice(0, 8)}{" "}
+                    · SDK {current.runtime?.sdk_version || "—"}
+                  </small>
+                  {actions}
+                </>
+              )}
               {study && (
                 <section>
                   {priorStudy && (

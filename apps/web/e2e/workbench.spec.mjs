@@ -171,7 +171,7 @@ for (const [name, states] of [
       results.getByRole("link", { name: "Download original .fqx ↓" }),
     ).toHaveAttribute("href", `/api/experiments/${record.id}/file`);
     if (name === "X State") {
-      await page.getByRole("button", { name: "Model", exact: true }).click();
+      await page.getByRole("button", { name: "Editor", exact: true }).click();
       await expect(editor(page)).toHaveValue(/# Try: Remove circuit\.x\(0\)/);
       const variation = await runPython(
         page,
@@ -231,7 +231,7 @@ test("refresh and navigation retain a selected historical result and newer draft
   await expect(
     page.getByRole("link", { name: "Download original .fqx ↓" }),
   ).toHaveAttribute("href", `/api/experiments/${reference.id}/file`);
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor(page)).toHaveValue(draft);
   await expect(page.getByLabel("Python run history")).toHaveValue(first.id);
 });
@@ -568,7 +568,7 @@ Path("invalid.fqx").write_bytes(b"invalid archive")
   await expect(
     page
       .getByRole("group", { name: "nested/bell.fqx", exact: true })
-      .getByText(/Loaded in Quantum/),
+      .getByText(/Loaded in Circuits/),
   ).toBeVisible();
   const recovered = await get(page, "/api/python/runs/" + run.id);
   expect(recovered.collection_status).toBe("partial");
@@ -616,7 +616,7 @@ test("scripted Agent streams tools, survives lost receipt + refresh, and protect
     page.getByRole("status", { name: "Connected", exact: true }),
   ).toBeVisible();
   const header = page.locator(".fq-agent-header");
-  expect((await header.boundingBox()).height).toBeLessThanOrEqual(40);
+  await expect(header).toHaveCSS("height", "44px");
   await expect(page.locator(".fq-agent-state-note")).toHaveCount(0);
   await expect(
     page
@@ -791,7 +791,7 @@ test("scripted Agent streams tools, survives lost receipt + refresh, and protect
   await workSummary.click();
   await expect(page.locator(".fq-cli-tool").first()).toBeVisible();
   expect((await get(page, controlURL)).submissionCount).toBe(before + 1);
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor(page)).toHaveValue(draft);
   await expect(input).toHaveValue("Keep this newer unsent chat draft.");
   await page
@@ -966,7 +966,7 @@ test("project files, native Agent edits, draft review and multi-file SDK snapsho
   ).toBeVisible();
   await page.reload();
   await expect(page).toHaveURL(/#program$/);
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor(page)).toHaveValue(local);
   await page
     .getByRole("button", {
@@ -1393,8 +1393,8 @@ test("workspace restores file view and folds; keyboard file search and save-and-
   await expect.poll(view).toEqual(position);
   await expect(tabs).toHaveText(order);
   await expect(folder).not.toHaveAttribute("open");
-  await page.getByRole("button", { name: "Quantum", exact: true }).click();
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Circuits", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect.poll(view).toEqual(position);
   await page
     .getByRole("button", { name: "Switch to helper.py", exact: true })
@@ -1858,7 +1858,7 @@ test("failed run → Agent repair → review and undo → changed SDK result rem
   await expect(
     page.getByRole("link", { name: "Download original .fqx ↓" }),
   ).toHaveAttribute("href", `/api/experiments/${original.id}/file`);
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor(page)).toHaveValue(draft);
   await page
     .getByRole("button", { name: "Review changes", exact: true })
@@ -1911,7 +1911,7 @@ test("failed run → Agent repair → review and undo → changed SDK result rem
     await expect(recoveredResult.getByRole("table")).toContainText(
       count.toLocaleString("en-US"),
     );
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor(page)).toHaveValue(changed);
   await page.getByLabel("Python run history").selectOption(failed.id);
   await expect(
@@ -2153,7 +2153,7 @@ test("Follow Agent from Execution handles the first action batch, cold archive f
     const follow = page.getByRole("switch", { name: /Follow Agent/ });
     if ((await follow.getAttribute("aria-checked")) !== "true")
       await follow.click();
-    await page.getByRole("button", { name: "Execution", exact: true }).click();
+    await page.getByRole("button", { name: "Run configuration", exact: true }).click();
     const input = page.getByRole("textbox", {
       name: "Message FlagQAI",
       exact: true,
@@ -2202,7 +2202,8 @@ test("Follow Agent from Execution handles the first action batch, cold archive f
       page.getByRole("status", { name: "Connected", exact: true }),
     ).toBeVisible();
     await follow.click();
-    await page.getByRole("button", { name: "Execution", exact: true }).click();
+    await page.getByRole("button", { name: "Editor", exact: true }).click();
+    await page.getByRole("button", { name: "Run configuration", exact: true }).click();
     await input.fill("follow acceptance");
     await page
       .getByRole("button", { name: "Send message", exact: true })
@@ -2220,7 +2221,7 @@ test("Follow Agent from Execution handles the first action batch, cold archive f
     await page
       .getByRole("button", { name: "Show model library", exact: true })
       .click();
-    await page.getByRole("button", { name: "Model", exact: true }).click();
+    await page.getByRole("button", { name: "Editor", exact: true }).click();
     await expect(
       page.getByRole("button", {
         name: /Draft · Python Bell pair/,
@@ -2253,7 +2254,7 @@ test("comparison task opens a durable side-by-side experiment with real gate and
   const follow = page.getByRole("switch", { name: /Follow Agent/ });
   if ((await follow.getAttribute("aria-checked")) !== "true")
     await follow.click();
-  await page.getByRole("button", { name: "Execution", exact: true }).click();
+  await page.getByRole("button", { name: "Run configuration", exact: true }).click();
   await page
     .getByRole("textbox", { name: "Message FlagQAI", exact: true })
     .fill("comparison acceptance");
@@ -2453,10 +2454,10 @@ test("comparison task opens a durable side-by-side experiment with real gate and
   await expect(pageChanges.getByRole("button").first()).not.toBeVisible();
   await pageChanges.locator("summary").click();
   await expect(
-    pageChanges.getByRole("button", { name: "Open Quantum view", exact: true }),
+    pageChanges.getByRole("button", { name: "Open Circuits view", exact: true }),
   ).toBeVisible();
   await expect(
-    pageChanges.getByRole("button", { name: "Open Results view", exact: true }),
+    pageChanges.getByRole("button", { name: "Open Jobs view", exact: true }),
   ).toBeVisible();
   await pageChanges.locator("summary").click();
   await expect(
@@ -2559,7 +2560,7 @@ test("comparison task opens a durable side-by-side experiment with real gate and
   await expect(
     page.getByRole("combobox", { name: "Python run history", exact: true }),
   ).toHaveValue(a.program.origin.run_id);
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await page
     .getByRole("button", { name: "Show model library", exact: true })
     .click();
@@ -2809,7 +2810,7 @@ test("Jobs prioritizes results, filters history and compares only explicitly sel
     path: testInfo.outputPath("jobs-results.png"),
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor(page)).toHaveValue(draft);
 });
 
@@ -2980,7 +2981,7 @@ fq.save("jobs_many_states.fqx", result.plan, result=result)
     page.getByText("No matching jobs. Try another search or status."),
   ).toBeVisible();
   await expect(results.getByRole("table")).toContainText("111111");
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   const variantRun = await runPython(
     page,
     run.source
@@ -3065,7 +3066,7 @@ fq.save("jobs_many_states.fqx", result.plan, result=result)
   await expect(
     findings.getByLabel("Sort compared states", { exact: true }),
   ).toHaveValue("change");
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor(page)).toHaveValue(draft);
 });
 
@@ -3331,7 +3332,7 @@ for i in range(600):
     await results.getByRole("button", { name: "Table", exact: true }).click();
     await results.getByRole("button", { name: "Counts", exact: true }).click();
     await results.getByLabel("Sort measurement states").selectOption("state");
-    await page.getByRole("button", { name: "Model", exact: true }).click();
+    await page.getByRole("button", { name: "Editor", exact: true }).click();
     await expect(editor(page)).toHaveValue(slow);
     await page.getByRole("button", { name: "Jobs", exact: true }).click();
     await expect(
@@ -3648,7 +3649,7 @@ fq.save("${filename}", result.plan, result=result)
     await expect(
       page.getByRole("link", { name: "Download original .fqx ↓" }),
     ).toHaveAttribute("href", `/api/experiments/${record.id}/file`);
-    await page.getByRole("button", { name: "Model", exact: true }).click();
+    await page.getByRole("button", { name: "Editor", exact: true }).click();
     await expect(editor(page)).toHaveValue(source);
     records.push(record);
   }
@@ -3677,7 +3678,7 @@ fq.save("${filename}", result.plan, result=result)
     path: testInfo.outputPath("parameterized-bell-comparison.png"),
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor(page)).toHaveValue(draft);
 });
 
@@ -4151,7 +4152,7 @@ fq.save("viewport.fqx", result.plan, result=result)
   await expect(gateSearch).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(reference).toHaveCount(0);
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor(page)).toHaveValue(draft);
 });
 
@@ -4371,7 +4372,7 @@ test("Execution separates common settings from advanced options without losing s
   const record = await savedRecord(page, run);
   await editor(page).fill(draft);
   await openCircuit(page, run);
-  await page.getByRole("button", { name: "Run again", exact: true }).click();
+  await page.getByRole("button", { name: "Run setup", exact: true }).click();
   const execution = page.getByRole("region", {
     name: "Execution configuration",
     exact: true,
@@ -4384,9 +4385,9 @@ test("Execution separates common settings from advanced options without losing s
   const runtime = page
     .getByRole("region", { name: "Compute backend", exact: true })
     .locator("details")
-    .filter({ has: page.getByText("Limits and details", { exact: true }) });
-  const shots = execution.getByRole("spinbutton", {
-    name: "Num Shots",
+    .filter({ has: page.getByText("Device information", { exact: true }) });
+  const shots = execution.getByRole("combobox", {
+    name: "Shots",
     exact: true,
   });
   const seed = execution.getByRole("spinbutton", {
@@ -4397,22 +4398,19 @@ test("Execution separates common settings from advanced options without losing s
     name: "Job Name",
     exact: true,
   });
-  const submit = execution.getByRole("button", { name: "Run", exact: true });
+  const submit = execution.getByRole("button", { name: "Run simulation", exact: true });
   await expect(advanced).not.toHaveAttribute("open");
   await expect(runtime).not.toHaveAttribute("open");
   await expect(seed).toBeHidden();
-  const circuit = execution.getByRole("combobox", {
-    name: "Execution circuit",
-    exact: true,
-  });
-  await expect(circuit).toHaveValue(record.id);
+  const circuit = execution.locator(".ex-snapshot-name");
+  await expect(circuit).toHaveAttribute("data-circuit-id", record.id);
   const source = execution.getByRole("region", { name: "Execution source" });
   await expect(source).toContainText("current backend and run settings");
   await expect(source).not.toContainText("synthesis constraints");
   expect((await settings.boundingBox()).height).toBeLessThan(170);
   await shots.fill("64");
-  await name.fill("compact-execution-validation");
   await advanced.locator("summary").click();
+  await name.fill("compact-execution-validation");
   await seed.fill("-1");
   await expect(submit).toBeDisabled();
   await expect(settings.getByRole("alert")).toBeVisible();
@@ -4422,9 +4420,9 @@ test("Execution separates common settings from advanced options without losing s
   await expect(advanced.locator("summary")).toContainText("Seed 7");
   await page.reload();
   await expect(shots).toHaveValue("64");
-  await expect(name).toHaveValue("compact-execution-validation");
   await expect(seed).toBeHidden();
   await advanced.locator("summary").click();
+  await expect(name).toHaveValue("compact-execution-validation");
   await expect(seed).toHaveValue("7");
   await page.reload();
   await expect(seed).toBeVisible();
@@ -4433,17 +4431,17 @@ test("Execution separates common settings from advanced options without losing s
   await expect(runtime).toContainText("CPU threads / task");
   await runtime.locator("summary").click();
   const sidebar = page.getByRole("separator", {
-    name: "Resize left sidebar",
+    name: "Resize configuration",
     exact: true,
   });
   const handle = await sidebar.boundingBox();
   await page.mouse.move(handle.x + handle.width / 2, handle.y + 50);
   await page.mouse.down();
-  await page.mouse.move(handle.x + handle.width / 2 + 40, handle.y + 50);
+  await page.mouse.move(handle.x + handle.width / 2 - 40, handle.y + 50);
   await page.mouse.up();
-  await expect(sidebar).toHaveAttribute("aria-valuenow", "320");
+  await expect(sidebar).toHaveAttribute("aria-valuenow", "360");
   await page.reload();
-  await expect(sidebar).toHaveAttribute("aria-valuenow", "320");
+  await expect(sidebar).toHaveAttribute("aria-valuenow", "360");
   await page.screenshot({
     path: testInfo.outputPath("compact-execution.png"),
     fullPage: true,
@@ -4455,19 +4453,15 @@ test("Execution separates common settings from advanced options without losing s
     ),
   ).toBe(true);
   await expect(shots).toBeVisible();
-  await expect(name).toBeVisible();
+  await expect(name).toBeHidden();
   await page.screenshot({
     path: testInfo.outputPath("compact-execution-narrow.png"),
     fullPage: true,
   });
   await page.setViewportSize({ width: 1440, height: 1000 });
-  // Execution restores the last circuit. Explicitly return to the Python draft.
-  await expect(circuit).toHaveValue(record.id);
-  await circuit.selectOption("");
-  await expect(circuit).toHaveValue("");
-  await expect(source).toBeHidden();
-  await expect(submit).toBeDisabled();
-  await circuit.selectOption(record.id);
+  await expect(page).toHaveURL(/#program$/);
+  await expect(circuit).toHaveAttribute("data-circuit-id", record.id);
+  await expect(page.getByLabel("Execution circuit")).toHaveCount(0);
   await expect(source).toContainText("this circuit’s OpenQASM");
   await expect(submit).toBeEnabled();
   const request = page.waitForRequest(
@@ -4502,16 +4496,19 @@ test("Execution separates common settings from advanced options without losing s
     Object.values(job.result.counts).reduce((sum, count) => sum + count, 0),
   ).toBe(64);
   expect(Object.keys(job.result.counts).sort()).toEqual(["00", "11"]);
-  await page.getByRole("button", { name: "Quantum", exact: true }).click();
-  await page.getByRole("button", { name: "Run again", exact: true }).click();
-  await circuit.selectOption("");
-  await expect(submit).toBeDisabled();
-  await expect(execution.getByRole("status")).toContainText(
-    "Run Python in Model",
-  );
-  await execution
-    .getByRole("button", { name: "Open Model", exact: true })
-    .click();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Review & rerun" })).toBeVisible();
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  await expect(page.locator(".fq-job-code")).toContainText("Generated OpenQASM");
+  await page.getByRole("button", { name: "Results", exact: true }).click();
+  await page.getByRole("button", { name: "Open in Circuits →" }).click();
+  await page.getByRole("button", { name: "Run setup", exact: true }).click();
+  await expect(page.locator(".ex-snapshot-name")).toHaveAttribute("data-circuit-id", record.program.id);
+  await expect(page).toHaveURL(/#program$/);
+  await execution.getByRole("button", { name: "Close run configuration", exact: true }).click();
+  await expect(page).toHaveURL(/#program$/);
+  await expect(execution).toHaveCount(0);
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor(page)).toHaveValue(draft);
 });
 
@@ -4585,7 +4582,7 @@ test("Synthesis shows source-bound compilation status and reusable results witho
     .getByRole("button", { name: "Select Source check", exact: true })
     .press("Enter");
   await expect(page.locator(".fq-node-details")).toContainText("Lines 6–7");
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(panel).toBeVisible();
   const resize = page.getByRole("separator", {
     name: "Resize compilation results",
@@ -4786,9 +4783,9 @@ test("Quantum compact list preserves explicit information-panel choices and manu
     path: testInfo.outputPath("compact-quantum-list-narrow.png"),
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor(page)).toHaveValue(draft);
-  await page.getByRole("button", { name: "Quantum", exact: true }).click();
+  await page.getByRole("button", { name: "Circuits", exact: true }).click();
   await expect(panel).toBeHidden();
 });
 
@@ -4798,13 +4795,13 @@ test("Execution backend uses service metadata and preserves folded limits and ma
   await page.getByRole("button", { name: "OpenQASM", exact: true }).click();
   const original = await editor(page).inputValue();
   const actual = await get(page, "/api/health");
-  await page.getByRole("button", { name: "Execution", exact: true }).click();
+  await page.getByRole("button", { name: "Run configuration", exact: true }).click();
   const backend = page.getByRole("region", {
     name: "Compute backend",
     exact: true,
   });
   const details = backend.locator("details").filter({
-    has: page.getByText("Limits and details", { exact: true }),
+    has: page.getByText("Device information", { exact: true }),
   });
   const refresh = page.getByRole("button", {
     name: "Refresh compute backend",
@@ -4817,33 +4814,30 @@ test("Execution backend uses service metadata and preserves folded limits and ma
   await expect(details).not.toHaveAttribute("open");
   await expect(page.getByText("Remote CPU", { exact: true })).toHaveCount(0);
   await expect(page.locator(".fq-execution-runtime")).toHaveCount(0);
-  expect(
-    (await details.locator("summary").boundingBox()).y -
-      (await backend.locator("h3").boundingBox()).y,
-  ).toBeLessThan(140);
+  await expect(backend.locator("h3")).toBeHidden();
   await details.locator("summary").click();
   await expect(details).toContainText(actual.max_qubits.toLocaleString());
   await expect(details).toContainText(actual.max_shots.toLocaleString());
   await page.reload();
-  await expect(details).toHaveAttribute("open");
-  await details.locator("summary").click();
+  await expect(details).not.toHaveAttribute("open");
   const resize = page.getByRole("separator", {
-    name: "Resize left sidebar",
+    name: "Resize configuration",
     exact: true,
   });
   const handle = await resize.boundingBox();
   await page.mouse.move(handle.x + handle.width / 2, handle.y + 50);
   await page.mouse.down();
-  await page.mouse.move(handle.x + handle.width / 2 + 24, handle.y + 50);
+  await page.mouse.move(handle.x + handle.width / 2 - 24, handle.y + 50);
   await page.mouse.up();
-  await expect(resize).toHaveAttribute("aria-valuenow", "304");
+  await expect(resize).toHaveAttribute("aria-valuenow", "344");
   await page.reload();
-  await expect(resize).toHaveAttribute("aria-valuenow", "304");
+  await expect(resize).toHaveAttribute("aria-valuenow", "344");
   await expect(details).not.toHaveAttribute("open");
   await page.screenshot({
     path: testInfo.outputPath("compact-execution-backend.png"),
     fullPage: true,
   });
+  await details.locator("summary").click();
   let phase = "custom";
   await page.route("**/api/health", (route) =>
     route.fulfill({
@@ -4866,11 +4860,9 @@ test("Execution backend uses service metadata and preserves folded limits and ma
   await refresh.click();
   await expect(backend.locator("h3")).toHaveText("custom_accelerator");
   await expect(backend).not.toContainText("PyTorch CPU");
-  await details.locator("summary").click();
   await expect(details).toContainText("24");
   await expect(details).toContainText((50000).toLocaleString());
   await expect(details).not.toContainText("CPU threads / task");
-  await details.locator("summary").click();
   phase = "ssh";
   await refresh.click();
   await expect(backend.locator(".fq-execution-backend-identity")).toHaveText(
@@ -4885,7 +4877,7 @@ test("Execution backend uses service metadata and preserves folded limits and ma
   await expect(
     page
       .getByRole("region", { name: "Execution configuration", exact: true })
-      .getByRole("button", { name: "Run", exact: true }),
+      .getByRole("button", { name: "Run simulation", exact: true }),
   ).toBeEnabled();
   await page.reload();
   await expect(backend.locator("h3")).toHaveText("Backend details unavailable");
@@ -4898,8 +4890,8 @@ test("Execution backend uses service metadata and preserves folded limits and ma
     "PyTorch CPUlocal",
   );
   await expect(backend.getByRole("alert")).toHaveCount(0);
-  for (let step = 0; step < 4; step++) await resize.press("Shift+ArrowLeft");
-  await expect(resize).toHaveAttribute("aria-valuenow", "170");
+  for (let step = 0; step < 4; step++) await resize.press("Shift+ArrowRight");
+  await expect(resize).toHaveAttribute("aria-valuenow", "288");
   expect(
     await backend.evaluate(
       (element) => element.scrollWidth <= element.clientWidth + 1,
@@ -4909,7 +4901,7 @@ test("Execution backend uses service metadata and preserves folded limits and ma
     path: testInfo.outputPath("compact-execution-backend-narrow.png"),
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor(page)).toHaveValue(original);
 });
 
@@ -4991,7 +4983,7 @@ test("QAOA Max-Cut reference: scripted Agent orchestration, real optimization, c
       exact: true,
     }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor(page)).toHaveValue(draft);
   const failedAttempt = (await get(page, "/api/python/runs")).find(
     (item) => !previousRuns.has(item.id) && item.status === "failed",
@@ -5163,7 +5155,7 @@ test("QAOA Max-Cut reference: scripted Agent orchestration, real optimization, c
     path: testInfo.outputPath("qaoa-exact-replay.png"),
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor(page)).toHaveValue(draft);
   if ((await agent.getAttribute("aria-expanded")) === "true")
     await agent.click();
@@ -5300,7 +5292,7 @@ test("QAOA Max-Cut reference: scripted Agent orchestration, real optimization, c
         .getByRole("region", { name: "Experiment progress", exact: true })
         .last(),
     ).toContainText("Earlier run issues · 1");
-    await page.getByRole("button", { name: "Model", exact: true }).click();
+    await page.getByRole("button", { name: "Editor", exact: true }).click();
     await expect(editor(page)).toHaveValue(draft);
     const latestOutcome = page
       .getByRole("region", { name: "QAOA outcome", exact: true })
@@ -5730,6 +5722,9 @@ test("QAOA Max-Cut reference: scripted Agent orchestration, real optimization, c
       ).toBe(true);
       expect(nativeRunReads).toBe(0);
       await fresh.unroute("**/api/python/runs/*");
+      await expect(
+        fresh.locator(".fq-header-tools .fq-toolbar-menu"),
+      ).not.toHaveAttribute("open", "");
       const explicitReplay = await runPython(fresh);
       expect(explicitReplay.source_hash).toBe(newer.program.origin.source_hash);
       expect(explicitReplay.id).not.toBe(full.id);
@@ -5805,7 +5800,7 @@ test("QAOA Max-Cut reference: scripted Agent orchestration, real optimization, c
         exact: true,
       }),
     ).toHaveValue(variantID);
-    await page.getByRole("button", { name: "Model", exact: true }).click();
+    await page.getByRole("button", { name: "Editor", exact: true }).click();
     await expect(editor(page)).toHaveValue(draft);
     await version.scrollIntoViewIfNeeded();
     await page.screenshot({
@@ -6072,7 +6067,7 @@ test("reviewed OpenQASM compilation uses the accepted snapshot instead of the pr
     .first()
     .click();
   await expect(page).toHaveURL(/#program$/, { timeout: 90000 });
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor(page)).toHaveValue(proposal);
   const programs = await page.evaluate(
     () => JSON.parse(localStorage.getItem("fq-react-workspace-v1")).programs,
@@ -6278,7 +6273,7 @@ async function maxcutUserJourney(page, testInfo, weighted) {
   await expect(
     page.getByRole("combobox", { name: "Variant experiment", exact: true }),
   ).toHaveValue(reviewedOptimized.id);
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor(page)).toHaveValue(local);
   await outcome.click();
   const verification = research.getByRole("region", {
@@ -6494,4 +6489,87 @@ test("weighted Max-Cut user journey: review, reconnect and independent reproduct
   page,
 }, testInfo) => {
   await maxcutUserJourney(page, testInfo, true);
+});
+
+test("project chat restores its own native session, draft and GitHub identity", async ({ page }, info) => {
+  const button = name => page.getByRole("button", { name, exact: true });
+  const create = async path => {
+    const res = await page.request.post("/api/projects", { data: { path, create: true } });
+    expect(res.ok()).toBeTruthy();
+    return (await res.json()).id;
+  };
+  const a = await create("scope-a");
+  const b = await create("scope-b");
+  const calls = [];
+  await page.route("**/api/github", route => {
+    const { project, action } = route.request().postDataJSON();
+    calls.push(action);
+    const json = action === "context" ? {
+      project, repo: "lab/demo", branch: project === a ? "first" : "second",
+      sha: "a".repeat(40), author: "Commit author",
+    } : { accounts: ["alice", "bob"].map(login => ({ id: "gh:" + login, login, name: "GitHub CLI" })) };
+    return route.fulfill({ json });
+  });
+  await page.reload();
+  const switcher = page.getByLabel("Switch project", { exact: true });
+  await switcher.selectOption(a);
+  const agent = button("FlagQAI Agent");
+  if (await agent.getAttribute("aria-expanded") === "false") await agent.click();
+  const input = page.getByRole("textbox", { name: "Message FlagQAI" });
+  const connected = page.getByRole("status", { name: "Connected", exact: true });
+  const session = id => page.evaluate(id =>
+    JSON.parse(localStorage.getItem("fq-agent-session-v1:" + id) || "null")?.sessionId, id);
+  const choose = async login => {
+    await button("GitHub accounts").click();
+    await button("@" + login + " · GitHub CLI").click();
+    await button("GitHub accounts").click();
+    await button("Set @" + login + " as project default").click();
+    await expect(button("GitHub accounts")).toContainText("@" + login);
+  };
+  await expect(page.locator(".fq-agent-project")).toContainText("scope-a");
+  await button("Connect Agent").click();
+  await expect(connected).toBeVisible();
+  const first = await session(a);
+  expect(first).toBeTruthy();
+  await input.fill("Draft A");
+  await choose("alice");
+  await switcher.selectOption(b);
+  await expect(page.locator(".fq-agent-project")).toContainText("scope-b");
+  await expect(input).toHaveValue("");
+  await expect(connected).toHaveCount(0);
+  await expect(button("GitHub accounts")).not.toContainText("@alice");
+  await button("Connect Agent").click();
+  await expect(connected).toBeVisible();
+  expect(await session(b)).not.toEqual(first);
+  await input.fill("Draft B");
+  await choose("bob");
+  await switcher.selectOption(a);
+  await expect(input).toHaveValue("Draft A");
+  await expect(connected).toBeVisible();
+  await expect(button("GitHub accounts")).toContainText("@alice");
+  await expect(page.locator(".fq-agent-project")).toContainText("first");
+  expect(await session(a)).toBe(first);
+  await page.screenshot({ path: info.outputPath("project-agent.png") });
+  await page.reload();
+  await expect(connected).toBeVisible();
+  await expect(input).toHaveValue("Draft A");
+  await switcher.selectOption(b);
+  await expect(page.locator(".fq-agent-project")).toContainText("scope-b");
+  await expect(connected).toBeVisible();
+  await expect(input).toHaveValue("Draft B");
+  await expect(button("GitHub accounts")).toContainText("@bob");
+  await page.evaluate(() => localStorage.setItem(
+    "fq.github.profiles.v1",
+    JSON.stringify([{ id: "gh:alice", login: "alice", alias: "工作", name: "GitHub CLI" }]),
+  ));
+  await input.fill("用工作账号提交 PR");
+  await input.press("Enter");
+  const card = page.getByRole("region", { name: "Draft PR", exact: true });
+  const account = card.getByRole("combobox", { name: "PR account", exact: true });
+  await expect(account).toBeEnabled();
+  await expect(account).toHaveValue("gh:alice");
+  await card.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(card).toBeHidden();
+  await expect(button("GitHub accounts")).toContainText("@bob");
+  expect(calls.every(action => ["context", "accounts"].includes(action))).toBeTruthy();
 });

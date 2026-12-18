@@ -120,7 +120,7 @@ test("scientific grid opens a draft-safe copy and binds resources to real saved 
       } else {
         // Return to Model between variants so the Synthesis disclosure resets.
         await page
-          .getByRole("button", { name: "Open Python in Model" })
+          .getByRole("button", { name: "Open Python in Editor" })
           .click();
       }
     }

@@ -41,19 +41,13 @@ export function JobsLibrary({
   const groups = jobGroups(state.jobs, query, status, new Date(), grouping);
   return (
     <>
-      <div className="fq-pane-title">
-        {tr("Jobs")}
-        {state.jobs.length > 0 && (
-          <span className="fq-jobs-total">{state.jobs.length}</span>
-        )}
-      </div>
       <div className="fq-jobs-search">
         <label>
           <UIIcon name="search" size={14} />
           <input
-            aria-label="Search jobs"
+            aria-label={tr("Search jobs")}
             type="search"
-            placeholder="Search jobs…"
+            placeholder={tr("Search jobs…")}
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -62,22 +56,22 @@ export function JobsLibrary({
           />
         </label>
         <select
-          aria-label="Filter jobs by status"
+          aria-label={tr("Filter jobs by status")}
           value={status}
           onChange={(e) => {
             setStatus(e.target.value);
             setClosed([]);
           }}
         >
-          <option value="all">All statuses</option>
+          <option value="all">{tr("All statuses")}</option>
           <option value="running">{tr("Running")}</option>
           <option value="queued">{tr("Queued")}</option>
           <option value="completed">{tr("Completed")}</option>
-          <option value="review">Review required</option>
+          <option value="review">{tr("Review required")}</option>
           <option value="failed">{tr("Failed")}</option>
         </select>
         <select
-          aria-label="Group jobs by"
+          aria-label={tr("Group jobs by")}
           value={grouping}
           onChange={(e) => {
             const value = e.target.value as JobGrouping;
@@ -90,12 +84,12 @@ export function JobsLibrary({
             }
           }}
         >
-          <option value="date">By date</option>
-          <option value="status">By status</option>
-          <option value="source">By source</option>
+          <option value="date">{tr("By date")}</option>
+          <option value="status">{tr("By status")}</option>
+          <option value="source">{tr("By source")}</option>
         </select>
       </div>
-      <div className="fq-jobs-list" aria-label="Job history">
+      <div className="fq-jobs-list" aria-label={tr("Job history")}>
         {groups.map(([label, jobs]) => (
           <section key={label}>
             <h3 className="fq-job-group">
@@ -110,7 +104,7 @@ export function JobsLibrary({
                 }
               >
                 <UIIcon name="chevron" size={13} />
-                {label}
+                {tr(label)}
                 <span>{jobs.length}</span>
               </button>
             </h3>
@@ -151,7 +145,7 @@ export function JobsLibrary({
                         ? "Results appear when execution finishes"
                         : job.status === "failed"
                           ? "Open to inspect the error"
-                          : `${job.name} · ${jobStatus(job)}${job.experiment ? " · " + new Date(job.experiment.imported_at).toLocaleString() : ""}`
+                          : `${job.name} · ${tr(jobStatus(job))}${job.experiment ? " · " + new Date(job.experiment.imported_at).toLocaleString() : ""}`
                     }
                     aria-current={
                       !state.selectedResearchRunId &&
@@ -185,14 +179,14 @@ export function JobsLibrary({
                     <span className="fq-job-row-summary">
                       <i
                         className={"fq-job-dot " + job.status}
-                        title={jobStatus(job)}
+                        title={tr(jobStatus(job))}
                       />
                       <span
                         className={
                           job.status === "completed" ? "fq-sr-only" : undefined
                         }
                       >
-                        {jobStatus(job)}
+                        {tr(jobStatus(job))}
                       </span>
                       {selected.includes(job.id) && (
                         <small className="fq-job-comparison-role">
@@ -229,8 +223,8 @@ export function JobsLibrary({
             !groups.length && (
               <p className="fq-jobs-no-match">
                 {state.jobs.length || query.trim() || status !== "all"
-                  ? "No matching jobs. Try another search or status."
-                  : "Your runs and saved results will appear here."}
+                  ? tr("No matching jobs. Try another search or status.")
+                  : tr("Your runs and saved results will appear here.")}
                 {(query.trim() || status !== "all") && (
                   <button
                     className="link"
@@ -240,7 +234,7 @@ export function JobsLibrary({
                       setClosed([]);
                     }}
                   >
-                    Clear filters
+                    {tr("Clear filters")}
                   </button>
                 )}
               </p>
@@ -250,7 +244,7 @@ export function JobsLibrary({
       </div>
       <div className="fq-jobs-compare-action">
         <button
-          title="Select two saved results using the checkboxes to compare them"
+          title={tr("Select two saved results using the checkboxes to compare them")}
           disabled={selected.length !== 2}
           onClick={() =>
             dispatch({
@@ -260,8 +254,7 @@ export function JobsLibrary({
             })
           }
         >
-          Compare{" "}
-          {selected.length ? `${selected.length} / 2` : "two experiments"}
+          {selected.length ? tr("Compare") + " " + selected.length + " / 2" : tr("Compare two experiments")}
         </button>
         {selected.length > 0 ? (
           <button className="link" onClick={() => setSelection([])}>

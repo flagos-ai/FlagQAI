@@ -181,6 +181,7 @@ export type ExperimentImport = {
   job?: QuantumJob;
 };
 export type ProgramSnapshot = {
+  projectId?: string;
   experiment?: ExperimentInfo;
   origin?: SourceOrigin;
   id: string;
@@ -258,6 +259,8 @@ export type WorkspaceState = {
  checkpoints?:import("../state/checkpoints").Checkpoint[];
   agentDraft?: AgentDraft;
   project?: ProjectInfo;
+  projectSessions?: import("../state/project-session").ProjectSession[];
+  projectRuns?: { run: string; project: string }[];
   libraryTabs?: import("../state/editor-tabs").LibraryTab[];
   activeLibraryTab?: string;
   previewTab?: string;
@@ -287,7 +290,10 @@ export type WorkspaceState = {
   pythonStyles?: Record<string, PythonStyle>;
   jobs: QuantumJob[];
   selectedJobId: string | null;
+  jobCircuits?: { job: string; circuit?: string; project?: string }[];
   selectedResearchRunId?: string;
+  jobSource?: "circuits" | "python" | "hardware";
+  runHost?: "synthesis" | "program" | "jobs";
   execution: ProgramSnapshot | null;
   pendingCircuitId?: string;
   shots: number;
@@ -327,7 +333,7 @@ export type WorkspaceAction =
   | { type: "python-style"; style?: PythonStyle }
   | { type: "model-folder-create"; path: string }
   | { type: "model-folder-move"; key: string; path: string }
-  | { type: "python-run"; id: string }
+  | { type: "python-run"; id: string; projectId?: string }
   | { type: "add-agent-model"; model: Model }
   | { type: "return-agent-draft" }
   | {
@@ -370,10 +376,13 @@ export type WorkspaceAction =
   | { type: "model-panel"; panel: "output" | "compilation" }
   | { type: "compiled"; program: ProgramSnapshot; stayInModel?: boolean }
   | { type: "program"; id: string }
+  | { type: "open-circuit"; program: ProgramSnapshot }
+  | { type: "submitted"; job: QuantumJob; program: ProgramSnapshot | null }
   | { type: "recover-program"; program: ProgramSnapshot }
   | { type: "import-agent-program"; program: ProgramSnapshot }
   | { type: "jobs"; jobs: QuantumJob[] }
   | { type: "merge-jobs"; jobs: QuantumJob[] }
+  | { type: "job-source"; source: NonNullable<WorkspaceState["jobSource"]> }
   | { type: "job"; id: string }
   | { type: "research-run"; id?: string }
   | { type: "busy"; value: boolean }
@@ -394,5 +403,7 @@ export type WorkspaceAction =
   | { type: "save" }
   | { type: "undo" }
   | { type: "prepare-rerun"; id: string; created: number; restore?: boolean }
+  | { type: "close-run" }
+  | { type: "prepare-circuit-run"; program: ProgramSnapshot }
   | { type: "execution-circuit"; id: string | null }
   | { type: "use-draft" };

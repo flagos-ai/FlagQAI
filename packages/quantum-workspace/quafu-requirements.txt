@@ -1,0 +1,2 @@
+-r credentials-requirements.txt
+quafu-sdk==0.3.0

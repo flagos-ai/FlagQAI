@@ -1,3 +1,5 @@
+import { destinations } from "./state/navigation";
+import { RunConfiguration } from "./components/RunConfiguration";
 import {TurnChanges} from "./components/TurnChanges";
 import { ProjectTaskPanel } from "./components/ProjectTaskPanel";
 import { useProjectIndex } from "./hooks/useProjectIndex";
@@ -18,10 +20,9 @@ import { ToolbarMenu } from "./components/ToolbarMenu";
 import { RemoteWorkspace } from "./components/RemoteWorkspace";
 import { ComputeEnvironment } from "./components/ComputeEnvironment";
 import { ResearchPackages } from "./components/ResearchPackages";
-import { ExecutionBackend } from "./components/ExecutionBackend";
 import { WorkspaceBackupNotice } from "./components/WorkspaceBackupNotice";
 import { WorkspaceBackups } from "./components/WorkspaceBackups";
-import { JobsLibrary } from "./components/JobsLibrary";
+import { JobSources } from "./components/JobSources";
 import {
   ThemeButton,
   WorkspaceTheme,
@@ -47,14 +48,14 @@ import { CloseButton } from "./components/CloseButton";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "./components/Icons";
 import { ModelLibrary } from "./components/ModelLibrary";
+import { agentTarget } from "./state/agent-target";
 import { AgentPanel } from "./components/AgentPanel";
 import { Separator } from "./components/Separator";
 import { ModelPage } from "./pages/ModelPage";
 import { ProgramPage } from "./pages/ProgramPage";
-import { ExecutionPage } from "./pages/ExecutionPage";
 import { useSynthesisStudio } from "./hooks/useSynthesisStudio";
 import { SynthesisPanel } from "./components/SynthesisPanel";
-import { SynthesisPage } from "./pages/SynthesisPage";
+import { SynthesisPage, synthesisSelection } from "./pages/SynthesisPage";
 import { JobsPage } from "./pages/JobsPage";
 import { useQuantumWorkspace } from "./hooks/useQuantumWorkspace";
 import { usePanelSize } from "./hooks/usePanelSize";
@@ -78,6 +79,7 @@ export default function App() {
 
 function Workspace({ theme }: { theme: "light" | "dark" }) {
   const { t: tr, chinese: cn } = useLocale();
+  const [workspaceDialog, setWorkspaceDialog] = useState<"research" | "backups">();
   const [settings, setSettings] = useState(false);
   const [remoteNode, setRemoteNode] = useState<string>();
   const [connected, setConnected] = useState(false);
@@ -134,12 +136,13 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
         navigate("model");
         setNotebookEditor(v => ({...v, active:false}));
         break;
-      case "experiments": setExperiments("Python runs"); break;
+      case "experiments": setExperiments("Studies"); break;
     }
   };
   const { toggle } = useContext(WorkspaceTheme);
 
   const [gateTarget, setGateTarget] = useState<{id: string; index: number}>();
+  const [jobListHost, setJobListHost] = useState<HTMLDivElement | null>(null);
   const [experiments, setExperiments] = useState<ExperimentView>();
   const [range, setRange] = useState<{ start: number; end: number }>();
   const [pendingAttachment, setPendingAttachment] = useState<AgentAttachment>();
@@ -160,6 +163,15 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     [guide, setGuide] = useState(false),
     [uploadError, setUploadError] = useState("");
   const agent = useAgentConversation(state.project?.id);
+  const agentProject = useRef(state.project?.id);
+  const changingProject = agentProject.current !== state.project?.id;
+  useEffect(() => {
+    agentProject.current = state.project?.id;
+    setPendingRepair(undefined);
+    setPendingAttachment(undefined);
+    setRange(undefined);
+    setAgentDialog(undefined);
+  }, [state.project?.id]);
   const [notebookEditor, setNotebookEditor] = useState<{
     active: boolean;
     id?: string;
@@ -229,12 +241,23 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     window.addEventListener("hashchange", legacy);
     return () => window.removeEventListener("hashchange", legacy);
   }, []);
-  const openNotebook = (id: string) => setNotebookEditor({ active: true, id });
+  const openNotebook = (id: string) => {
+    if (state.page === "execution") dispatch({ type: "navigate", page: "model" });
+    setNotebookEditor({ active: true, id });
+  };
   const openProjectFile = async (path: string, preview = false) => {
     setTaskHidden(true);
     const opened = await projectWorkspace.openFile(path, preview);
     if (opened) setNotebookEditor((value) => ({ ...value, active: false }));
     return opened;
+  };
+  const createProjectFile = async (path: string) => {
+    const created = await projectWorkspace.createFile(path);
+    if (created) {
+      setTaskHidden(true);
+      setNotebookEditor((value) => ({ ...value, active: false }));
+    }
+    return created;
   };
   const [taskDraft, setTaskDraft] = useState<{project:string; goal:string; entry?:string;tests?:boolean}>();
   const [taskProgress,setTaskProgress]=useState<import("./api/projects").ProjectTask>();
@@ -247,7 +270,34 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     setTaskHidden(false);
     navigate("model");
   };
+  const [chooseProject, setChooseProject] = useState(false);
   const [libraryRequest, setLibraryRequest] = useState<{ tab: "project" | "models" }>();
+  const [configuration, setConfiguration] = useState(() => {
+    try {
+      return localStorage.getItem("fq-editor-configuration") === "open";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        "fq-editor-configuration",
+        configuration ? "open" : "closed",
+      );
+    } catch {
+      /* The panel remains usable without storage. */
+    }
+  }, [configuration]);
+  // Keep #execution as a deep link into the model editor's run panel.
+  const executing = state.page === "execution";
+  const runOpen = executing || state.page === state.runHost;
+  const [runWidth, resizeRun] = usePanelSize("execution", 320, 288, 480);
+  const closeRun = () => dispatch({ type: "close-run" });
+  const modeling = state.page === "model" || executing;
+  useEffect(() => {
+    if (executing) setNotebookEditor(v => v.active ? { ...v, active: false } : v);
+  }, [executing]);
   const [slim, setSlim] = usePreference("fq-nav-compact");
   const [left, setLeft] = usePreference("fq-agent-left");
   const [editorFocus, setEditorFocus] = useState(false);
@@ -272,7 +322,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     setLibraryRequest({ tab: "project" });
   };
   const showAgent = sshActive ? remoteReview : state.agentOpen;
-  const panels = sshActive || state.page === "model" && !editorFocus && !(expanded && state.agentOpen);
+  const panels = sshActive || modeling && !editorFocus && !(expanded && state.agentOpen);
   const panelOpen = !panelCollapsed || study.open;
   const mod = navigator.platform.includes("Mac") ? "⌘" : "Ctrl+";
   const sideLabel = cn ? "项目侧栏" : "Project sidebar";
@@ -333,16 +383,19 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
   const studio = useSynthesisStudio(state);
   const synthInput = state.page === "synthesis" ? studio.input : null;
   const python = usePythonWorkspace(state, dispatch, bridge);
+  const switchingBlocked = state.busy || projectWorkspace.busy || python.submitting;
+  const switchFolder = async (path: string, create = false) => {
+    if (switchingBlocked) return;
+    const success = await projectWorkspace.openProject(path, create);
+    if (success) {
+      setTaskHidden(true);
+      setNotebookEditor(value => ({ ...value, active: false }));
+    }
+    return success;
+  };
   const programUpload = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
   const importingRef = useRef(false);
-  const pages: [Page, string][] = [
-    ["model", "Model"],
-    ["synthesis", "Synthesis"],
-    ["program", "Quantum"],
-    ["execution", "Execution"],
-    ["jobs", "Jobs"],
-  ];
   useEffect(() => {
     const escape = (e: KeyboardEvent) => {
       if (sshActive) return;
@@ -395,10 +448,18 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     }
   };
   const returnLocal = () => !sshActive || parkSSH.current?.();
+  const openExperiments = () => { if (returnLocal()) setExperiments("Studies"); };
   const navigate = (page: Page) => {
     if (page !== "model" && !returnLocal()) return;
     setExpanded(false);
     setEditorFocus(false);
+    if (page === "program" && state.page === "synthesis") {
+      const program = synthesisSelection(state, studio, python).current;
+      if (program) {
+        dispatch({ type: "open-circuit", program });
+        return;
+      }
+    }
     dispatch({ type: "navigate", page });
   };
   const [agentWidth, setAgentWidth] = usePanelSize(
@@ -410,6 +471,9 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
   const sourceIndex = useProjectIndex(state);
   const agentPane = () => (
     <AgentPanel
+      key={state.project?.id ?? "workspace"}
+      target={activeNotebook ? undefined : agentTarget(state,
+        state.page === "synthesis" ? synthesisSelection(state, studio, python).current : undefined)}
       onChanges={()=>{setTaskHidden(true);navigate("model");}}
       onProjectTask={(goal,tests)=>showTask(goal,undefined,tests)}
       taskProgress={taskDraft && taskDraft.project===state.project?.id?taskProgress:undefined}
@@ -437,7 +501,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
         </>
       }
       notebook={activeNotebook}
-      editorVisible={state.page === "model" && !notebookEditor.active}
+      editorVisible={modeling && !notebookEditor.active}
       runFailure={
         state.language === "python" && python.run?.source === state.source
           ? pythonFailure(python.run)
@@ -448,13 +512,13 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
       bridge={bridge}
       jobs={state.jobs}
       pythonRuns={python.runs}
-      pendingAttachment={pendingAttachment}
-      pendingRepair={pendingRepair}
+      pendingAttachment={changingProject ? undefined : pendingAttachment}
+      pendingRepair={changingProject ? undefined : pendingRepair}
       onRepairConsumed={() => setPendingRepair(undefined)}
       onAttachmentConsumed={() => setPendingAttachment(undefined)}
       project={state.project}
       references={[
-        ...(range && state.page === "model" && range.end <= state.source.length
+        ...(range && modeling && range.end <= state.source.length
           ? [
               {
                 id: "selection",
@@ -534,7 +598,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     />
   );
   const sidebar = () => {
-    if (state.page === "model")
+    if (modeling)
       return (
         <ModelLibrary
           activeExample={
@@ -559,7 +623,14 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
               welcome={welcome ? <Welcome start={openGuide} dismiss={dismissWelcome} /> : null}
               onTask={()=>showTask()}
               state={state}
-              workspace={{ ...projectWorkspace, openFile: openProjectFile }}
+              chooseProject={chooseProject}
+              onChooserShown={() => setChooseProject(false)}
+              workspace={{
+                ...projectWorkspace,
+                createFile: createProjectFile,
+                openFile: openProjectFile,
+                openProject: switchFolder,
+              }}
               dispatch={dispatch}
             />
           }
@@ -596,10 +667,10 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
                 onClick={() => programUpload.current?.click()}
               >
                 <UIIcon name="upload" size={14} />
-                {importing ? "Importing file…" : tr("Upload Quantum Program")}
+                {importing ? tr("Importing file…") : tr("Upload Quantum Program")}
               </button>
               <small>
-                OpenQASM: up to 32 KiB · .fqx experiment: up to 16 MiB
+                {tr("OpenQASM: up to 32 KiB · .fqx experiment: up to 16 MiB")}
               </small>
             </div>
             {state.error && <p role="alert">{state.error.message}</p>}
@@ -652,20 +723,20 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
               <p>{tr("Compiled programs will appear here.")}</p>
             )}
           </div>
-          <footer>Up to 8 local snapshots</footer>
+          <footer>{tr("Up to 8 local snapshots")}</footer>
         </>
       );
     if (state.page === "jobs")
-      return <JobsLibrary state={state} dispatch={dispatch} />;
+      return <JobSources state={state} dispatch={dispatch} setHost={setJobListHost} />;
     if (synthInput)
       return <SynthesisPanel studio={studio} dispatch={dispatch} state={state}
         backend={synthInput.python ? python.environment?.transport : backendLabel}
         disabled={python.submitting || ["queued","running"].includes(python.run?.status || "") || compilingSource !== null}
       />;
-    return <ExecutionBackend backend={backend} />;
+    return null;
   };
   return (
-    <div className="fq-workspace fq-ui-controls" data-theme={theme}>
+    <div className="fq-workspace fq-ui-controls" data-theme={theme} data-execution={runOpen || undefined}>
       {editorSync.reviews.open && <DiskReview jobs={editorSync.reviews} />}
       {experiments && (
         <ExperimentHub initial={experiments} jobs={study}
@@ -693,10 +764,11 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
         <Commands
           close={() => setPalette(false)}
           items={[
-            ...pages.map(([page, label]): [string, () => void] => [
+            ...destinations.map(({page, label}): [string, () => void] => [
               "Go to " + label,
               () => navigate(page),
             ]),
+            ["Go to Experiments", openExperiments],
             [
               "Find file",
               () => {
@@ -745,8 +817,6 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
                 study.setOpen(true);
               },
             ],
-            ["Experiments", () => setExperiments("Python runs")],
-            ["Research Center", () => setExperiments("Studies")],
             ["Research queue", () => setExperiments("Queue")],
             [parked ? restoreLabel : tr("Open remote folder"), () => openRemote("")],
             ["Workspace settings", () => setSettings(true)],
@@ -763,6 +833,33 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
         >
           <span className="fq-brand">FlagQuantum</span>
         </a>
+        {!sshActive && (state.project || projectWorkspace.registry.projects.length > 0) && (
+          <div className="fq-project-switch" title={state.project?.root ?? tr("Open project")}>
+            <UIIcon name="folder" size={16} />
+            <span>{state.project?.name ?? (cn ? "项目" : "Projects")}</span>
+            <UIIcon name="chevron" size={13} />
+            <select
+              aria-label={cn ? "切换项目" : "Switch project"}
+              disabled={switchingBlocked}
+              value={state.project?.id ?? ""}
+              onChange={async event => {
+                const id = event.target.value;
+                const item = projectWorkspace.registry.projects.find(p => p.id === id);
+                if (item) await switchFolder(item.path);
+                else setChooseProject(true);
+                navigate("model");
+                revealProject();
+              }}
+            >
+              {!state.project && <option value="" disabled>{cn ? "最近项目" : "Recent projects"}</option>}
+              {state.project && <option value={state.project.id}>{state.project.path}</option>}
+              {projectWorkspace.registry.projects.filter(p => p.id !== state.project?.id).map(p =>
+                <option value={p.id} key={p.id}>{p.path}</option>
+              )}
+              <option value="open">{cn ? "打开其他项目…" : "Open another project…"}</option>
+            </select>
+          </div>
+        )}
         {parked && (
           <button className="fq-restore-ssh" aria-label={restoreLabel}
             title={[restoreLabel, parked.root, parked.dirty && (cn ? "有未保存的修改" : "Unsaved changes"),
@@ -777,21 +874,21 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
         )}
         <div className="fq-header-tools" ref={toolsHost}>
           {!sshActive && <>
-          {panels && (
-            <div className="fq-panel-switches">
+          <div className="fq-panel-switches">
+            {panels && (
               <button aria-label={sideLabel} aria-pressed={!explorerHidden}
                 title={sideLabel + " (" + mod + "B)"} onClick={() => setExplorerHidden(!explorerHidden)}>
                 <UIIcon name="projectPanel" size={17} />
               </button>
-              {!notebookEditor.active && (
-                <button aria-label={cn ? "底部面板" : "Bottom panel"} aria-pressed={panelOpen}
-                  title={(cn ? "底部面板" : "Bottom panel") + " (" + mod + "J)"}
-                  onClick={() => { study.setOpen(false); collapsePanel(panelOpen); }}>
-                  <UIIcon name="bottomPanel" size={17} />
-                </button>
-              )}
-            </div>
-          )}
+            )}
+            {panels && !notebookEditor.active && (
+              <button aria-label={cn ? "底部面板" : "Bottom panel"} aria-pressed={panelOpen}
+                title={(cn ? "底部面板" : "Bottom panel") + " (" + mod + "J)"}
+                onClick={() => { study.setOpen(false); collapsePanel(panelOpen); }}>
+                <UIIcon name="bottomPanel" size={17} />
+              </button>
+            )}
+          </div>
           {editorSync.reviews.available && (
             <button
               className="fq-disk-launch"
@@ -830,8 +927,8 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
             <UIIcon name="settings" size={17} />
           </button>
           <ToolbarMenu label={tr("Workspace actions")}>
-            <ResearchPackages dispatch={dispatch} />
-            <WorkspaceBackups state={state} dispatch={dispatch} />
+            <button onClick={() => setWorkspaceDialog("research")}>{tr("Research")}</button>
+            <button onClick={() => setWorkspaceDialog("backups")}>{tr("Backups")}</button>
             <button onClick={openGuide}>{tr("User Guide ↗")}</button>
           </ToolbarMenu></>}
         </div>
@@ -855,10 +952,23 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
           />
         </div>
       </header>
+      {workspaceDialog === "research" && (
+        <ResearchPackages
+          dispatch={dispatch}
+          onClose={() => setWorkspaceDialog(undefined)}
+          onNavigate={() => {
+            toolsHost.current?.querySelector("details.fq-toolbar-menu")?.removeAttribute("open");
+            setWorkspaceDialog(undefined);
+          }}
+        />
+      )}
+      {workspaceDialog === "backups" && (
+        <WorkspaceBackups state={state} dispatch={dispatch} onClose={() => setWorkspaceDialog(undefined)} />
+      )}
       <div
         className={
           "fq-app" +
-          ((synthInput || (state.page === "model" && explorerHidden)) ? " explorer-hidden" : "") +
+          ((synthInput || (modeling && explorerHidden)) ? " explorer-hidden" : "") +
           (sshActive ? " ssh-active" : "") +
           (showAgent ? " with-agent" : "") +
           (slim ? " slim" : "") +
@@ -882,6 +992,31 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
           >
             <UIIcon name="collapse" className={slim ? "fq-flip" : ""} />
           </button>
+          {destinations.map(({page, label, hint}) => (
+            <button
+              key={page}
+              title={tr(label) + " · " + tr(hint)}
+              aria-label={tr(label)}
+              aria-current={(state.page === page || (executing && page === "model")) ? "page" : undefined}
+              className={(state.page === page || (executing && page === "model")) ? "active" : ""}
+              onClick={() => navigate(page)}
+            >
+              <Icon name={page} />
+              <span>{tr(label)}</span>
+            </button>
+          ))}
+          <button
+            title={tr("Experiments") + " · " + tr("Plan studies and compare results")}
+            aria-haspopup="dialog"
+            aria-expanded={!!experiments}
+            aria-label={tr("Experiments")}
+            onClick={openExperiments}
+          >
+            <Icon name="experiments" />
+            <span>{tr("Experiments")}</span>
+          </button>
+          <div className="push" />
+          <div className="fq-rail-divider" aria-hidden="true" />
           <button
             aria-label="FlagQAI Agent"
             title="Agent"
@@ -891,36 +1026,6 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
           >
             <Icon name="agent" />
             <span>Agent</span>
-          </button>
-          {pages.map(([page, label]) => (
-            <button
-              key={page}
-              title={tr(label)}
-              aria-label={tr(label)}
-              aria-current={state.page === page ? "page" : undefined}
-              className={state.page === page ? "active" : ""}
-              onClick={() => navigate(page)}
-            >
-              <Icon name={page} />
-              <span>{tr(label)}</span>
-            </button>
-          ))}
-          <button
-            title={tr("Experiments")}
-            aria-label={tr("Experiments")}
-            onClick={() => { if (returnLocal()) setExperiments("Python runs"); }}
-          >
-            <Icon name="experiments" />
-            <span>{tr("Experiments")}</span>
-          </button>
-          <div className="push" />
-          <button
-            aria-label={tr("Learn more")}
-            title={tr("Learn more")}
-            onClick={() => { if (returnLocal()) openGuide(); }}
-          >
-            <Icon name="guide" />
-            <span>{tr("Learn more")}</span>
           </button>
           <button
             aria-label={tr("Workspace")}
@@ -935,6 +1040,14 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
           >
             <Icon name="workspace" />
             <span>{tr("Workspace")}</span>
+          </button>
+          <button
+            aria-label={tr("Learn more")}
+            title={tr("Learn more")}
+            onClick={() => { if (returnLocal()) openGuide(); }}
+          >
+            <Icon name="guide" />
+            <span>{tr("Learn more")}</span>
           </button>
         </nav>
         <aside ref={treeHost} className="fq-sidebar">{!synthInput && sidebar()}</aside>
@@ -984,14 +1097,19 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
             <div className="fq-diagnostic error" role="alert">
               {uploadError}
               <CloseButton
-                label="Dismiss import error"
-                title="Dismiss import error"
+                label={tr("Dismiss import error")}
+                title={tr("Dismiss import error")}
                 onClick={() => setUploadError("")}
               />
             </div>
           )}
-          {state.page === "model" && (
+          <div className="fq-run-layout" style={runOpen ? {gridTemplateColumns: `minmax(0,1fr) 6px ${runWidth}px`} : undefined}>
+          <div className="fq-run-content">
+          {modeling && (
             <ModelPage
+              backend={backend}
+              configuration={configuration}
+              setConfiguration={setConfiguration}
               sourceIndex={sourceIndex}
               onSelection={setRange}
               agent={agent}
@@ -1103,20 +1221,12 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
               compile={() => void compile()}
             />
           )}
-          {state.page === "execution" && (
-            <ExecutionPage
-              backendLabel={backendLabel}
-              state={state}
-              dispatch={dispatch}
-              run={() => void run()}
-              runBlockedReason={backend.runBlockedReason}
-            />
-          )}
           {state.page === "jobs" && (
-            <JobsPage state={state} dispatch={dispatch} openExperiments={() => openDestination("experiments")} />
+            <JobsPage historyHost={jobListHost} state={state} dispatch={dispatch} openExperiments={() => openDestination("experiments")} />
           )}
           {synthInput && (
             <SynthesisPage
+              backend={backend}
               library={sidebar()}
               studio={studio}
               pythonWorkspace={python}
@@ -1132,6 +1242,27 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
               compilingSource={compilingSource}
             />
           )}
+          </div>
+          {runOpen && (
+            <>
+              <Separator label="Resize configuration" reverse value={runWidth} onChange={resizeRun} min={288} max={480} initial={320} />
+              <RunConfiguration
+                python={{
+                  transport: python.environment?.transport,
+                  openEnvironment: () => {
+                    closeRun();
+                    setConfiguration(true);
+                  },
+                }}
+                backend={backend}
+                state={state}
+                dispatch={dispatch}
+                run={run}
+                close={closeRun}
+              />
+            </>
+          )}
+          </div>
           <StudyDock jobs={study} show={setExperiments} />
         </main>
         {(state.agentOpen || remoteNode !== undefined) && (

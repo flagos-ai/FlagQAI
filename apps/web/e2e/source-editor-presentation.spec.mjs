@@ -220,3 +220,45 @@ test("daylight syntax stays distinct and legible on white", async ({
     expect(contrast, color).toBeGreaterThanOrEqual(6);
   }
 });
+
+test("editor modes keep the same tab and shared action positions", async ({
+  page,
+}) => {
+  await page.goto("/#model");
+  const bar = page.locator(".fq-source-bar");
+  const tabs = bar.getByRole("group", { name: "Source language" });
+  for (const width of [1440, 1024, 870]) {
+    await page.setViewportSize({ width, height: 800 });
+    let anchors;
+    let commands;
+    for (const mode of ["Python", "OpenQASM", "Notebook"]) {
+      const tab = tabs.getByRole("button", { name: mode, exact: true });
+      await tab.click();
+      await expect(tab).toHaveAttribute("aria-pressed", "true");
+      const layout = await bar.evaluate((el) => {
+        const positions = (selector) =>
+          Array.from(el.querySelectorAll(selector), (item) => {
+            const { x, y } = item.getBoundingClientRect();
+            return [Math.round(x), Math.round(y)];
+          });
+        return {
+          anchors: [
+            el.offsetHeight,
+            ...positions(
+              ".fq-language-tabs button, :scope > .fq-control-icon, .fq-editor-tools",
+            ),
+          ],
+          commands: positions(".fq-model-commands button"),
+          fits: el.scrollWidth <= el.clientWidth + 1,
+        };
+      });
+      expect(layout.fits).toBe(true);
+      anchors ??= layout.anchors;
+      expect(layout.anchors).toEqual(anchors);
+      if (mode !== "Notebook") {
+        commands ??= layout.commands;
+        expect(layout.commands).toEqual(commands);
+      }
+    }
+  }
+});

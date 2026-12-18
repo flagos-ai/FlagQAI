@@ -119,3 +119,18 @@
   color: var(--mark);
   font-size: 12px;
 }
+
+.fq-jobs-redesign .fq-job-tabs {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.fq-job-links {
+  margin-inline-start: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.fq-workspace.fq-ui-controls .fq-job-links button {
+  color: var(--mark);
+  white-space: nowrap;
+}

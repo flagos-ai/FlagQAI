@@ -1,5 +1,9 @@
+import { editorCircuits } from "../state/compilation-results";
+import { RunContext, type RunBackend } from "../components/RunContext";
+import { circuitProject } from "../state/project-session";
+import { SynthesisRunSetup } from "../components/SynthesisRunSetup";
 import { matchesStudioOutput } from "../state/studio-output";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { CircuitPreview } from "../components/ExperimentComparison";
 import { CodeExample } from "../components/CodeExample";
 import type { PythonWorkspace } from "../hooks/usePythonWorkspace";
@@ -14,7 +18,28 @@ import type {
 } from "../contracts/quantum-workspace";
 import { UIIcon } from "../components/UIIcon";
 
+export function synthesisSelection(
+  state: WorkspaceState,
+  studio: Studio,
+  py: PythonWorkspace,
+) {
+  const { input } = studio;
+  if (!input.recipe) return editorCircuits(state, py.run);
+  const run = py.run?.source === input.source && !py.run.project ? py.run : undefined;
+  const matches = state.programs.filter((program) =>
+    circuitProject(state, program) === state.project?.id &&
+    program.origin?.language === "python" &&
+    !program.origin.project &&
+    program.origin.source === input.source &&
+    matchesStudioOutput(program, input.outputFile),
+  );
+  const fresh = run && matches.find((p) => p.origin?.run_id === run.id);
+  const current = fresh || studio.restoredProgram || matches[0];
+  return { run, fresh, current, previous: undefined, unverified: false };
+}
+
 export function SynthesisPage({
+  backend,
   library,
   state,
   dispatch,
@@ -25,6 +50,7 @@ export function SynthesisPage({
   pythonWorkspace: py,
   projectBusy,
 }: {
+  backend: RunBackend;
   library: React.ReactNode;
   state: WorkspaceState;
   dispatch: React.Dispatch<WorkspaceAction>;
@@ -73,45 +99,33 @@ export function SynthesisPage({
   );
   const { input } = studio;
   const { python, source, highLevel } = input;
-  const project = input.recipe ? undefined : state.editorLink?.project;
-  const run =
-    python &&
-    py.run?.source === source &&
-    py.run.project?.id === project?.id &&
-    (!project || py.run.project?.entry === project.path)
-      ? py.run
-      : undefined;
+  const { run, fresh, current, previous, unverified } = synthesisSelection(state, studio, py);
+  // An edited recipe must not silently run the previous synthesis output.
+  const previousInput = useRef(input);
+  useEffect(() => {
+    const previous = previousInput.current;
+    previousInput.current = input;
+    if (state.runHost === "synthesis" &&
+        (previous.source !== input.source || previous.outputFile !== input.outputFile ||
+          (!input.recipe && state.execution?.id !== current?.id))) {
+      dispatch({ type: "close-run" });
+    }
+  }, [input, state.runHost, state.execution, current, dispatch]);
   const active = ["queued", "running"].includes(py.run?.status || "");
   const pending = python && (py.submitting || (active && !!run));
   const failed =
     run && ["failed", "timed_out", "cancelled"].includes(run.status);
-  const matches = state.programs.filter((program) =>
-    python
-      ? program.origin?.language === "python" &&
-        program.origin.source === source &&
-        matchesStudioOutput(program, input.outputFile) &&
-        program.origin.project?.id === project?.id &&
-        (!project || program.origin.project?.entry === project.path)
-      : program.source === source,
-  );
-  const fresh = run && matches.find((p) => p.origin?.run_id === run.id);
-  const current = fresh || studio.restoredProgram || matches[0];
   const blocked =
     state.busy ||
     projectBusy ||
     py.submitting ||
     active ||
     (!!py.selectedRunId && py.run?.id !== py.selectedRunId && !py.error);
-  const previous =
-    !python && !current
-      ? state.programs.find(
-          (program) => !program.experiment && program.name === state.name,
-        )
-      : undefined;
   const result = current || previous;
   if (input.recipe)
     return (
       <SynthesisStudio
+        backend={backend}
         chooser={chooser}
         studio={studio}
         state={state}
@@ -154,8 +168,7 @@ export function SynthesisPage({
             : "Ready to compile";
   const openCircuit = () => {
     if (!result) return;
-    dispatch({ type: "program", id: result.id });
-    dispatch({ type: "navigate", page: "program" });
+    dispatch({ type: "open-circuit", program: result });
   };
   const openModel = () => dispatch({ type: "navigate", page: "model" });
   return (
@@ -171,14 +184,13 @@ export function SynthesisPage({
             {highLevel ? "FlagQuantum Synth" : python ? "Python" : "OpenQASM"}
           </small>
         </span>
-        <div className="push" />
         <button onClick={openModel}>
-          {python ? "Open Python in Model" : "Edit model"}
+          {tr(python ? "Open Python in Editor" : "Open Editor")}
         </button>
         {pending && run && active ? (
           <button disabled={py.stopping} onClick={() => void py.cancel()}>
             <UIIcon name="stop" size={14} />
-            {py.stopping ? "Stopping…" : "Stop"}
+            {py.stopping ? tr("Stopping…") : tr("Stop")}
           </button>
         ) : (
           <button
@@ -200,15 +212,16 @@ export function SynthesisPage({
                 : "Run full script"
               : compiling
                 ? tr("Compiling…")
-                : "Compile model →"}
+                : tr("Compile model →")}
           </button>
         )}
+        <SynthesisRunSetup program={current} blocked={blocked} dispatch={dispatch} />
       </div>
       <div className="fq-synthesis-content">
         <div className="fq-synth-state">
           <div
             role="status"
-            aria-label="Compilation status"
+            aria-label={tr("Compilation status")}
             className={
               "fq-synthesis-status " +
               (compiling || pending
@@ -232,8 +245,16 @@ export function SynthesisPage({
               }
               size={15}
             />
-            <strong>{status}</strong>
+            <strong>{tr(status)}</strong>
           </div>
+          <RunContext
+            backend={backend}
+            previous={!!previous}
+            unverified={unverified}
+            script={python && !state.runHost ? py.environment?.transport ?? "" : undefined}
+          >
+            {state.runHost && state.execution && <span>{state.execution.name}</span>}
+          </RunContext>
           {fresh && !pending && (
             <span>
               {run?.experiments?.map((e) => e.filename).join(" · ")}
@@ -251,7 +272,8 @@ export function SynthesisPage({
         </div>
         {error && !python && !compiling && (
           <p className="fq-diagnostic error" role="alert">
-            {error.message}
+            {error.message}{" "}
+            <button className="link" onClick={openModel}>{tr("Edit source")}</button>
           </p>
         )}
         {python && py.error && (
@@ -270,13 +292,12 @@ export function SynthesisPage({
           !run.experiments?.length &&
           !run.artifact && (
             <p className="fq-synthesis-hint">
-              No circuit was saved. Use fq.save("circuit.fqx",
-              program.execution) for a synthesized program.
+              {tr("No circuit was saved. Use fq.save(\"circuit.fqx\", program.execution) for a synthesized program.")}
             </p>
           )}
         {run && current && !fresh && (
           <p className="fq-synthesis-hint">
-            Showing a previously saved circuit for this source.
+            {tr("Showing a previously saved circuit for this source.")}
           </p>
         )}
         {run && !!run.logs?.length && (
@@ -284,7 +305,7 @@ export function SynthesisPage({
             className="fq-synth-output"
             open={!!failed || (!current && !pending)}
           >
-            <summary>Python output</summary>
+            <summary>{tr("Python output")}</summary>
             <pre>{run.logs.map((l) => l.text).join("")}</pre>
           </details>
         )}
@@ -292,37 +313,40 @@ export function SynthesisPage({
           <section
             className={"fq-synthesis-result " + (previous ? "previous" : "")}
             aria-label={
-              previous ? "Previous compilation" : "Compilation result"
+              previous ? tr("Previous compilation") : tr("Compilation result")
             }
           >
             <header>
               <div>
                 <h2>
-                  {previous ? "Previous compilation" : "Circuit resources"}
+                  {previous ? tr("Previous compilation") : tr("Circuit resources")}
                 </h2>
                 <small>
                   {result.name} · {new Date(result.created).toLocaleString()}
                 </small>
               </div>
               <button onClick={openCircuit}>
-                {previous ? "View previous circuit" : "Open circuit"}{" "}
+                {previous ? tr("View previous circuit") : tr("Open circuit")}{" "}
                 <UIIcon name="arrow" size={14} />
               </button>
             </header>
             {previous && (
               <p className="fq-synthesis-stale">
-                Source differs from the current model. These resources belong to
-                the previous compilation.
+                {unverified
+                  ? cn ? "无法核实项目依赖，请重新运行脚本。" : "Project dependencies could not be verified. Run the script again."
+                  : python
+                    ? cn ? "源码或依赖已更改，请重新运行脚本。" : "Source or dependencies changed. Run the script again."
+                    : cn ? "源码已修改，请重新编译。" : "Source differs from the current model. These resources belong to the previous compilation."}
               </p>
             )}
             {compiling && (
               <p className="fq-synthesis-stale">
-                Showing the saved circuit while compilation is in progress.
+                {tr("Showing the saved circuit while compilation is in progress.")}
               </p>
             )}
             {error && !python && !compiling && (
               <p className="fq-synthesis-stale">
-                These are saved resources. The latest compilation failed.
+                {tr("These are saved resources. The latest compilation failed.")}
               </p>
             )}
             <CircuitResources

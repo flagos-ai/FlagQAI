@@ -1,3 +1,4 @@
+import { splitLegacyTabs, storedSessions } from "./project-session.ts";
 import { validPoints } from "./checkpoints.ts";
 import { normalizeModelFolder } from "./model-folders.ts";
 import { validPythonStyle } from "./python-style.ts";
@@ -168,10 +169,14 @@ export function restoreWorkspace(
   )
     ? hash
     : "model";
-  return {
+  return splitLegacyTabs({
     checkpoints: validPoints(saved.checkpoints),
     agentDraft: restoreAgentDraft(saved.agentDraft),
     project: saved.project,
+    projectSessions: storedSessions(saved.projectSessions),
+    projectRuns: Array.isArray(saved.projectRuns) ? saved.projectRuns.filter(
+      link => typeof link?.run === "string" && typeof link.project === "string",
+    ).slice(0, 100) : [],
     projectTabs: Array.isArray(saved.projectTabs)
       ? saved.projectTabs
           .filter(
@@ -235,6 +240,14 @@ export function restoreWorkspace(
           .slice(-128)
       : [],
     jobs: [],
+    jobSource: saved.jobSource === "hardware" || saved.jobSource === "python"
+      ? saved.jobSource : undefined,
+    jobCircuits: Array.isArray(saved.jobCircuits)
+      ? saved.jobCircuits.slice(0, 100).filter(
+          (link) => typeof link?.job === "string" &&
+            (typeof link.circuit === "string" || typeof link.project === "string"),
+        )
+      : undefined,
     selectedJobId:
       typeof saved.selectedJobId === "string" ? saved.selectedJobId : null,
     selectedResearchRunId:
@@ -243,7 +256,8 @@ export function restoreWorkspace(
         ? saved.selectedResearchRunId
         : undefined,
     execution: null,
-    pendingCircuitId: page === "execution" && typeof saved.pendingCircuitId === "string"
+    runHost: saved.runHost === page && typeof saved.pendingCircuitId === "string" ? saved.runHost : undefined,
+    pendingCircuitId: (page === "execution" || saved.runHost === page) && typeof saved.pendingCircuitId === "string"
       ? saved.pendingCircuitId : undefined,
     shots: saved.shots || 2048,
     seed: saved.seed ?? 42,
@@ -253,7 +267,7 @@ export function restoreWorkspace(
     busy: false,
     error: null,
     undo: [],
-  };
+  });
 }
 export function workspaceBackup(state: WorkspaceState) {
   const {
@@ -289,6 +303,8 @@ export function workspaceBackup(state: WorkspaceState) {
     modelPanel,
     schema,
     project,
+    projectSessions: storedSessions(state.projectSessions),
+    projectRuns: state.projectRuns,
     libraryTabs: state.libraryTabs?.map((t) => ({ ...t, undo: [] })),
     activeLibraryTab: state.activeLibraryTab,
     previewTab: state.previewTab,
@@ -308,7 +324,10 @@ export function workspaceBackup(state: WorkspaceState) {
     source,
     name,
     programs: programs.filter((program) => !program.experiment),
-    pendingCircuitId: state.page === "execution"
+    jobSource: state.jobSource,
+    jobCircuits: state.jobCircuits,
+    runHost: state.runHost,
+    pendingCircuitId: state.page === "execution" || state.runHost === state.page
       ? state.execution?.id ?? state.pendingCircuitId : undefined,
     models,
     modelFolders,

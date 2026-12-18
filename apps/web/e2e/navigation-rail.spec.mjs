@@ -29,10 +29,9 @@ test("navigation stays reachable in short viewports and preserves drafts", async
     await page.setViewportSize({ width, height });
     for (const [label, hash] of [
       ["Synthesis", "synthesis"],
-      ["Quantum", "program"],
-      ["Execution", "execution"],
+      ["Circuits", "program"],
       ["Jobs", "jobs"],
-      ["Model", "model"],
+      ["Editor", "model"],
     ]) {
       const button = rail.getByRole("button", { name: label, exact: true });
       await button.focus();
@@ -51,7 +50,7 @@ test("navigation stays reachable in short viewports and preserves drafts", async
     });
     await expect(dialog).toBeVisible();
     await dialog.press("Escape");
-    await rail.getByRole("button", { name: "Model", exact: true }).click();
+    await rail.getByRole("button", { name: "Editor", exact: true }).click();
     await page.screenshot({
       path: testInfo.outputPath(`navigation-${width}-${height}.png`),
       fullPage: true,
@@ -65,4 +64,128 @@ test("navigation stays reachable in short viewports and preserves drafts", async
   await page.reload();
   await expect(editor).toHaveValue(draft);
   await expect(chat).toHaveValue("Keep this unsent research question.");
+});
+
+test("navigation uses workflow order and finds legacy destinations in the palette", async ({
+  page,
+}) => {
+  await page.goto("/#model");
+  const rail = page.getByRole("navigation", { name: "Research workspace" });
+  await expect(rail.locator("button span")).toHaveText([
+    "Editor",
+    "Synthesis",
+    "Circuits",
+    "Jobs",
+    "Experiments",
+    "Agent",
+    "Workspace",
+    "Learn more",
+  ]);
+  await rail.getByRole("button", { name: "Collapse navigation" }).click();
+  for (const [query, label, hash] of [
+    ["Go to Quantum", "Circuits", "program"],
+    ["Go to Model", "Editor", "model"],
+    ["Go to Jobs", "Jobs", "jobs"],
+  ]) {
+    await page.keyboard.press("Control+k");
+    await page.getByRole("combobox", { name: "Search commands" }).fill(query);
+    await page.getByRole("option", { name: "Go to " + label }).click();
+    await expect(page).toHaveURL(new RegExp("#" + hash + "$"));
+    await expect(
+      rail.getByRole("button", { name: label, exact: true }),
+    ).toHaveAttribute("aria-current", "page");
+    await expect(
+      rail.getByRole("button", { name: "Expand navigation" }),
+    ).toBeVisible();
+  }
+});
+
+test("navigation keeps the editor toolbar aligned with docked panels", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 850 });
+  await page.goto("/#model");
+  const toolbar = page.locator(".fq-source-bar");
+  const setup = toolbar.getByRole("button", { name: "Run configuration" });
+  const agent = page
+    .getByRole("navigation", { name: "Research workspace" })
+    .getByRole("button", { name: "FlagQAI Agent", exact: true });
+  if ((await agent.getAttribute("aria-expanded")) === "true")
+    await agent.click();
+
+  async function checkRow(selector) {
+    await expect(page.locator(selector)).toBeVisible();
+    await expect(setup.getByText("Run setup")).toBeVisible();
+    await expect(
+      toolbar.getByRole("button", { name: "Save", exact: true }),
+    ).toBeVisible();
+    await expect
+      .poll(async () => {
+        const row = await toolbar.boundingBox();
+        const pane = await page.locator(selector).boundingBox();
+        return Math.abs(row.y + row.height - pane.y - pane.height);
+      })
+      .toBeLessThanOrEqual(1);
+  }
+
+  await checkRow(".fq-model-library-tabs");
+  await setup.click();
+  await checkRow(".ex-heading");
+  await setup.click();
+  await agent.click();
+  await checkRow(".fq-agent-header");
+});
+
+test("navigation keeps the command palette anchored across pages and docked Agent", async ({
+  page,
+}) => {
+  await page.route("**/api/{experiments,jobs}", (route) =>
+    route.fulfill({ json: [] }),
+  );
+  await page.goto("/#model");
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const palette = page.locator(".fq-command-launch");
+  const geometry = () =>
+    palette.evaluate((el) => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return [x, y, width, height].map(Math.round);
+    });
+  for (const width of [1440, 1024, 800, 720]) {
+    await page.setViewportSize({ width, height: 650 });
+    await button("Editor").click();
+    await expect(palette.locator("span")).toBeVisible();
+    const initial = await geometry();
+    for (const name of ["Synthesis", "Circuits", "Jobs"]) {
+      await button(name).click();
+      await expect(button(name)).toHaveAttribute("aria-current", "page");
+      expect(await geometry()).toEqual(initial);
+      if (name === "Synthesis") {
+        await expect(
+          page.locator(".fq-app > .fq-sidebar:not(.fq-agent-right)"),
+        ).toBeHidden();
+      }
+      if (name !== "Jobs") {
+        const bar = page.locator(
+          name === "Circuits" ? ".fq-circuit-header" : ".fq-synthesis-toolbar",
+        );
+        await expect(bar).toHaveCSS("height", "44px");
+        await expect(
+          bar.getByRole("button", { name: "Run setup" }),
+        ).toBeInViewport();
+      }
+    }
+    await button("Experiments").click();
+    const folders = page.locator(".fq-ex-hub .rc-folders button");
+    await expect(folders).toHaveCount(4);
+    const tops = await folders.evaluateAll((items) =>
+      items.map((el) => el.offsetTop),
+    );
+    expect(tops[0]).toEqual(tops[1]);
+    expect(tops[2]).toEqual(tops[3]);
+    await page.keyboard.press("Escape");
+    await button("FlagQAI Agent").click();
+    await expect(page.locator(".fq-agent-header")).toHaveCSS("height", "44px");
+    expect(await geometry()).toEqual(initial);
+    await button("FlagQAI Agent").click();
+  }
 });

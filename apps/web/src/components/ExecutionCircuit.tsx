@@ -11,7 +11,18 @@ export function ExecutionCircuit({
   state: WorkspaceState;
   dispatch: React.Dispatch<WorkspaceAction>;
 }) {
-  const { t: tr } = useLocale();
+  const { chinese } = useLocale();
+  if (state.runHost && state.execution) {
+    const { name, id } = state.execution;
+    return (
+      <div className="fq-execution-circuit">
+        <span>{chinese ? "来源" : "Source"}</span>
+        <strong title={name} data-circuit-id={id} className="ex-snapshot-name">
+          {name}
+        </strong>
+      </div>
+    );
+  }
   const programs =
     state.execution &&
     !state.programs.some((program) => program.id === state.execution!.id)
@@ -19,11 +30,11 @@ export function ExecutionCircuit({
       : state.programs;
   return (
     <label className="fq-execution-circuit">
-      {tr("Circuit")}
+      {chinese ? "来源" : "Source"}
       <select
         aria-label="Execution circuit"
         value={state.pendingCircuitId || state.execution?.id || ""}
-        disabled={state.busy}
+        disabled={state.busy || !!state.runHost}
         onChange={(event) =>
           dispatch({
             type: "execution-circuit",
@@ -36,12 +47,14 @@ export function ExecutionCircuit({
             Previous circuit unavailable
           </option>
         )}
-        <optgroup label="Current draft">
-          <option value="">
-            {state.name} ·{" "}
-            {state.language === "python" ? tr("Python draft") : "Model draft"}
-          </option>
-        </optgroup>
+        {!state.runHost && (
+          <optgroup label="Current draft">
+            <option value="">
+              {chinese ? "当前编辑器" : "Current editor"} · {state.name} ·{" "}
+              {state.language === "python" ? "Python" : "OpenQASM"}
+            </option>
+          </optgroup>
+        )}
         {!!programs.length && (
           <optgroup label="Saved circuits">
             {programs.map((program) => (

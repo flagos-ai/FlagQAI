@@ -154,7 +154,7 @@ test("semantic search shares its index with opt-in project context and uses draf
   if ((await agent.getAttribute("aria-expanded")) === "false")
     await agent.click();
   await page.locator("#fq-agent-request").fill("创建纠缠态");
-  await btn("Project context · Off").click();
+  await btn("Related files · Off").click();
   const chip = page.getByRole("button", { name: /^lib.py · L/ });
   await chip.click();
   await expect(

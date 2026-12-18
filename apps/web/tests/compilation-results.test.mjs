@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  editorCircuits,
   compilationResults,
   circuitMatchesSource,
 } from "../src/state/compilation-results.ts";
@@ -147,7 +148,49 @@ test("unchanged entry code does not make changed project dependencies current", 
       ],
     },
   };
+  state.programs = [saved];
+  assert.equal(editorCircuits(state).current, saved);
   assert.equal(circuitMatchesSource(state, saved), true);
   state.project.files[1].revision = "changed";
+  assert.equal(editorCircuits(state).current, undefined);
+  assert.equal(editorCircuits(state).previous, saved);
+  state.project.truncated = true;
+  assert.equal(editorCircuits(state).unverified, true);
+  state.editorLink.project.path = "other.py";
+  assert.equal(editorCircuits(state).previous, undefined);
   assert.equal(circuitMatchesSource(state, saved), false);
+});
+
+test("editor handoff ignores identical QASM from Python and from other projects", () => {
+  const state = {
+    ...initial(),
+    language: "qasm",
+    source: program.source,
+    name: program.name,
+    programs: [
+      { ...program, id: "foreign", projectId: "other" },
+      { ...program, id: "generated", origin: { language: "python", source: "script" } },
+    ],
+  };
+  assert.equal(editorCircuits(state).current, undefined);
+  assert.equal(editorCircuits(state).previous, undefined);
+  state.programs.push(program);
+  assert.equal(editorCircuits(state).current, program);
+});
+
+test("editor handoff prefers the matching Python run and keeps edits historical", () => {
+  const run = { id: "run", source: "print(1)" };
+  const origin = { language: "python", source: run.source };
+  const output = { ...program, origin: { ...origin, run_id: run.id } };
+  const state = {
+    ...initial(),
+    language: "python",
+    source: run.source,
+    pythonRunId: run.id,
+    programs: [{ ...program, origin: { ...origin, run_id: "old" } }, output],
+  };
+  assert.equal(editorCircuits(state, run).current, output);
+  state.source += " # edited";
+  assert.equal(editorCircuits(state, run).current, undefined);
+  assert.equal(editorCircuits(state, run).previous, output);
 });

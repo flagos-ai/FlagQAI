@@ -54,14 +54,14 @@ export function useQuantumWorkspace() {
   // silently substitute the editor draft for an unavailable execution source.
   useEffect(() => {
     const id = state.pendingCircuitId;
-    if (!id || state.page !== "execution" || state.busy) return;
+    if (!id || (state.page !== "execution" && state.page !== state.runHost) || state.busy) return;
     if (state.programs.some(program => program.id === id)) {
       dispatch({ type: "execution-circuit", id });
     } else if (id.startsWith("job-circuit:")) {
       const job = state.jobs.find(item => "job-circuit:" + item.id === id);
       if (job) dispatch({ type: "prepare-rerun", id: job.id, created: Date.now(), restore: true });
     }
-  }, [state.page, state.busy, state.pendingCircuitId, state.jobs, state.programs]);
+  }, [state.page, state.runHost, state.busy, state.pendingCircuitId, state.jobs, state.programs]);
   const [backupStatus, setBackupStatus] = useState<BackupStatus>({
     saved: true,
   });
@@ -103,7 +103,7 @@ export function useQuantumWorkspace() {
         dispatch({
           type: "error",
           source,
-          message: "Use Run Python in Model to execute this file.",
+          message: "Use Run Python in Editor to execute this file.",
         });
         return;
       }
@@ -150,10 +150,10 @@ export function useQuantumWorkspace() {
     },
     [state.busy, state.source, state.name, state.language],
   );
-  const run = useCallback(async () => {
+  const run = useCallback(async (prepare?: () => Promise<void>) => {
     if (state.busy || operation.current) return;
     const blocked =
-      backend.runBlockedReason || executionSourceBlockedReason(state);
+      (prepare && backend.targetPreview === "simulator" ? "" : backend.runBlockedReason) || executionSourceBlockedReason(state);
     if (blocked) {
       dispatch({
         type: "error",
@@ -166,6 +166,7 @@ export function useQuantumWorkspace() {
     dispatch({ type: "busy", value: true });
     const source = state.execution?.source || state.source;
     try {
+      await prepare?.();
       const context = actionContext.current;
       const job = context
         ? (
@@ -186,9 +187,7 @@ export function useQuantumWorkspace() {
             state.seed,
             state.jobName || state.execution?.name || state.name,
           );
-      dispatch({ type: "merge-jobs", jobs: [job] });
-      dispatch({ type: "job", id: job.id });
-      dispatch({ type: "navigate", page: "jobs" });
+      dispatch({ type: "submitted", job, program: state.execution });
     } catch (error) {
       dispatch({
         type: "error",
@@ -199,7 +198,7 @@ export function useQuantumWorkspace() {
       operation.current = false;
       dispatch({ type: "busy", value: false });
     }
-  }, [state, backend.runBlockedReason]);
+  }, [state, backend.runBlockedReason, backend.targetPreview]);
   useEffect(() => {
     let live = true;
     let timer: ReturnType<typeof setTimeout>;

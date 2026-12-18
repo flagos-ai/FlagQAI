@@ -107,7 +107,7 @@ test("a usable target submits the selected archive exactly once through the shar
         ...restoreWorkspace({ getItem: () => null }, "execution"),
         language: "qasm",
         source: "unsaved draft",
-        execution: { name: "Saved circuit", source: "selected archive source" },
+        execution: { id: "archive", name: "Saved circuit", source: "selected archive source" },
       },
       actions: [],
       backend: { runBlockedReason: "" },
@@ -117,11 +117,12 @@ test("a usable target submits the selected archive exactly once through the shar
     assert.equal(calls.length, 1);
     assert.equal(calls[0][0], "/api/jobs");
     assert.equal(calls[0][1].source, "selected archive source");
-    assert.ok(
-      globalThis.executionFixture.actions.some(
-        (action) => action.type === "job",
-      ),
+    const submitted = globalThis.executionFixture.actions.filter(
+      (action) => action.type === "submitted",
     );
+    assert.equal(submitted.length, 1);
+    assert.equal(submitted[0].job.id, "new-job");
+    assert.equal(submitted[0].program, globalThis.executionFixture.state.execution);
   } finally {
     globalThis.location = oldLocation;
     globalThis.fetch = oldFetch;

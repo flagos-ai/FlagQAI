@@ -375,7 +375,7 @@ export function NotebookWorkspace({
   return (
     <section
       className="fq-notebook-reader fq-notebook-workspace fq-notebook-inline"
-      aria-label="Notebook workspace"
+      aria-label={tr("Notebook workspace")}
       onKeyDown={(event) => {
         if (
           event.nativeEvent.isComposing ||
@@ -392,42 +392,35 @@ export function NotebookWorkspace({
     >
       <div className="fq-notebook-topbar">
         <header>
-          <div className="fq-notebook-document-icon">
-            <UIIcon name="book" size={20} />
-          </div>
-          <div className="fq-notebook-document-title">
-            <h2 title={session?.title || "Notebook workspace"}>
-              {session?.title || "Notebook workspace"}
-            </h2>
-            <div className="fq-notebook-document-meta">
-              <span>{cells.length} cells</span>
-              <span className="fq-notebook-save-state" data-dirty={dirty}>
-                {session
-                  ? dirty
-                    ? "Local changes"
-                    : "Saved copy"
-                  : "Connecting…"}
-              </span>
-              <span
-                className="fq-notebook-kernel"
-                data-kernel={session?.kernel || "connecting"}
-              >
-                <span className="fq-notebook-status-dot" aria-hidden="true" />
-                Python · {session?.kernel || "connecting"}
-              </span>
-            </div>
+          <h2 className="fq-sr-only">{session?.title || tr("Notebook workspace")}</h2>
+          <div className="fq-notebook-document-meta">
+            <span>{cells.length} {chinese ? "个单元" : "cells"}</span>
+            <span className="fq-notebook-save-state" data-dirty={dirty}>
+              {session
+                ? dirty
+                  ? tr("Local changes")
+                  : tr("Saved copy")
+                : tr("Connecting…")}
+            </span>
+            <span
+              className="fq-notebook-kernel"
+              data-kernel={session?.kernel || "connecting"}
+            >
+              <span className="fq-notebook-status-dot" aria-hidden="true" />
+              Python · {tr(session?.kernel || "connecting")}
+            </span>
           </div>
         </header>
         <div
           className="fq-notebook-actions"
           role="toolbar"
-          aria-label="Notebook commands"
+          aria-label={tr("Notebook commands")}
         >
           <div className="fq-notebook-command-group">
             <button
               disabled={!history.past.length}
               onClick={() => edit({ type: "undo" })}
-              title="Undo edit (Ctrl/Cmd+Z)"
+              title={tr("Undo edit (Ctrl/Cmd+Z)")}
               aria-label={tr("Undo")}
               className="fq-notebook-icon-button"
             >
@@ -436,8 +429,8 @@ export function NotebookWorkspace({
             <button
               disabled={!history.future.length}
               onClick={() => edit({ type: "redo" })}
-              title="Redo edit (Ctrl/Cmd+Shift+Z)"
-              aria-label="Redo"
+              title={tr("Redo edit (Ctrl/Cmd+Shift+Z)")}
+              aria-label={tr("Redo")}
               className="fq-notebook-icon-button"
             >
               <UIIcon name="redo" />
@@ -454,12 +447,12 @@ export function NotebookWorkspace({
               }
             >
               <UIIcon name="play" size={14} />
-              Run all
+              {tr("Run all")}
             </button>
             <button
               disabled={!session || busy || !!pending}
-              aria-label="Save notebook"
-              title="Save notebook"
+              aria-label={tr("Save notebook")}
+              title={tr("Save notebook")}
               onClick={() =>
                 void act(async () => {
                   await save();
@@ -473,8 +466,8 @@ export function NotebookWorkspace({
           <div className="fq-notebook-command-group">
             <button
               disabled={!active || busy}
-              aria-label="Interrupt"
-              title="Interrupt execution"
+              aria-label={tr("Interrupt")}
+              title={tr("Interrupt execution")}
               onClick={() =>
                 void act(async () => {
                   setSession(
@@ -484,12 +477,12 @@ export function NotebookWorkspace({
               }
             >
               <UIIcon name="stop" size={14} />
-              <span className="fq-notebook-command-label">Interrupt</span>
+              <span className="fq-notebook-command-label">{tr("Interrupt")}</span>
             </button>
             <button
               disabled={!session || active || busy || !!pending}
-              aria-label="Restart kernel"
-              title="Restart kernel"
+              aria-label={tr("Restart kernel")}
+              title={tr("Restart kernel")}
               onClick={() =>
                 void act(async () => {
                   setSession(
@@ -499,7 +492,7 @@ export function NotebookWorkspace({
               }
             >
               <UIIcon name="refresh" size={14} />
-              <span className="fq-notebook-command-label">Restart kernel</span>
+              <span className="fq-notebook-command-label">{tr("Restart kernel")}</span>
             </button>
           </div>
           {onReference && (
@@ -516,36 +509,33 @@ export function NotebookWorkspace({
           )}
           <details className="fq-notebook-menu">
             <summary
-              aria-label="Notebook file and shortcuts"
-              title="Notebook file and shortcuts"
+              aria-label={tr("Notebook file and shortcuts")}
+              title={tr("Notebook file and shortcuts")}
             >
               <UIIcon name="more" />
-              <span>More</span>
+              <span>{tr("More")}</span>
             </summary>
             <div>
-              <button onClick={download}>Download .ipynb</button>
+              <button onClick={download}>{tr("Download .ipynb")}</button>
               <button
                 disabled={busy || active || !!pending}
                 onClick={() => fileInput.current?.click()}
               >
-                Import .ipynb
+                {tr("Import .ipynb")}
               </button>
               <p>
-                Shift+Enter: run cell
+                {tr("Shift+Enter: run cell")}
                 <br />
-                Ctrl+Space: complete
+                {tr("Ctrl+Space: complete")}
                 <br />
-                Ctrl+Shift+Space: parameters
+                {tr("Ctrl+Shift+Space: parameters")}
                 <br />
-                Ctrl/Cmd+Shift+−: split cell
+                {tr("Ctrl/Cmd+Shift+−: split cell")}
                 <br />
-                Ctrl/Cmd+Z: undo edit
+                {tr("Ctrl/Cmd+Z: undo edit")}
               </p>
               <small>
-                Cells share a Python kernel. Double-click Markdown to edit.
-                Previous output is retained and marked when code changes. Import
-                creates an independent copy. Local support files are not
-                included.
+                {tr("Cells share a Python kernel. Double-click Markdown to edit. Previous output is retained and marked when code changes. Import creates an independent copy. Local support files are not included.")}
               </small>
             </div>
           </details>

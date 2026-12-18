@@ -18,29 +18,26 @@ test("checked simulator profile records actual execution and the hardware catalo
   };
   const old = await get("/api/execution-profile");
   const oldJobs = new Set((await get("/api/jobs")).map(({ id }) => id));
-  await page.getByRole("button", { name: "Execution", exact: true }).click();
   await page
-    .getByText("Simulator and hardware targets", { exact: true })
+    .getByRole("button", { name: "Run configuration", exact: true })
     .click();
   const profile = page.getByRole("region", {
     name: "Execution target and simulator settings",
   });
-  const run = page.getByRole("button", { name: "Run", exact: true });
-  await profile.getByRole("button", { name: "Real QPU", exact: true }).click();
-  await expect(run).toBeDisabled();
+  const run = page.getByRole("button", { name: "Run simulation", exact: true });
+  await page.getByRole("button", { name: "Real QPU", exact: true }).click();
+  await expect(run).toHaveCount(0);
   await expect(
-    profile.getByRole("combobox", { name: "Real QPU device" }),
+    page.getByRole("combobox", { name: "Real QPU device" }),
   ).toBeDisabled();
   expect((await get("/api/jobs")).every(({ id }) => oldJobs.has(id))).toBe(
     true,
   );
-  await profile.getByRole("button", { name: "Simulator", exact: true }).click();
-  await profile
-    .getByRole("button", { name: "Check environment", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Simulator", exact: true }).click();
+  await expect(run).toBeEnabled({ timeout: 30000 });
   await expect(
-    profile.getByText(/Capabilities checked with small simulator circuits/),
-  ).toBeVisible();
+    profile.getByRole("button", { name: /Check environment|Apply/ }),
+  ).toHaveCount(0);
   const checked = await get("/api/execution-profile");
   expect(checked.revision).toBe(old.revision);
   expect(
@@ -50,10 +47,7 @@ test("checked simulator profile records actual execution and the hardware catalo
   ).toBe(true);
   const method = profile.getByRole("combobox", { name: "Simulation method" });
   await method.selectOption("statevector");
-  await profile.getByRole("button", { name: "Apply", exact: true }).click();
-  await expect(profile.getByText("Applied", { exact: true })).toBeVisible();
-  const applied = await get("/api/execution-profile");
-  expect(applied.revision).toBe(old.revision + 1);
+  expect((await get("/api/execution-profile")).revision).toBe(old.revision);
   await run.click();
   let job;
   await expect
@@ -67,6 +61,8 @@ test("checked simulator profile records actual execution and the hardware catalo
       return job?.status;
     })
     .toBe("completed");
+  const applied = await get("/api/execution-profile");
+  expect(applied.revision).toBeGreaterThan(0);
   expect(job.result.execution_requested).toMatchObject({
     method: "statevector",
     device: "cpu",
@@ -78,6 +74,35 @@ test("checked simulator profile records actual execution and the hardware catalo
   await expect(
     page.getByLabel("Recorded execution configuration"),
   ).toContainText("Actual");
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor).toHaveValue(draft);
+});
+
+test("checked simulator blocks a failed probe and retries without submitting", async ({
+  page,
+}) => {
+  let attempts = 0;
+  const profile = await (
+    await page.request.get("/api/execution-profile")
+  ).json();
+  await page.route("**/api/execution-profile", (route) =>
+    route.fulfill({ json: { ...profile, capabilities: null } }),
+  );
+  await page.route("**/api/execution-profile/check", (route) =>
+    ++attempts === 1
+      ? route.fulfill({ status: 503, json: { error: "Probe unavailable" } })
+      : route.continue(),
+  );
+  await page.goto("/#model");
+  await page.getByRole("button", { name: "OpenQASM", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Run configuration", exact: true })
+    .click();
+  const run = page.getByRole("button", { name: "Run simulation" });
+  const retry = page.getByRole("alert").getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
+  await expect(run).toBeDisabled();
+  await retry.click();
+  await expect(run).toBeEnabled({ timeout: 30000 });
+  expect(attempts).toBe(2);
 });

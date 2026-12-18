@@ -1,3 +1,5 @@
+import { RunContext, type RunBackend } from "./RunContext";
+import { SynthesisRunSetup } from "./SynthesisRunSetup";
 import { SynthesisOptimize } from "./SynthesisOptimize";
 import { hardwareError } from "../state/synthesis-hardware";
 import { SynthesisMapping } from "./SynthesisMapping";
@@ -42,6 +44,7 @@ import { UIIcon } from "./UIIcon";
 import { useLocale } from "./Locale";
 
 export function SynthesisStudio({
+  backend,
   chooser,
   studio,
   state,
@@ -52,6 +55,7 @@ export function SynthesisStudio({
   blocked,
   inspectGate,
 }: {
+  backend: RunBackend;
   chooser: React.ReactNode;
   studio: Studio;
   state: WorkspaceState;
@@ -436,8 +440,7 @@ export function SynthesisStudio({
   };
   const open = () => {
     if (result) {
-      dispatch({ type: "program", id: result.id });
-      dispatch({ type: "navigate", page: "program" });
+      dispatch({ type: "open-circuit", program: result });
     }
   };
   const status =
@@ -470,7 +473,12 @@ export function SynthesisStudio({
       >
         <div className="fq-synth-banner">
           <div className="fq-synth-intro">
-            <div className="fq-synth-breadcrumb">{chooser}</div>
+            <div className="fq-synth-breadcrumb">
+              {chooser}
+              <RunContext backend={backend} script={state.runHost ? undefined : py.environment?.transport ?? ""}>
+                {state.runHost && state.execution && <span>{state.execution.name}</span>}
+              </RunContext>
+            </div>
             <div className="fq-synth-name">
               <h1 title={name}>{name}</h1>{" "}
               {draft && (
@@ -544,6 +552,7 @@ export function SynthesisStudio({
                   {cn ? "综合电路" : "Synthesize circuit"}
                 </button>
               )}
+              <SynthesisRunSetup program={result} blocked={blocked} dispatch={dispatch} />
               <button
                 aria-label="Toggle constraints"
                 aria-expanded={show}
@@ -767,7 +776,7 @@ export function SynthesisStudio({
                 <button
                   disabled={pending}
                   className="fq-studio-copy"
-                  title="Open full script in Model"
+                  title="Open full script in Editor"
                   aria-label={cn ? "编辑副本" : "Edit a copy"}
                   onClick={() =>
                     dispatch({

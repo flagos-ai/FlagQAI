@@ -118,7 +118,7 @@ for name, circuit in (
   await expect(page).toHaveURL(/#model$/);
   await expect(editor).toHaveValue(source);
 
-  await page.getByRole("button", { name: "Execution", exact: true }).click();
+  await page.getByRole("button", { name: "Run configuration", exact: true }).click();
   await expect.poll(() => context?.page).toBe("execution");
   const next = await agentAction("python.run", {
     name: "Follow from Execution",
@@ -132,7 +132,7 @@ for name, circuit in (
 
   await page.getByRole("button", { name: "Jobs", exact: true }).click();
   await expect(comparison).toBeVisible();
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Editor", exact: true }).click();
   const edited = source + "# My notes on this Agent version\n";
   await editor.fill(edited);
   await expect

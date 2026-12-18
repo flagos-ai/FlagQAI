@@ -1,4 +1,3 @@
-import { useLocale } from "./Locale";
 import { useEffect, useState } from "react";
 import {
   researchPackages,
@@ -12,12 +11,14 @@ import { Modal } from "./Modal";
 import { CloseButton } from "./CloseButton";
 export function ResearchPackages({
   dispatch,
+  onClose,
+  onNavigate,
 }: {
+  onNavigate: () => void;
+  onClose: () => void;
   dispatch: React.Dispatch<WorkspaceAction>;
 }) {
-  const { t: tr } = useLocale();
-  const [open, setOpen] = useState(false),
-    [items, setItems] = useState<ResearchPackageItem[]>([]),
+  const [items, setItems] = useState<ResearchPackageItem[]>([]),
     [selected, setSelected] = useState<ResearchPackage>(),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
@@ -27,15 +28,15 @@ export function ResearchPackages({
       .then(setItems)
       .catch((problem) => setError(String(problem)));
   useEffect(() => {
-    if (open) void refresh();
-  }, [open]);
+    void refresh();
+  }, []);
   const compare = async (a: string, b: string) => {
     const records = await Promise.all(
       [a, b].map((id) => readExperiment(selected!.local_ids[id])),
     );
     for (const record of records)
       dispatch({ type: "import-experiment", record });
-    setOpen(false);
+    onNavigate();
     dispatch({
       type: "compare-experiments",
       left: records[0].id,
@@ -44,20 +45,12 @@ export function ResearchPackages({
   };
   return (
     <>
-      <button
-        onClick={() => {
-          setError("");
-          setOpen(true);
-        }}
-      >
-        {tr("Research")}
-      </button>
-      {open && !selected && (
+      {!selected && (
         <Modal
           className="fq-research-library"
           label="Research packages"
           onClose={() => {
-            if (!busy) setOpen(false);
+            if (!busy) onClose();
           }}
         >
           <header>
@@ -65,7 +58,7 @@ export function ResearchPackages({
             <CloseButton
               label="Close research packages"
               onClick={() => {
-                if (!busy) setOpen(false);
+                if (!busy) onClose();
               }}
             />
           </header>
@@ -130,7 +123,7 @@ export function ResearchPackages({
           </section>
         </Modal>
       )}
-      {open && selected && (
+      {selected && (
         <ResearchRecord
           runId={selected.research.root_run}
           turns={selected.research.turns}
@@ -143,7 +136,7 @@ export function ResearchPackages({
           onCircuit={async (id) => {
             const record = await readExperiment(selected.local_ids[id]);
             dispatch({ type: "import-experiment", record, open: true });
-            setOpen(false);
+            onNavigate();
           }}
           onLoadSource={(name, source) => {
             dispatch({
@@ -151,7 +144,7 @@ export function ResearchPackages({
               model: { name: "Imported · " + name, source, language: "python" },
               preserveDraft: true,
             });
-            setOpen(false);
+            onNavigate();
           }}
         />
       )}

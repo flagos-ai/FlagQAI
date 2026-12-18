@@ -65,19 +65,62 @@ explicit local runtime:
 - `.fqx` reading: `FQ_EXPERIMENT_PYTHON=/path/to/python` with official SDK
   `fq.save`/`fq.load` support. The Web host itself requires only Python's stdlib.
 
+### Switch local projects
+
+Use **Project → Open project** to open a folder. The folder menu beside the
+FlagQuantum logo switches between recent local projects. Each folder keeps
+its open files, unsaved drafts, synthesis recipes, selected circuit and job,
+shots, seed and job name in this browser. Switching closes Run setup.
+Save files explicitly to write drafts to disk.
+
+The Project panel lists matching recent circuits and jobs. Circuits and Jobs
+still provide workspace-wide history. Local ownership uses project metadata
+and up to 100 recent Python run links and 100 simulator job links. Clearing
+browser site data removes unsaved drafts, local associations and preferences.
+SSH workspaces retain their own connection and switching controls.
+
+The Agent panel remembers a separate native conversation reference, composer
+draft, staged attachments and pending delivery for each local project. Switching
+projects detaches the browser stream. It neither stops a running native task nor
+changes the Agent service working directory. This is browser-local routing, not
+filesystem isolation. Unassigned native history remains available for explicit
+selection. The active object summary contains metadata only. Include code and
+related files with the composer controls.
+
+In the Agent GitHub menu, select a temporary account or set a project default.
+An explicit login such as `/pr @alice Fix layout` takes precedence. A request
+such as `用工作账号提交 PR` requires a unique matching credential alias.
+Review the resolved login, repository and branches in the PR card before
+confirming. Routing does not switch the global gh account or Git author.
+
 ### Edit, compile and inspect
 
-Model keeps Python, OpenQASM and Notebook authoring in one workspace. OpenQASM
+The main navigation has five destinations. **Editor** (`#model`) is for authoring,
+**Synthesis** (`#synthesis`) for building and optimizing circuits, **Circuits**
+(`#program`) for inspecting saved circuits, and **Jobs** (`#jobs`) for run history.
+**Experiments** opens studies and the research queue over your current page.
+The command palette also recognizes the earlier Model and Quantum names.
+
+Opening Synthesis from Editor follows your current source. Select a recipe in
+**Programs** to work separately. From Synthesis, **Circuits** opens the matching
+output when available. **Run setup** reviews the selected circuit without
+submitting it. After simulator submission, Jobs links back to the circuit and
+its source. This browser remembers up to 100 job-to-circuit ID associations.
+If a linked archive is unavailable, Jobs uses the recorded OpenQASM instead of
+guessing which Python script produced it. **Review & rerun** restores the
+recorded circuit, shots and seed for review before a new submission.
+
+Editor keeps Python, OpenQASM and Notebook authoring in one workspace. OpenQASM
 Compile completes beside the editor in **Circuits & resources**. Python retains
 **Run Python**; edit synthesis constraints in the actual SDK calls and save the
 generated circuit with `fq.save` to inspect its resources. The results header
 retains run history, while saved versions remain distinguishable from edited code.
-Use **View circuit** for the full Quantum view or select two saved archives for
+Use **View circuit** for the full Circuits view or select two saved archives for
 comparison. Output and circuit resources remember their heights independently.
 
 Constraint verification, compiler optimization and harmonic-grid examples are in
 **Templates**. The original upstream file tree stays in **Examples**. The
-`#synthesis` route opens Studio. Select **Circuits & resources** in Model to
+`#synthesis` route opens Studio. Select **Circuits & resources** in Editor to
 inspect the current run without leaving the editor. Notebook continues to display its
 own cell outputs and preserves independent drafts when switching views.
 
@@ -135,7 +178,7 @@ for deployments that already manage the native service themselves.
 
 ## Architecture
 
-- `src/pages`: Model, circuit visualization, execution and measurement results.
+- `src/pages`: Editor, circuit visualization, execution and measurement results.
 - `src/components`: focused React rendering, resize controls, libraries and Agent panel.
 - `src/hooks`: application operations, panel size and lifecycle-managed refresh.
 - `src/state`: typed reducer, browser-storage compatibility, templates and exports.
@@ -183,8 +226,7 @@ linked OpenQASM exchange files as described below.
 The installed importer supports a subset of OpenQASM 2/3. Local lint is not proof of
 compiler compatibility. Current CPU limits: 1–16 qubits, 2,000 gates, 32 KiB source,
 1–100,000 shots, 90-second remote timeout, one active operation and four outstanding slots.
-No QPU/GPU provider, automatic POST retry, submission idempotency or remote cancellation
-is added. Worker/process errors are displayed rather than replaced by sample results.
+The simulator Run action never submits a QPU job. QUAFU hardware uses the separate review flow below. Worker/process errors are displayed rather than replaced by sample results.
 
 ### Precomputed gate example results
 
@@ -219,14 +261,14 @@ development fixture, never a production fallback or an Agent response generator.
 The script requires an existing CLI build for the shared projector; stop it after
 testing. Production always uses the configured native backend.
 
-For the Python-to-Quantum acceptance, set `FQ_TEST_PYTHON=1` and configure
+For the Python-to-Circuits acceptance, set `FQ_TEST_PYTHON=1` and configure
 `FQ_COMPUTE_TRANSPORT=local`, `FQ_LOCAL_PYTHON` and `FQ_EXPERIMENT_PYTHON` to an
 existing environment with FlagQuantum and PyTorch. Use isolated ports through
 `FQ_TEST_PORT` and `FQ_TEST_AGENT_PORT`. Select Python, connect to **Scripted
 protocol test**, enable **Follow Agent**, and send a task. This fixture writes a
 fixed three-qubit GHZ script through the linked file, runs the real SDK via the
 native command adapter, saves `acceptance.fqx`, checks its execution identity and
-opens Quantum. A second task adds X on qubit 2 while keeping the filename. Its
+opens Circuits. A second task adds X on qubit 2 while keeping the filename. Its
 counts must change from `000`/`111` to `001`/`110`. The text does not control a
 model: generation is scripted, computation is real, and no model is called.
 Typing in the editor after **Editor linked** and before the file update exercises
@@ -237,9 +279,9 @@ On refresh or reconnection, historical actions restore their cards and resources
 without replaying navigation. Newly arriving actions can still follow normally.
 The selected page, archived circuit and unsaved draft remain intact.
 
-### Live Agent edits in the Model editor
+### Live Agent edits in the editor
 
-Choose **Share with Agent** in Model to create a new dedicated OpenQASM file under
+Choose **Share with Agent** in Editor to create a new dedicated OpenQASM file under
 `.flagqai/quantum-workspace/models/`. This explicit action initializes a fresh file
 from the current editor; it never overwrites an existing file. The linked relative
 path accompanies model context on subsequent Agent messages when the attachment is
@@ -376,7 +418,7 @@ slash command is not submitted as a paid model prompt. Paths, prose containing a
 slash and multiline input retain ordinary message behavior.
 
 `/new` opens a fresh native session using the selected backend without deleting
-the previous session or changing the Model editor. The command clears only after
+the previous session or changing the editor. The command clears only after
 creation succeeds; errors retain its input. `/resume` opens a searchable native
 history picker, also available from History. The picker refreshes on open, scopes
 results to the workspace, sorts by recent activity and shows title, backend, model,
@@ -445,7 +487,7 @@ chip holds a bounded snapshot from the time it was attached, so later editor
 changes do not silently change the pending attachment. Up to four snapshots can
 be staged and persisted alongside the local prompt draft.
 
-Select text in the Model editor and choose **Send selection to Agent** from the
+Select text in the editor and choose **Send selection to Agent** from the
 editor header or selection context menu. This opens the Agent and stages only
 the selected lines, with line numbers. It never sends a prompt or changes code.
 Existing prompt text and other staged snapshots remain intact.
@@ -489,7 +531,7 @@ checks apply to the bridge as to the existing local API. The command adapter doe
 not bypass the native shell tool's permissions.
 
 Artifacts appear beneath their originating question with **Open circuit** and
-**View results** actions. Program imports and job polling do not replace the Model
+**View results** actions. Program imports and job polling do not replace the editor
 draft or navigate away. **Follow Agent** is off by default. When enabled, it follows
 new Agent navigation events; opening a newly created model retains the previous
 draft as a recoverable model. Existing shared-file synchronization still routes
@@ -509,7 +551,7 @@ execution and result queries. It never calls an LLM or a quantum provider.
 
 ### Python models and execution
 
-Model now has OpenQASM and Python tabs. Each language retains its own unsaved
+Editor has OpenQASM and Python tabs. Each language retains its own unsaved
 source, shared file and undo stack. Upload/download and saved models preserve
 `.py` versus `.qasm`; Python attachments are explicitly labeled for the Agent.
 The existing shared-file compare/review flow applies to Python too.
@@ -584,7 +626,7 @@ draft as a recoverable model in the model library.
 
 ### Import a saved FlagQuantum experiment
 
-Model's **Import model or experiment** and Quantum's **Upload Quantum Program**
+The **Import model or experiment** action in Editor and **Upload Quantum Program** in Circuits
 accept `.fqx` files. These are the official FlagQuantum Experiment archives from
 `fq.save` / `fq.load` (SDK PR #960), not Python scripts or JSON renamed to `.fqx`.
 
@@ -617,8 +659,8 @@ execution time or use the currently configured backend as their source.
 Imports persist next to the existing database in `experiments/` and
 `*.experiments.sqlite3`. `GET /api/experiments` restores their snapshots after a
 refresh; their saved jobs join the existing local result history. Import opens
-the Quantum snapshot without replacing source, undo history, shared-file links
-or either language's draft. **Open source in Model** is an explicit separate
+the saved circuit snapshot without replacing source, undo history, shared-file links
+or either language's draft. **Open source in Editor** is an explicit separate
 action using the existing draft-backup flow. The source shown there is an
 OpenQASM export; `.fqx` does not contain the original Python script.
 
@@ -667,7 +709,7 @@ SSH Python task interpreter. The OpenQASM compute adapter remains unchanged.
 The task interpreter must have a FlagQuantum release with `save/load` support;
 its actual SDK version and support are reported by each task after importing the
 SDK. Existing saved drafts are not rewritten; **Load save/load example** creates
-the updated built-in example through the existing draft-preserving Model action.
+the updated built-in example through the existing draft-preserving Editor action.
 Legacy scripts using the injected `flagquantum_web.publish` still work, but new
 examples use only the official SDK API.
 
@@ -769,7 +811,7 @@ A corrupt archive may continue to fail on retry; its original download remains
 available. Configure the host's SDK interpreter separately when parsing requires
 an environment repair; retry does not install packages or change runtimes.
 
-Quantum and saved Results show the file hash, run ID and task-relative path.
+Circuits and saved results show the file hash, run ID and task-relative path.
 Different files with the same basename remain separate artifacts. Source version
 labels indicate when the current editor has changed since that execution.
 
@@ -820,11 +862,11 @@ a failure must be investigated instead of being hidden by a second attempt.
 
 ### Local project workspace
 
-Open **Project** in the Model editor header, then open or create a folder beneath
+Open **Project** in the editor header, then open or create a folder beneath
 `FQ_AGENT_CWD`. Absolute paths inside that root and root-relative paths are
 supported. The native Agent keeps its existing workspace and permission system.
 The explorer opens `.py` and `.qasm` files in separate tabs; `.fqx` files are
-imported read-only into Quantum. Recent outputs link to their recorded circuit.
+imported read-only into Circuits. Recent outputs link to their recorded circuit.
 
 Each tab retains its draft and selected Python run. Closing a tab retains its
 cached draft; reopening and refreshing restore it. **Save** and **Save all** write
@@ -835,7 +877,7 @@ Replaced disk versions are retained beside the database in `project-file-version
 Run Python freezes the active entry and saved Python/OpenQASM dependencies in a
 fresh temporary directory. An unsaved entry is included; unsaved dependency tabs
 must be saved first. Archives are collected only from this new run directory.
-Quantum and Jobs show project, entry, snapshot hash and per-file hashes; later
+Circuits and Jobs show project, entry, snapshot hash and per-file hashes; later
 edits do not rewrite historical results.
 
 The Agent uses `project.inspect --project-id ID` and
@@ -920,9 +962,26 @@ labels omit decorative character glyphs; accessible names and keyboard shortcuts
 identify the actual command. Circuit detail presets show selection until the
 hierarchy is manually changed or its mode switches.
 
+### Job history and studies
+
+Use **Jobs** to inspect individual runs. Choose a source in the left sidebar.
+
+- **Circuit jobs** shows simulator jobs and saved circuit results. Use **Review & rerun**
+  to review the original source, shots and seed before submitting a new job.
+- **Python** searches runs by name or ID and filters by status. Inspect the source
+  snapshot and logs, open a saved circuit in Circuits, or view its recorded result.
+- **Real QPU** shows QUAFU receipts. Select **Load accounts**, choose the saved
+  account, then select **Load QUAFU history** to verify the account with QUAFU.
+  Choose a receipt or enter an ID and select **Check status & results**.
+  Changing accounts clears the previous selection and results.
+
+**Experiments** opens **Studies** for research and comparison. Use **Queue** to
+create or monitor a study. Selecting a round opens its linked Python run without
+discarding an unfinished study form.
+
 ### Experiment comparison
 
-Jobs offers **Compare experiments** for two saved `.fqx` results. The comparison
+**Jobs → Circuit jobs** offers **Compare experiments** for two saved `.fqx` results. The comparison
 keeps both circuits, recorded counts, measurement/batch selection and provenance
 in one view. Gate sequence differences include operands and parameters (bounded
 to 200 operations); previews show up to 16 operations and six qubits. Counts use
@@ -1013,7 +1072,7 @@ The local workspace service manages one active study across Web and Desktop. Clo
 
 Research executes a restricted numerical Python subset on the selected Python runner. The runner must have FlagQuantum and PyTorch. The wrapper permits up to 10 qubits, 512 gates per circuit, 80 simulations and 80 emitted points per attempt. It checks the syntax tree and restricts calls. These checks do not provide OS-level process isolation. Use an isolated runner for untrusted workloads. Agent permissions remain those of the selected session. The Agent receives measurements and short failure diagnostics. The cut helper models independent classical readout flips after ideal simulation. Generated metrics and conclusions still require scientific review.
 
-Select Workspace to see project files, the editor, the Agent and the Research bar. On narrow windows toggle the Agent to reveal the editor. In **Experiments**, search by the eight-character study ID for saved Python runs. Reproduce is available for successful snapshots matching the current wrapper. Replays use the currently selected environment. The service stores the goal, supplied context, code, measurements and report data in the workspace studies database. The browser renders the HTML report from those records. The task picker lists the latest 100 studies.
+Select Workspace to see project files, the editor, the Agent and the Research bar. On narrow windows toggle the Agent to reveal the editor. In **Jobs → Python**, search by the eight-character study ID for saved Python runs. Reproduce is available for successful snapshots matching the current wrapper. Replays use the currently selected environment. The service stores the goal, supplied context, code, measurements and report data in the workspace studies database. The browser renders the HTML report from those records. The task picker lists the latest 100 studies.
 
 ## Review disk changes
 
@@ -1087,7 +1146,7 @@ plan, then attaches the actual result when that product or its plan is passed to
 Original example source files are unchanged. Ordinary Python tasks do not import
 the SDK merely to enable this observation.
 
-The Model resource pane labels these archives **Auto-collected**, with **Circuit
+The editor resource pane labels these archives **Auto-collected**, with **Circuit
 only** or **Recorded result**. Successful explicit `fq.save` archives of the same
 object take precedence when they retain the available result; otherwise the
 automatic copy remains. Capture errors are separate from Python exit status.
@@ -1181,6 +1240,47 @@ token = account["values"]["token"]  # Replace with your field name.
 The optional `account["environment"]` mapping is returned as data. Avoid printing
 it or passing it wholesale to other processes. Removing a local record does not
 revoke an issued token or delete previously downloaded files.
+
+### QUAFU hardware execution
+
+Install the optional dependencies into the Python environment **running the local
+workspace host**, then restart the host. Use an environment without pyquafu,
+which shares the same import name as quafu-sdk.
+
+```sh
+python -m pip install -r packages/quantum-workspace/quafu-requirements.txt
+```
+
+1. In **Credentials → System keychain**, add a QUAFU API Key. Use a literal
+   secret beginning with `qf_` and leave the endpoint blank. A previous QUAFU
+   Bearer record containing a valid API key in its token field also works.
+   Browser vault, temporary and environment-only records cannot submit.
+2. In **Editor**, open **Run setup → Real QPU** next to Run Python or Compile. Select
+   superconducting hardware and QUAFU. Load accounts, choose one and check
+   devices and quota. This contacts quafu.com.cn from the local host, even if
+   simulator compute uses SSH. The queue and daily task limits are snapshots.
+3. Select an online physical chip and 1,024–8,192 shots in steps of 1,024.
+   Use the current OpenQASM 2.0 draft or paste a measured circuit (ASCII, up
+   to 64 KiB). Only the standard qelib1.inc include is supported. Verify the
+   actual source, public account ID and target. Both targets use the same circuit
+   selector. Selecting a saved circuit preserves the editor draft.
+   Hardware shot presets are independent. Changing the source invalidates the review.
+4. **Review hardware job** obtains a one-use confirmation valid for three
+   minutes. **Confirm submission** sends the displayed source, including
+   comments, for server-side compilation and execution. Hardware use consumes
+   quota and can cost money. The host rechecks the key, account, device and
+   quota and disables SDK POST retries. If the outcome is unclear, check your
+   QUAFU dashboard before submitting again.
+5. Reconnect with the same account and choose a recent job or enter its ID.
+   **Check status & results** retrieves a single-circuit result on demand.
+   Download measurement counts as JSON with classical bit 0 on the right.
+   The host keeps receipt metadata (owner ID, job ID, device, shots and source
+   digest) in a local SQLite sidecar ending in `.quafu`. The **Jobs → Real QPU** list shows
+   the latest 25 local receipts for the verified owner. The complete cloud
+   history remains on QUAFU.
+
+The Web acceptance tests mock remote requests. They never require a QUAFU key
+or submit real jobs. Use the same dependencies for the backend test suite.
 
 ### GitHub accounts, routing, pushes and draft pull requests
 

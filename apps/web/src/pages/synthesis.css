@@ -108,12 +108,19 @@
   color: var(--ink);
   & .fq-synthesis-toolbar {
     padding: 7px 16px;
-    min-height: 46px;
+    min-height: var(--pane-heading-height);
     height: auto;
   }
   & .fq-synthesis-identity {
+    container: source-title / inline-size;
     align-items: center;
-    flex: 1 1 180px;
+    flex: 1 1 110px;
+    flex-wrap: nowrap;
+  }
+  @container source-title (max-width: 180px) {
+    & .fq-synthesis-identity small {
+      display: none;
+    }
   }
   & .fq-synthesis-identity strong {
     font-size: 13px;
@@ -893,13 +900,14 @@
     }
     & .fq-synth-intro {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 14px;
     }
     & .fq-synth-name {
       margin: 0;
       flex: 1;
-      min-width: 0;
+      min-width: 165px;
     }
     & .fq-synth-name h1 {
       font-size: 17px;
@@ -980,37 +988,31 @@
 }
 
 .fq-workspace.fq-ui-controls .fq-linked-synthesis {
-  background: light-dark(var(--wash), #101319);
+  background: var(--wash);
   & .fq-synthesis-toolbar {
-    padding: 12px 3%;
-    background: var(--paper);
-    border-bottom: 1px solid var(--rule);
-    [data-theme="dark"] & {
-      background: linear-gradient(110deg, #0b1529, #122d51 70%, #262659);
-    }
-    color: light-dark(var(--ink), #f7faff);
+    padding: 5px 10px;
+    color: var(--ink);
     & strong {
-      color: inherit;
-      font-size: 16px;
+      font-size: 14px;
     }
     & > button {
-      background: light-dark(var(--paper), #ffffff0c);
+      padding-inline: 7px;
+      border-radius: var(--control-radius);
       color: inherit;
-      border: 1px solid light-dark(var(--rule), #ffffff38);
-      border-radius: 8px;
+      background: transparent;
     }
-    & > button:hover {
-      background: light-dark(var(--tint), #ffffff21);
+    & > button:hover:not(:disabled, .primary) {
+      background: var(--tint);
     }
     & > button.primary {
-      background: light-dark(var(--mark), #80eee3);
-      color: light-dark(var(--paper), #062c37);
+      background: var(--action);
+      color: white;
     }
   }
   & .fq-synthesis-content {
-    margin: 12px 3%;
+    margin: 12px 16px;
     border: 1px solid var(--rule);
-    border-radius: 14px;
+    border-radius: 8px;
     background: var(--paper);
     flex: 1;
   }

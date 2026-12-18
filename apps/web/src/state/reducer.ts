@@ -1,3 +1,5 @@
+import { circuitProject, jobProject } from "./project-session.ts";
+import { jobCircuit, selectCircuit } from "./circuit-context.ts";
 import {replaceDrafts} from "./search-replace.ts";
 import {captureChanges,rollback} from "./checkpoints.ts";
 import { applyBatch } from "./edit-batch.ts";
@@ -66,6 +68,12 @@ export function workspaceReducer(
   )
     prepared = { ...prepared, activeProjectTab: undefined };
   let next = reduceWorkspace(prepared, action);
+  // Never attach a previous page's run snapshot to the next workspace.
+  if (next.runHost && (next.page !== next.runHost ||
+      (action.type === "program" && next.runHost === "program" && next.selectedProgramId !== before.selectedProgramId) ||
+      (action.type === "job" && next.runHost === "jobs" && next.selectedJobId !== before.selectedJobId))) {
+    next = { ...next, runHost: undefined, execution: null, pendingCircuitId: undefined };
+  }
   if (action.type === "model" && action.tab)
     next = openLibrary(before, next, action);
   return captureChanges(before,updateTabs(before, checkpointProject(next), action),action);
@@ -126,6 +134,7 @@ function reduceWorkspace(
     case "compare-experiments":
       return {
         ...state,
+        jobSource: "circuits",
         selectedResearchRunId: undefined,
         comparison:
           action.left && action.right && action.left !== action.right
@@ -199,7 +208,14 @@ function reduceWorkspace(
       };
     }
     case "python-run":
-      return { ...state, pythonRunId: action.id };
+      return {
+        ...state,
+        pythonRunId: action.id,
+        projectRuns: action.projectId
+          ? [{ run: action.id, project: action.projectId },
+              ...(state.projectRuns ?? []).filter(item => item.run !== action.id)].slice(0, 100)
+          : state.projectRuns,
+      };
     case "python-style": {
       if (state.language !== "python") return state;
       return {
@@ -506,10 +522,12 @@ function reduceWorkspace(
       return {
         ...state,
         page: action.page,
+        runHost: undefined,
         selectedProgramId:
           action.page === "program" &&
           !state.programs.some((p) => p.id === state.selectedProgramId)
-            ? state.programs[0]?.id || null
+            ? (state.project && state.programs.find(p => circuitProject(state, p) === state.project?.id)?.id)
+              || state.programs[0]?.id || null
             : state.selectedProgramId,
         pendingCircuitId: action.page === "execution" && state.page === "execution" ? state.pendingCircuitId : undefined,
         execution:
@@ -603,8 +621,10 @@ function reduceWorkspace(
     }
     case "compiled": {
       const programs = [
-        action.program,
-        ...state.programs.filter((p) => p.source !== action.program.source),
+        state.project ? { ...action.program, projectId: state.project.id } : action.program,
+        ...state.programs.filter((p) => p.id !== action.program.id &&
+          (p.source !== action.program.source || !!p.experiment ||
+            circuitProject(state, p) !== state.project?.id)),
       ].slice(0, 8);
       return {
         ...state,
@@ -642,6 +662,44 @@ function reduceWorkspace(
             programs: [...state.programs, action.program].slice(0, 8),
             selectedProgramId: state.selectedProgramId || action.program.id,
           };
+    case "open-circuit":
+      return {
+        ...state,
+        ...selectCircuit(state, action.program),
+        page: "program",
+        zoom: 90,
+        execution: null,
+        pendingCircuitId: undefined,
+        runHost: undefined,
+      };
+    case "submitted": {
+      const { job, program } = action;
+      const links = state.jobCircuits ?? [];
+      const prior = program?.id.startsWith("job-circuit:")
+        ? links.find((link) => "job-circuit:" + link.job === program.id)
+        : undefined;
+      const circuit = prior?.circuit ?? program?.id;
+      const project = prior?.project ?? (program ? circuitProject(state, program) : state.project?.id);
+      const remaining = links.filter((link) => link.job !== job.id);
+      return {
+        ...state,
+        ...(program && !program.id.startsWith("job-circuit:")
+          ? selectCircuit(state, program)
+          : {}),
+        jobs: [job, ...state.jobs.filter((item) => item.id !== job.id)],
+        selectedJobId: job.id,
+        selectedResearchRunId: undefined,
+        comparison: undefined,
+        jobSource: "circuits",
+        jobCircuits: (circuit || project) && (!program || program.source === job.request.source)
+          ? [{ job: job.id, circuit, project }, ...remaining].slice(0, 100)
+          : remaining,
+        page: "jobs",
+        execution: null,
+        pendingCircuitId: undefined,
+        runHost: undefined,
+      };
+    }
     case "program":
       return state.programs.some((p) => p.id === action.id)
         ? { ...state, selectedProgramId: action.id, zoom: 90 }
@@ -662,17 +720,32 @@ function reduceWorkspace(
         jobs: action.jobs,
         selectedJobId: action.jobs.some((j) => j.id === state.selectedJobId)
           ? state.selectedJobId
-          : action.jobs[0]?.id || null,
+          : (state.project && action.jobs.find(job => jobProject(state, job) === state.project?.id)?.id)
+            || action.jobs[0]?.id || null,
+      };
+    case "job-source":
+      if (state.page !== "jobs") return state;
+      return {
+        ...state,
+        jobSource: action.source,
+        runHost: undefined,
+        execution: null,
+        pendingCircuitId: undefined,
+        selectedResearchRunId: undefined,
+        comparison: undefined,
       };
     case "job":
       return {
         ...state,
+        jobSource: "circuits",
+        comparison: undefined,
         selectedJobId: action.id,
         selectedResearchRunId: undefined,
       };
     case "research-run":
       return {
         ...state,
+        jobSource: "circuits",
         page: "jobs",
         comparison: undefined,
         selectedResearchRunId: action.id,
@@ -690,16 +763,34 @@ function reduceWorkspace(
     }
     case "agent":
       return { ...state, agentOpen: action.open };
+    case "close-run":
+      return {
+        ...state,
+        page: state.page === "execution" ? "model" : state.page,
+        runHost: undefined,
+        pendingCircuitId: undefined,
+        execution: null,
+      };
+    case "prepare-circuit-run":
+      if (state.page !== "synthesis" && state.page !== "program") return state;
+      // A restored studio output may not be in the current library page.
+      if (state.busy || !action.program.source.trim()) return state;
+      return {
+        ...state,
+        runHost: state.page,
+        execution: action.program,
+        pendingCircuitId: undefined,
+        error: null,
+      };
     case "prepare-rerun": {
       const job = state.jobs.find(item => item.id === action.id);
       if (state.busy || !job?.result || job.status !== "completed" ||
           job.experiment || !job.request.source.trim() || job.request.seed == null) return state;
       return {
-        ...state, page: "execution", error: null, pendingCircuitId: undefined,
-        execution: {
-          id: "job-circuit:" + job.id, name: job.name, source: job.request.source,
-          compiled: job.result, created: action.created, origin: job.origin,
-        },
+        ...state,
+        runHost: state.page === "jobs" ? "jobs" : state.runHost,
+        error: null, pendingCircuitId: undefined,
+        execution: jobCircuit(state, job, action.created)!,
         ...(action.restore ? {} : {jobName: job.name, shots: job.request.shots, seed: job.request.seed}),
       };
     }

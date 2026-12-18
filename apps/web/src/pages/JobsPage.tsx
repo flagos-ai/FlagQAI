@@ -1,3 +1,7 @@
+import { JobSummary, LeadingState } from "../components/JobSummary";
+import { jobCircuit, linkedCircuit } from "../state/circuit-context";
+import { ExperimentCenter } from "../components/ExperimentCenter";
+import { QuafuExecution } from "../components/QuafuExecution";
 import { useLocale } from "../components/Locale";
 import { ResultsStudio } from "../components/ResultsStudio";
 import { amplitudes, probabilityPlot } from "../state/studio";
@@ -21,14 +25,13 @@ import {
 import { SourceVersion } from "../components/SourceVersion";
 import { CodeExample } from "../components/CodeExample";
 import type {
+  ProgramSnapshot,
   QuantumJob,
   WorkspaceAction,
   WorkspaceState,
-  ProgramSnapshot,
 } from "../contracts/quantum-workspace";
 import { download, jobMeasurementCSV } from "../state/exports";
 import {
-  leadingState,
   distributionRows,
   jobCounts,
   jobStatus,
@@ -42,8 +45,22 @@ export function JobsPage({
   state,
   dispatch,
   openExperiments,
-}: Props & { openExperiments: () => void }) {
+  historyHost,
+}: Props & { openExperiments: () => void; historyHost: HTMLDivElement|null }) {
   const { t: tr, chinese } = useLocale();
+  const [revision, refresh] = useState(0);
+  if (state.jobSource === "python" || state.jobSource === "hardware") {
+    if (!historyHost) return null;
+    return state.jobSource === "python" ? (
+      <div className="fq-python-history">
+        <ExperimentCenter onRefresh={() => refresh(n => n + 1)} dispatch={dispatch} revision={revision} historyHost={historyHost} />
+      </div>
+    ) : (
+      <div className="fq-hardware-history">
+        <QuafuExecution historyHost={historyHost} />
+      </div>
+    );
+  }
   const job =
     state.jobs.find((item) => item.id === state.selectedJobId) || state.jobs[0];
   if (state.comparison)
@@ -94,7 +111,7 @@ export function JobsPage({
             className="primary"
             onClick={() => dispatch({ type: "navigate", page: "model" })}
           >
-            {tr("Open Model →")}
+            {tr("Open Editor →")}
           </button>
           <button onClick={openExperiments}>
             <UIIcon name="folder" size={15} />
@@ -167,7 +184,6 @@ function JobResults({
   const vector = result
     ? amplitudes(job.experiment?.state, result.qubits)
     : undefined;
-  const leader = leadingState(recorded);
   const observedStates = Object.keys(recorded).length;
   const rows = distributionRows(recorded, sort, query);
   const filtering = !!query.trim();
@@ -184,30 +200,41 @@ function JobResults({
     if (tableViewport.current) tableViewport.current.scrollTop = 0;
   }, [currentPage, sort, query, measurementIndex, batchIndex, view]);
   const entries = rows.slice(currentPage * 32, (currentPage + 1) * 32);
-  const source = job.origin?.source || job.request.source;
-  const language = job.origin?.language || "qasm";
-  const program: ProgramSnapshot | undefined =
-    state.programs.find((item) =>
-      job.experiment
-        ? item.experiment?.id === job.experiment.id
-        : item.source === job.request.source,
-    ) ||
-    (result
-      ? {
-          id: `job-circuit:${job.id}`,
-          name: job.name,
-          source: job.request.source,
-          compiled: result,
-          created: job.experiment?.imported_at || Date.now(),
-          origin: job.origin,
-          experiment: job.experiment,
-        }
-      : undefined);
+  const recent = linkedCircuit(state, job);
+  const archiveId = job.experiment?.id ??
+    state.jobCircuits?.find((link) => link.job === job.id)?.circuit;
+  const [archived, setArchived] = useState<ProgramSnapshot>();
+  // An older job can outlive the eight recent circuits.
+  useEffect(() => {
+    if (recent || !archiveId || !/^fqx-[a-f0-9]{32}$/.test(archiveId)) return;
+    const controller = new AbortController();
+    void readExperiment(archiveId, controller.signal)
+      .then(({ program }) => {
+        if (!controller.signal.aborted && program.id === archiveId)
+          setArchived(program);
+      })
+      .catch(() => {}); // The recorded job remains usable without its archive.
+    return () => controller.abort();
+  }, [archiveId, recent]);
+  const linked = recent ?? (archived && archived.id === archiveId &&
+    archived.source === job.request.source ? archived : undefined);
+  const program = linked ?? jobCircuit(state, job, Date.now());
+  const origin = job.origin ?? linked?.origin;
+  const source = origin?.source || job.request.source;
+  const language = origin?.language || "qasm";
   const openCircuit = () => {
-    if (!program) return;
-    dispatch({ type: "import-agent-program", program });
-    dispatch({ type: "program", id: program.id });
-    dispatch({ type: "navigate", page: "program" });
+    if (program) dispatch({ type: "open-circuit", program });
+  };
+  const openSource = () => {
+    if (state.source === source && (state.language || "qasm") === language) {
+      dispatch({ type: "navigate", page: "model" });
+    } else {
+      dispatch({
+        type: "model",
+        model: { name: linked?.name || job.name, source, language },
+        preserveDraft: true,
+      });
+    }
   };
   const elapsed =
     job.experiment?.python_run?.elapsed_seconds ?? result?.elapsed_seconds;
@@ -217,27 +244,16 @@ function JobResults({
       aria-label={tr("Job results")}
     >
       <div className="fq-job-content">
-        <header className="fq-job-heading">
-          <div className="fq-job-identity">
-            <h1>{job.name}</h1>
-            <div className="fq-job-subtitle">
-              <span className="fq-job-status">
-                <i className={"fq-job-dot " + job.status} />
-                {jobStatus(job)}
-                {job.experiment && (
-                  <span>
-                    {" "}
-                    · {job.experiment.python_run ? "Python" : "Imported .fqx"}
-                  </span>
-                )}
-              </span>
-              {job.experiment && (
-                <time>
-                  {new Date(job.experiment.imported_at).toLocaleString()}
-                </time>
-              )}
-            </div>
-          </div>
+        <JobSummary
+          name={job.name}
+          id={job.id}
+          status={job.status}
+          label={jobStatus(job)}
+          source={job.experiment
+            ? job.experiment.python_run ? "Python · .fqx" : tr("Imported .fqx")
+            : tr("Circuit jobs")}
+          time={job.experiment && new Date(job.experiment.imported_at).toLocaleString()}
+        >
           {result && (total > 0 || vector) && (
             <ResultsStudio
               key={job.id + ":" + measurementIndex + ":" + batchIndex}
@@ -283,7 +299,7 @@ function JobResults({
                 );
             }}
           />
-        </header>
+        </JobSummary>
         {result?.execution_requested && (
           <div
             className="fq-execution-evidence"
@@ -329,26 +345,7 @@ function JobResults({
                   : observedStates.toLocaleString()}
               </dd>
             </div>
-            {leader && total > 0 && (
-              <div className="fq-leading-state">
-                <dt>{leader.ties > 1 ? "Tied for first" : tr("Top state")}</dt>
-                <dd
-                  title={
-                    leader.ties > 1
-                      ? `${leader.ties} states with ${leader.peak} counts each`
-                      : leader.state
-                  }
-                >
-                  {leader.ties > 1 ? `${leader.ties} states` : leader.state}
-                </dd>
-                <small>
-                  {((100 * leader.peak) / total).toLocaleString(undefined, {
-                    maximumSignificantDigits: 4,
-                  })}
-                  %{leader.ties > 1 ? " each" : ""}
-                </small>
-              </div>
-            )}
+            <LeadingState counts={recorded} total={total} />
             {job.experiment?.measurements.length === 1 && measurement && (
               <div
                 className="fq-job-single-measurement"
@@ -384,6 +381,16 @@ function JobResults({
                   : tr("Code")}
             </button>
           ))}
+          {tab === "results" && (
+            <div className="fq-job-links">
+              {program && (
+                <button onClick={openCircuit}>{tr("Open in Circuits →")}</button>
+              )}
+              {source.trim() && (
+                <button onClick={openSource}>{tr("Open source in Editor ↗")}</button>
+              )}
+            </div>
+          )}
         </nav>
         <div id={id + "-panel"} className="fq-job-tab-content">
           {tab === "results" && (
@@ -391,8 +398,8 @@ function JobResults({
               {job.status === "failed" ? (
                 <div role="alert" className="fq-job-notice error">
                   <h2>{tr("Execution failed")}</h2>
-                  <p>{job.error || "No error details were returned."}</p>
-                  <p>The recorded code is available in Code for inspection.</p>
+                  <p>{job.error || tr("No error details were returned.")}</p>
+                  <button className="link" onClick={() => setTab("code")}>{tr("Inspect code")}</button>
                 </div>
               ) : !result ? (
                 <div role="status" className="fq-job-notice">
@@ -403,8 +410,7 @@ function JobResults({
                       : tr("Execution in progress")}
                   </h2>
                   <p>
-                    You can switch pages. The result will appear here when it is
-                    ready.
+                    {tr("You can switch pages. The result will appear here when it is ready.")}
                   </p>
                 </div>
               ) : (
@@ -772,7 +778,7 @@ function JobResults({
                 <div>
                   <h2>{tr("Recorded circuit")}</h2>
                   <button onClick={openCircuit}>
-                    {tr("Open in Quantum →")}
+                    {tr("Open in Circuits →")}
                   </button>
                 </div>
                 <p>
@@ -804,20 +810,12 @@ function JobResults({
                 code={source}
                 language={language}
                 actions={
-                  <button
-                    onClick={() =>
-                      dispatch({
-                        type: "model",
-                        model: { name: job.name, source, language },
-                        preserveDraft: true,
-                      })
-                    }
-                  >
-                    Open source in Model ↗
+                  <button onClick={openSource}>
+                    {tr("Open source in Editor ↗")}
                   </button>
                 }
               />
-              {job.origin && (
+              {origin && (
                 <details className="fq-job-details">
                   <summary>{tr("Generated OpenQASM")}</summary>
                   <CodeExample
@@ -837,7 +835,7 @@ function JobResults({
           </summary>
           <div>
             {job.experiment && <ExperimentDetails info={job.experiment} />}
-            <ProjectProvenance project={job.origin?.project} state={state} />
+            <ProjectProvenance project={origin?.project} state={state} />
             <SourceVersion
               label={tr("Recorded source")}
               source={source}

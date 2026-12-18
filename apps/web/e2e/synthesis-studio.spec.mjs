@@ -237,7 +237,7 @@ test("synthesis studio saves SDK plans and preserves the editor", async ({
     "hello synthesis",
     { timeout: 25000 },
   );
-  await btn("Open Python in Model").click();
+  await btn("Open Python in Editor").click();
   await expect(editor).toHaveValue(draft);
 });
 
@@ -733,9 +733,10 @@ test("synthesis studio compares multiple chips and applies a lower cost placemen
     .locator(".fq-chip-set")
     .getByRole("checkbox", { name: /FakePittsburgh/ })
     .check();
+  test.setTimeout(180000);
   await btn("Explore 8 plans").click();
   const view = page.locator(".fq-explore");
-  await expect(view).toContainText("Completed 8 / 8", { timeout: 90000 });
+  await expect(view).toContainText("Completed 8 / 8", { timeout: 150000 });
   await view.getByLabel("Pareto Y").selectOption("cost");
   await expect(view.getByLabel("Recommendation goal")).toHaveValue("cost");
   await page.screenshot({ path: info.outputPath("multi.png") });
@@ -757,4 +758,68 @@ test("synthesis studio compares multiple chips and applies a lower cost placemen
   await page.screenshot({ path: info.outputPath("diff.png") });
   await btn("Swap plans").click();
   await expect(diff.locator("article").first()).toContainText("FakePittsburgh");
+});
+
+test("Synthesis handoff opens the saved output without replacing the draft or submitting", async ({
+  page,
+}, info) => {
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const draft = "print('keep this draft')";
+  await page.goto("/#model");
+  const editor = page.getByRole("textbox", {
+    name: "Quantum model code editor",
+  });
+  await editor.fill(draft);
+  await button("Synthesis").click();
+  await expect(button("Run full script")).toBeVisible();
+  await button("Programs").click();
+  await page
+    .locator(".fq-synth-config")
+    .getByRole("button", { name: /Fourier transform/ })
+    .click();
+  await button("Toggle constraints").click();
+  await page
+    .locator(".fq-build-settings")
+    .getByLabel("Register size")
+    .selectOption("5");
+  await button("Toggle constraints").click();
+  const setup = page
+    .locator(".fq-synth-actions")
+    .getByRole("button", { name: "Run setup" });
+  await expect(setup).toBeInViewport({ ratio: 1 });
+  await expect(setup).toBeDisabled();
+  await page.setViewportSize({ width: 850, height: 720 });
+  await expect(setup).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await button("Synthesize circuit").click();
+  await expect(button("Run setup")).toBeEnabled({ timeout: 35000 });
+  const jobs = async () =>
+    (await (await page.request.get("/api/jobs")).json()).map((j) => j.id);
+  const before = await jobs();
+  await button("Run setup").click();
+  await expect(page).toHaveURL(/#synthesis$/);
+  await expect(page.locator(".ex-snapshot-name")).toHaveText(/qft-5q/);
+  await expect(page.getByLabel("Execution source")).toContainText("5 qubits");
+  await expect(button("Synthesize circuit")).toBeVisible();
+  await expect(button("Run simulation")).toBeEnabled({ timeout: 20000 });
+  await page
+    .locator(".ex-inspector")
+    .screenshot({ path: info.outputPath("handoff.png") });
+  await page.screenshot({path: info.outputPath("synthesis-docked.png")});
+  await button("Close run configuration").click();
+  await expect(page).toHaveURL(/#synthesis$/);
+  await expect(setup).toBeEnabled();
+  await button("Circuits").click();
+  await button("Run setup").click();
+  await expect(page.locator(".ex-snapshot-name")).toHaveText(/qft-5q/);
+  await button("Synthesis").click();
+  await expect(page.locator(".ex-inspector")).toHaveCount(0);
+  await setup.click();
+  await button("Toggle constraints").click();
+  await page.locator(".fq-build-settings").getByLabel("Register size").selectOption("6");
+  await expect(page.locator(".ex-inspector")).toHaveCount(0);
+  await expect(setup).toBeDisabled();
+  expect(await jobs()).toEqual(before);
+  await button("Editor").click();
+  await expect(editor).toHaveValue(draft);
 });

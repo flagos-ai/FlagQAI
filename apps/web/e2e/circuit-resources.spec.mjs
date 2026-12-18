@@ -25,7 +25,7 @@ test("compare two compilations and navigate matching gates without changing the 
     await expect(page).toHaveURL(/#program$/);
   }
   await compile(source("h q[0];\nx q[1];\ncx q[0],q[1];"));
-  await button("Model").click();
+  await button("Editor").click();
   const code = source("h q[0];\ncx q[0],q[1];\nh q[2];\ncx q[1],q[2];");
   await compile(code);
   await page.getByLabel("Circuit detail", { exact: true }).selectOption("0");
@@ -87,6 +87,6 @@ test("compare two compilations and navigate matching gates without changing the 
     "aria-pressed",
     "true",
   );
-  await button("Model").click();
+  await button("Editor").click();
   await expect(editor).toHaveValue(code);
 });

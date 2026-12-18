@@ -211,3 +211,18 @@ test("refresh rechecks negative delivery evidence and never trusts a saved retry
   assert.equal(canRetryDelivery({ ...input, status: "not_received" }), true);
   assert.equal(canRetryDelivery({ ...input, status: "refused" }), true);
 });
+
+import { projectAgentKey } from "../src/state/agent-recovery.ts";
+test("pending deliveries do not cross project or standalone boundaries", () => {
+  const pending = { session: "s", clientMessageId: "m", draft: "private", text: "private" };
+  const storage = { getItem: key => key === projectAgentKey(DELIVERY_KEY, "one") ? JSON.stringify(pending) : null };
+  assert.deepEqual(readPendingDelivery(storage, "one"), pending);
+  assert.equal(readPendingDelivery(storage, "two"), null);
+  assert.equal(readPendingDelivery(storage), null);
+});
+test("recovering a reused service ID rejects a different native conversation", async () => {
+  await assert.rejects(recoverNativeSession({
+    getSession: async () => ({ ...reference, sessionId: "foreign" }),
+    openSession: async () => assert.fail("must not replace a mismatched session"),
+  }, reference, reference.cwd), /no longer matches/);
+});
