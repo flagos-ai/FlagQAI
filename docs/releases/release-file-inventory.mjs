@@ -22,6 +22,11 @@ export const reviewedSourceBinaries = Object.freeze({
   'apps/web/public/examples/synthesis-files/applications/image_processing/quantum_hadamard_edge_detection/overview/data/marina-bay-sands-128.png': 'f86210067707ea7098d564afa4b72e8e4df1139b',
   'apps/web/public/examples/synthesis-inputs/generator_trained_model.pth': 'f783eaeed820f7b997a3e974b84b882a0f763e70',
   'apps/web/public/examples/synthesis-inputs/q_generator_trained_model.pth': 'a993f6dc51372fd6a2874132967842b3d24e1ad2',
+  // README screenshots from the local workbench at a689ace. See docs/images/workbench/README.md.
+  'docs/images/workbench/circuits.png': '7a788de36ffc604cfbbfef0abb38d7b822eab9cd',
+  'docs/images/workbench/editor.png': '4010117e13da3b8673c23a2827f7b8ff811e08ad',
+  'docs/images/workbench/jobs.png': '9d366f209c0418465970cbd1d35c1ea0224c39f7',
+  'docs/images/workbench/synthesis.png': '75dda973a765debc301d81df355512a23750c916',
 })
 export function isReviewedSourceBinary(file) {
   return file.binary === true && reviewedSourceBinaries[file.path] === file.oid

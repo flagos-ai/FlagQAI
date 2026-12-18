@@ -1,89 +1,107 @@
 # FlagQAI
 
-**Turning intent into testable quantum computation.**
+English · [简体中文](README.zh-CN.md)
 
-FlagQAI's value lies in shortening the distance between a scientific question
-and the quantum hardware that has to answer it. Conventional quantum
-programming makes the developer design the circuit directly: which gates, in
-what order, and how they map onto one specific device. Different machines have
-different connectivity, native gate sets, and resource limits, so the same
-algorithm can require a materially different implementation on each of them.
+**An AI-assisted quantum development workspace for the browser and terminal.**
 
-FlagQAI is built around a higher-level route: you state the computation you
-want and the constraints that apply, and the system works out a circuit that
-satisfies them. That is the same shift classical computing made from assembly
-to compilers: developers today do not write per-processor instructions, because
-mature compilers absorb that translation and optimization. Quantum computing
-needs that layer too.
+Write a Bell circuit in Python, inspect its gates, then compare the measured
+outcomes with the distribution you expected. FlagQAI keeps the source,
+circuit and result connected so you can trace a surprising result back to the
+code that produced it.
 
-> **Where this stands today.** The synthesis layer described above is the
-> product direction, not a finished capability. The verified slice in this
-> release is much narrower: local circuit simulation and one bounded two-qubit
-> variational route with a fixed ansatz. What is already built is the evidence
-> chain around those steps. Every claim below is separated into readiness,
-> observed execution, and numerical validation, and none of the three is
-> reported as another. This document marks the boundary wherever it matters.
+[Start the Web workbench](#start-the-web-workbench) · [Install the CLI](#quick-start) · [Web guide](apps/web/README.md) · [CLI guide](apps/cli/README.md)
 
-## Why this is different
+![FlagQAI Editor with the Python Bell pair example and a completed local run](docs/images/workbench/editor.png)
 
-Three things are kept strictly apart. Passing one is never reported as passing
-another:
+## Start the Web workbench
 
-| Layer | What it means |
+Use Node.js 24+, pnpm 11.26.0 and Python 3.9+ from the repository root.
+The Web app runs from source. The CLI tarball contains only the terminal distribution.
+You can open the editor without model credentials.
+
+```sh
+pnpm web:install
+pnpm web:build
+pnpm web:doctor --no-agent
+pnpm web --no-agent
+```
+
+Open [localhost on port 4187](http://127.0.0.1:4187). To run the examples,
+use a Python environment with [FlagQuantum](https://github.com/flagos-ai/FlagQuantum),
+PyTorch and support for reading and writing `.fqx` archives. Activate that
+environment, stop the previous launcher and run the following in a POSIX shell.
+
+```sh
+export FQ_COMPUTE_TRANSPORT=local
+export FQ_LOCAL_PYTHON="$(command -v python3)"
+export FQ_EXPERIMENT_PYTHON="$FQ_LOCAL_PYTHON"
+pnpm web:doctor --no-agent
+pnpm web --no-agent
+```
+
+Check that both local compute and the archive reader report ready. For a remote
+interpreter, follow the [SSH setup](apps/web/README.md#build-and-run-locally).
+
+## Run a Bell pair
+
+1. In **Editor**, open the default **Python Bell pair** example and choose
+   **Run Python**. The script saves the circuit and result to `bell.fqx`.
+   The same toolbar offers OpenQASM compilation and a Notebook with a shared
+   Python kernel.
+2. Choose **View circuit**. In **Circuits**, look for a Hadamard on the first
+   qubit followed by a controlled X on the second. Open **Run setup**, choose
+   **Simulator**, set 2,048 shots and choose **Run simulation**.
+3. In **Jobs**, check the measurement distribution. An ideal Bell pair gives
+   `00` and `11` with equal probability. The observed counts vary with sampling.
+   **Review & rerun** restores the circuit, shots and seed for review.
+
+| Circuits · Inspect gates and configure a run | Jobs · Check the distribution and revisit the source |
 | --- | --- |
-| **Readiness** | The runtime and tools are installed and reachable. `flagqai doctor` and the startup preflight check this. |
-| **Execution** | A tool call actually happened. This is read back from backend session events, not inferred from a successful exit code. |
-| **Validation** | An independent numerical check passed. This is a separate computation, not a restatement of the tool's own report. |
+| [![Two-qubit Bell circuit with simulator settings](docs/images/workbench/circuits.png)](docs/images/workbench/circuits.png) | [![Bell simulation with 2,048 shots and two observed states](docs/images/workbench/jobs.png)](docs/images/workbench/jobs.png) |
 
-A passing startup check does not mean a calculation is correct. A tool that
-returned does not mean a scientific conclusion holds. The code records this
-distinction in its own types: `scientificResultValidated` reports `null`
-rather than a verdict it did not compute, and the evidence records name the
-exact capability and validator that ran.
+### Explore a synthesis recipe
 
-FlagQAI does not issue a general scientific-validity verdict, and no part of
-this release is designed to produce one.
+In **Synthesis → Programs**, choose **Fourier transform**. Open **Concept** and
+move the input slider to see how the phases change. Inspect the generated
+script before running it. You can also enter Synthesis from your current
+editor source. Advanced chip layouts and gate-to-source links depend on the
+[Studio SDK](packages/quantum-workspace/studio-sdk/README.md).
 
-## Relationship to FlagQuantum
+![Fourier transform concept view with the input slider and phase plot](docs/images/workbench/synthesis.png)
 
-[FlagQuantum](https://github.com/flagos-ai/FlagQuantum) is the separate
-Python/PyTorch quantum-computing framework. FlagQAI is the user-facing CLI
-and local service that integrates selected quantum capabilities into
-Harness-owned Agent workflows and presents their execution evidence.
-DeepSeek Harness owns the Agent loop, tools, permissions and durable sessions;
-FlagQuantum supplies quantum computation through the MCP integration.
+Use **Experiments** to set a research goal and follow study rounds.
+Use **Jobs** for individual circuit, Python and hardware runs.
 
-`flagqai setup` installs the pinned `flagquantum-mcp-server==0.3.2` distribution
-under managed Python 3.12. It does not clone FlagQuantum or track its `main`
-branch. Framework features and backend validation in FlagQuantum do not
-become FlagQAI capabilities automatically: exposure, compatibility and
-end-to-end evidence must be verified for the pinned integration. See the
-[repository ownership and integration boundary](docs/ARCHITECTURE.md#relationship-to-flagquantum).
+## Agents, projects and credentials
 
-## What you can do today
+- **Agents.** To add Agent services, run `pnpm cli:install`, `pnpm cli:build`
+  and `node apps/cli/bin/flagqai.js setup` once, then start with `pnpm web`.
+  DeepSeek Harness (DSH) is the default. The launcher discovers installed
+  Codex and Claude Code executables. Use `pnpm web --no-external-agent` for
+  DSH alone. Configure provider access before sending prompts. Charges may apply.
+- **Projects.** Choose **Project → Open project**. The browser remembers drafts,
+  selected circuits and Agent conversations per local project. Save files to
+  persist changes on disk. Switching projects leaves running Agent tasks active.
+- **GitHub.** Open the account menu next to **FlagQAI** in the Agent panel.
+  Reuse a GitHub CLI login or add a PAT. A project default can be overridden
+  with `/pr @alice Fix layout`. Review the account, repository and branches
+  before confirming. This leaves the global `gh` login and Git author unchanged.
+- **Credentials.** Open **Workspace settings → Credentials** for platform
+  accounts or custom entries. The [Web guide](apps/web/README.md#local-credentials) covers
+  system keychain dependencies, temporary storage and browser vault recovery limits.
 
-| Area | Available now |
-| --- | --- |
-| Scientific coding | Use the agent's coding and shell tools to develop and run local calculation scripts, inspect files, and iterate on experiments. Scientific libraries must be installed in your environment. |
-| Quantum simulation | Use FlagQuantum MCP to simulate supported circuits locally, and export them as OpenQASM 3. |
-| OpenQASM import | Turn OpenQASM text back into FlagQuantum IR with `import_openqasm_tool`, so exported text can be compiled, routed or simulated without being rebuilt. It reads the canonical subset FlagQuantum writes and refuses foreign text rather than approximating it. |
-| Semantic analysis | Inspect gates, layers and parameters with `analyze_circuit_tool`, `describe_layers_tool` and `inspect_parameters_tool`; bind symbolic parameters before execution. |
-| Compilation and optimization | Run target-independent compilation and optimization through `compile_circuit_tool` and `optimize_circuit_tool`. |
-| Hardware mapping | Route a circuit onto line, ring, grid or a custom coupling map with `route_circuit_tool`, and compare the cost of several topologies with `compare_topologies_tool`. SWAP overhead is reported as `instruction_delta` rather than hidden. |
-| Variational training | Run the supported two-qubit VQE training route for an explicitly supplied reduced Hamiltonian, with a fixed `two_qubit_single_excitation` ansatz. |
-| Experiment records | Use the bundled Python helper to record metrics, checkpoints, caller-defined thresholds, environment metadata, and SHA-256 artifact manifests. |
-| Execution evidence | Read observed FlagQuantum tool calls and backend session telemetry through the local service and SDK, including a narrow numerical check for the supported two-qubit VQE contract. |
-| Persistent workflows | Create and resume sessions, review tool activity, answer permission requests, and cancel work. |
+### QUAFU hardware execution
 
-The pinned `flagquantum-mcp-server==0.3.2` exposes these through 27 MCP tools.
-The CLI's **startup preflight verifies a narrower set**: circuit simulation,
-the two-qubit trainer, and the six research-capability tools used by the
-molecular route. OpenQASM emission and import are exercised by the installed
-acceptance script, not by the preflight. Every other tool is callable by the
-agent but is covered by neither, so its results rest on the evidence you read
-from the session.
+The Web workbench supports a separate **Run setup → Real QPU** flow.
+Follow the [QUAFU setup and confirmation steps](apps/web/README.md#quafu-hardware-execution)
+before submitting. Check the account, device, source and quota. Confirmation
+sends the source, including comments, to the provider and may incur charges.
+If the outcome is unclear, check the provider dashboard before trying again.
+CI uses simulated QUAFU responses. Live hardware execution remains unverified.
 
 ## Quick start
+
+Build the standalone terminal CLI from the repository root.
 
 ### Requirements
 
@@ -146,6 +164,65 @@ Start FlagQAI in your workspace and ask:
 Expected probabilities are approximately `[0.5, 0, 0, 0.5]` in computational
 basis order. This is local classical simulation. When assessing the result,
 read the recorded tool activity rather than the final sentence of a reply.
+
+## CLI and scientific evidence
+
+The CLI reports three separate kinds of evidence.
+
+| Layer | What it means |
+| --- | --- |
+| **Readiness** | The runtime and tools are installed and reachable. `flagqai doctor` and the startup preflight check this. |
+| **Execution** | A tool call actually happened. This is read back from backend session events, not inferred from a successful exit code. |
+| **Validation** | An independent numerical check passed. This is a separate computation, not a restatement of the tool's own report. |
+
+A passing startup check does not mean a calculation is correct. A tool that
+returned does not mean a scientific conclusion holds. The code records this
+distinction in its own types: `scientificResultValidated` reports `null`
+rather than a verdict it did not compute, and the evidence records name the
+exact capability and validator that ran.
+
+FlagQAI does not issue a general scientific-validity verdict, and no part of
+this release is designed to produce one.
+
+## Relationship to FlagQuantum
+
+[FlagQuantum](https://github.com/flagos-ai/FlagQuantum) is the separate
+Python/PyTorch quantum-computing framework. The Web workbench uses a configured local or
+remote Python environment. The native CLI uses a pinned MCP integration.
+DeepSeek Harness manages the default Agent loop, tools, permissions and durable
+sessions.
+
+`flagqai setup` installs the pinned `flagquantum-mcp-server==0.3.2` distribution
+under managed Python 3.12. It does not clone FlagQuantum or track its `main`
+branch. Framework features and backend validation in FlagQuantum do not
+become FlagQAI capabilities automatically: exposure, compatibility and
+end-to-end evidence must be verified for the pinned integration. See the
+[repository ownership and integration boundary](docs/ARCHITECTURE.md#relationship-to-flagquantum).
+
+## What you can do today
+
+The table covers the native CLI and its pinned integration.
+
+| Area | Available now |
+| --- | --- |
+| Scientific coding | Use the agent's coding and shell tools to develop and run local calculation scripts, inspect files, and iterate on experiments. Scientific libraries must be installed in your environment. |
+| Quantum simulation | Use FlagQuantum MCP to simulate supported circuits locally, and export them as OpenQASM 3. |
+| OpenQASM import | Turn OpenQASM text back into FlagQuantum IR with `import_openqasm_tool`, so exported text can be compiled, routed or simulated without being rebuilt. It reads the canonical subset FlagQuantum writes and refuses foreign text rather than approximating it. |
+| Semantic analysis | Inspect gates, layers and parameters with `analyze_circuit_tool`, `describe_layers_tool` and `inspect_parameters_tool`; bind symbolic parameters before execution. |
+| Compilation and optimization | Run target-independent compilation and optimization through `compile_circuit_tool` and `optimize_circuit_tool`. |
+| Hardware mapping | Route a circuit onto line, ring, grid or a custom coupling map with `route_circuit_tool`, and compare the cost of several topologies with `compare_topologies_tool`. SWAP overhead is reported as `instruction_delta` rather than hidden. |
+| Variational training | Run the supported two-qubit VQE training route for an explicitly supplied reduced Hamiltonian, with a fixed `two_qubit_single_excitation` ansatz. |
+| Experiment records | Use the bundled Python helper to record metrics, checkpoints, caller-defined thresholds, environment metadata, and SHA-256 artifact manifests. |
+| Execution evidence | Read observed FlagQuantum tool calls and backend session telemetry through the local service and SDK, including a narrow numerical check for the supported two-qubit VQE contract. |
+| Persistent workflows | Create and resume sessions, review tool activity, answer permission requests, and cancel work. |
+
+The pinned `flagquantum-mcp-server==0.3.2` exposes these through 27 MCP tools.
+The CLI's **startup preflight verifies a narrower set**: circuit simulation,
+the two-qubit trainer, and the six research-capability tools used by the
+molecular route. OpenQASM emission and import are exercised by the installed
+acceptance script, not by the preflight. Every other tool is callable by the
+agent but is covered by neither, so its results rest on the evidence you read
+from the session.
 
 ## Record a scientific run
 
@@ -212,6 +289,8 @@ The in-repository [SDK](packages/sdk/README.md) exposes
 ## Architecture
 
 ```text
+Web workbench --> Workspace host --> Local Python / SSH / QUAFU
+
 Terminal CLI / attached terminal
               |
       Harness adapter / local service
@@ -249,9 +328,9 @@ approximation error against gate count on your behalf. Compilation and routing
 are circuit-to-circuit transforms, and `route_circuit_tool` reports its SWAP
 overhead rather than producing a shorter circuit.
 
-**Hardware.** Quantum hardware execution is outside the verified routes. Every
-calculation documented here runs on a local simulator, and routing is verified
-against synthetic coupling maps rather than a live device.
+**Hardware.** CLI calculations above use local simulation and synthetic
+coupling maps. The [Web hardware workflow](#quafu-hardware-execution) has
+separate dependencies and requires explicit confirmation.
 
 **Platforms and hosted CI.** The source candidate merged by
 [PR #1](https://github.com/flagos-ai/FlagQAI/pull/1) passed the hosted Ubuntu
@@ -274,7 +353,7 @@ unpublishable. Removing that flag is a separate, reviewed release decision.
 
 ## Roadmap
 
-Work toward the next edition, in the order it blocks the positioning above:
+Current development priorities include the following work.
 
 1. Generalize beyond the two-qubit fixed-ansatz route: ansatz families,
    fermion-to-qubit mappings, and error mitigation, reusing established public
@@ -286,8 +365,8 @@ Work toward the next edition, in the order it blocks the positioning above:
 3. Close the loop from model-proposed circuit to deterministic acceptance:
    structural checks, comparison against analytic references, and recorded
    evidence for each step.
-4. Extend bounded execution to a tested hardware path, with the same evidence
-   discipline that the simulator routes already follow.
+4. Verify the QUAFU submission and result workflow on live hardware and
+   record the device, calibration context and measurement evidence.
 5. Maintain the hosted acceptance matrix and separately verify the Windows
    permission/confinement policy before changing its support claims.
 
@@ -295,6 +374,7 @@ These are development directions, not available features.
 
 ## Development and documentation
 
+- [Web workbench](apps/web/README.md) and [workspace architecture](docs/architecture/QUANTUM_WORKSPACE_WEB.md)
 - [CLI guide](apps/cli/README.md): configuration, commands, quantum preflight,
   and installed-package checks.
 - [Architecture](docs/ARCHITECTURE.md): component responsibilities and runtime
@@ -323,14 +403,3 @@ See [third-party notices](THIRD_PARTY_NOTICES.md),
 [CLI distribution notices](apps/cli/OPEN_SOURCE_NOTICES.md), and
 [upstream provenance](apps/cli/UPSTREAM.md) for details. The repository-level
 license does not replace the licenses of imported components.
-
-
-## Optional quantum workspace Web source
-
-The optional React workbench lives in [`apps/web`](apps/web/README.md) following the
-owner's explicit Web product decision. It preserves the local quantum editor,
-recursive circuit visualization and CPU task/result workflow. Build and run it
-with `pnpm web:install`, `pnpm web:build`, `pnpm web:doctor`, and `pnpm web`; it is not included in the native CLI
-release tarball. Agent execution, sessions and permissions remain owned by Harness.
-See [`docs/architecture/QUANTUM_WORKSPACE_WEB.md`](docs/architecture/QUANTUM_WORKSPACE_WEB.md)
-for the integration and provenance boundary.
