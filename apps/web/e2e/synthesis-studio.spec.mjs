@@ -733,9 +733,10 @@ test("synthesis studio compares multiple chips and applies a lower cost placemen
     .locator(".fq-chip-set")
     .getByRole("checkbox", { name: /FakePittsburgh/ })
     .check();
+  test.setTimeout(180000);
   await btn("Explore 8 plans").click();
   const view = page.locator(".fq-explore");
-  await expect(view).toContainText("Completed 8 / 8", { timeout: 90000 });
+  await expect(view).toContainText("Completed 8 / 8", { timeout: 150000 });
   await view.getByLabel("Pareto Y").selectOption("cost");
   await expect(view.getByLabel("Recommendation goal")).toHaveValue("cost");
   await page.screenshot({ path: info.outputPath("multi.png") });

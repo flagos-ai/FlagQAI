@@ -616,7 +616,7 @@ test("scripted Agent streams tools, survives lost receipt + refresh, and protect
     page.getByRole("status", { name: "Connected", exact: true }),
   ).toBeVisible();
   const header = page.locator(".fq-agent-header");
-  expect((await header.boundingBox()).height).toBeLessThanOrEqual(40);
+  await expect(header).toHaveCSS("height", "44px");
   await expect(page.locator(".fq-agent-state-note")).toHaveCount(0);
   await expect(
     page
@@ -2454,10 +2454,10 @@ test("comparison task opens a durable side-by-side experiment with real gate and
   await expect(pageChanges.getByRole("button").first()).not.toBeVisible();
   await pageChanges.locator("summary").click();
   await expect(
-    pageChanges.getByRole("button", { name: "Open Quantum view", exact: true }),
+    pageChanges.getByRole("button", { name: "Open Circuits view", exact: true }),
   ).toBeVisible();
   await expect(
-    pageChanges.getByRole("button", { name: "Open Results view", exact: true }),
+    pageChanges.getByRole("button", { name: "Open Jobs view", exact: true }),
   ).toBeVisible();
   await pageChanges.locator("summary").click();
   await expect(
@@ -5722,6 +5722,9 @@ test("QAOA Max-Cut reference: scripted Agent orchestration, real optimization, c
       ).toBe(true);
       expect(nativeRunReads).toBe(0);
       await fresh.unroute("**/api/python/runs/*");
+      await expect(
+        fresh.locator(".fq-header-tools .fq-toolbar-menu"),
+      ).not.toHaveAttribute("open", "");
       const explicitReplay = await runPython(fresh);
       expect(explicitReplay.source_hash).toBe(newer.program.origin.source_hash);
       expect(explicitReplay.id).not.toBe(full.id);
@@ -6523,6 +6526,7 @@ test("project chat restores its own native session, draft and GitHub identity", 
     await button("Set @" + login + " as project default").click();
     await expect(button("GitHub accounts")).toContainText("@" + login);
   };
+  await expect(page.locator(".fq-agent-project")).toContainText("scope-a");
   await button("Connect Agent").click();
   await expect(connected).toBeVisible();
   const first = await session(a);
@@ -6550,6 +6554,7 @@ test("project chat restores its own native session, draft and GitHub identity", 
   await expect(connected).toBeVisible();
   await expect(input).toHaveValue("Draft A");
   await switcher.selectOption(b);
+  await expect(page.locator(".fq-agent-project")).toContainText("scope-b");
   await expect(connected).toBeVisible();
   await expect(input).toHaveValue("Draft B");
   await expect(button("GitHub accounts")).toContainText("@bob");
@@ -6559,8 +6564,12 @@ test("project chat restores its own native session, draft and GitHub identity", 
   ));
   await input.fill("用工作账号提交 PR");
   await input.press("Enter");
-  await expect(page.getByRole("combobox", { name: "PR account", exact: true })).toHaveValue("gh:alice");
-  await button("Cancel").click();
+  const card = page.getByRole("region", { name: "Draft PR", exact: true });
+  const account = card.getByRole("combobox", { name: "PR account", exact: true });
+  await expect(account).toBeEnabled();
+  await expect(account).toHaveValue("gh:alice");
+  await card.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(card).toBeHidden();
   await expect(button("GitHub accounts")).toContainText("@bob");
   expect(calls.every(action => ["context", "accounts"].includes(action))).toBeTruthy();
 });

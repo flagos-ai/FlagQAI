@@ -79,6 +79,7 @@ export default function App() {
 
 function Workspace({ theme }: { theme: "light" | "dark" }) {
   const { t: tr, chinese: cn } = useLocale();
+  const [workspaceDialog, setWorkspaceDialog] = useState<"research" | "backups">();
   const [settings, setSettings] = useState(false);
   const [remoteNode, setRemoteNode] = useState<string>();
   const [connected, setConnected] = useState(false);
@@ -926,8 +927,8 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
             <UIIcon name="settings" size={17} />
           </button>
           <ToolbarMenu label={tr("Workspace actions")}>
-            <ResearchPackages dispatch={dispatch} />
-            <WorkspaceBackups state={state} dispatch={dispatch} />
+            <button onClick={() => setWorkspaceDialog("research")}>{tr("Research")}</button>
+            <button onClick={() => setWorkspaceDialog("backups")}>{tr("Backups")}</button>
             <button onClick={openGuide}>{tr("User Guide ↗")}</button>
           </ToolbarMenu></>}
         </div>
@@ -951,6 +952,19 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
           />
         </div>
       </header>
+      {workspaceDialog === "research" && (
+        <ResearchPackages
+          dispatch={dispatch}
+          onClose={() => setWorkspaceDialog(undefined)}
+          onNavigate={() => {
+            toolsHost.current?.querySelector("details.fq-toolbar-menu")?.removeAttribute("open");
+            setWorkspaceDialog(undefined);
+          }}
+        />
+      )}
+      {workspaceDialog === "backups" && (
+        <WorkspaceBackups state={state} dispatch={dispatch} onClose={() => setWorkspaceDialog(undefined)} />
+      )}
       <div
         className={
           "fq-app" +

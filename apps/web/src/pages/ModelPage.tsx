@@ -1172,6 +1172,7 @@ export function ModelPage({
                 </button>
                 {state.project && needsProjectSave && (
                   <button
+                    className="fq-save-all"
                     disabled={projectWorkspace.busy || python.submitting}
                     onClick={() => void projectWorkspace.saveAll()}
                   >

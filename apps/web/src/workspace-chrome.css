@@ -157,7 +157,21 @@
     padding-inline: 5px;
   }
 }
-@container (max-width: 669px) {
+/* Leave room for the project Save all action and the right-aligned tools menu. */
+@container (min-width: 600px) and (max-width: 749px) {
+  .fq-workspace.fq-ui-controls .fq-source-bar .fq-language-tabs button,
+  .fq-workspace.fq-ui-controls .fq-source-bar .fq-model-commands button:not(.primary) {
+    padding-inline: 4px;
+  }
+  .fq-workspace.fq-ui-controls .fq-source-bar .fq-run-primary {
+    min-inline-size: 94px;
+  }
+  .fq-workspace .fq-source-bar:has(.fq-save-all) .fq-model-commands {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
+@container (max-width: 599px) {
   .fq-workspace .fq-source-bar .fq-notebook-picker {
     order: 1;
     flex-basis: 100%;
