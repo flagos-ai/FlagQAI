@@ -6,9 +6,18 @@ type Definition = {
   end: number;
   signature: string;
 };
-type Binding = { local: string; target: string };
+type Binding = {
+  local: string;
+  target: string;
+  base: string;
+  name: string;
+  start: number;
+  line: number;
+  topLevel: boolean;
+};
 type Call = { name: string; line: number };
 type FileInfo = {
+  tree: ReturnType<typeof parser.parse>;
   definitions: Definition[];
   bindings: Binding[];
   calls: Call[];
@@ -16,34 +25,37 @@ type FileInfo = {
 export const pathOf = (doc: SourceDoc) =>
   doc.path ?? doc.file?.path ?? doc.name;
 const cache = new WeakMap<SourceDoc, FileInfo>();
-const moduleName = (path: string) =>
+export const moduleName = (path: string) =>
   path
     .replace(/\.py$/i, "")
     .replace(/\/__init__$/, "")
     .replaceAll("/", ".");
-function inspect(doc: SourceDoc) {
+export function inspect(doc: SourceDoc) {
   const previous = cache.get(doc);
   if (previous) return previous;
   const { source } = doc;
-  const info: FileInfo = { definitions: [], bindings: [], calls: [] };
+  const info: FileInfo = { tree: parser.parse(source), definitions: [], bindings: [], calls: [] };
   let line = 1,
     pos = 0;
   function at(offset: number) {
     while (pos < offset) if (source[pos++] === "\n") line++;
     return line;
   }
-  parser.parse(source).iterate({
+  info.tree.iterate({
     enter(n) {
       const node = n.node;
       if (n.name === "ImportStatement") {
         // Read tokens, not raw lines: parentheses, continuations and comments
         // in a multi-line import must not become part of the binding.
         const tokens: string[] = [];
+        const positions: number[] = [];
         for (let c = node.firstChild; c; c = c.nextSibling) {
           if (
             ["VariableName", "from", "import", "as", ",", "."].includes(c.name)
-          )
+          ) {
             tokens.push(source.slice(c.from, c.to));
+            positions.push(c.from);
+          }
         }
         const split = tokens.indexOf("import");
         if (split < 0) return false;
@@ -56,17 +68,21 @@ function inspect(doc: SourceDoc) {
             .filter(Boolean)
             .join(".");
         }
-        for (const part of tokens
-          .slice(split + 1)
-          .join(" ")
-          .split(",")) {
-          const [raw, alias] = part.trim().split(/\s+as\s+/);
-          const name = raw.replaceAll(" ", "");
+        for (let i = split + 1; i < tokens.length;) {
+          const comma = tokens.indexOf(",", i);
+          const end = comma < 0 ? tokens.length : comma;
+          const part = tokens.slice(i, end);
+          const as = part.indexOf("as");
+          const name = part.slice(0, as < 0 ? part.length : as).join("");
           if (name)
             info.bindings.push({
-              local: alias || name,
+              local: as < 0 ? name : part[as + 1] || name,
               target: base ? base + "." + name : name,
+              base, name, start: positions[i],
+              line: at(positions[i]),
+              topLevel: node.parent?.name === "Script",
             });
+          i = end + 1;
         }
         return false;
       }

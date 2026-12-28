@@ -8,7 +8,7 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 from test_python_runs import PythonRunCase
 from test_experiments import HAS_FQX
-from workspace_server.projects import Projects, ProjectConflict
+from workspace_server.projects import Projects, ProjectConflict, read_at, DOCUMENT_LIMIT
 from workspace_server.http import create_server
 from workspace_server.bridge import WorkspaceBridge
 
@@ -19,6 +19,214 @@ class ProjectTests(PythonRunCase):
         self.project = self.projects.open('experiments/bell', create=True)
         self.identity = self.project['id']
     def file(self, path, source): return self.projects.write(self.identity, path, source)
+    def test_empty_folder_action_is_scoped_exclusive_and_keeps_source_hash(self):
+        def create(path):
+            return self.projects.file_action(self.identity, dict(action='mkdir', path=path))
+        create('src/examples')
+        tree = self.projects.tree(self.identity)
+        self.assertEqual(tree['folders'], ['src', 'src/examples'])
+        self.assertEqual(tree['files'], [])
+        self.assertEqual(tree['snapshot_hash'], self.project['snapshot_hash'])
+        with self.assertRaises(ProjectConflict):
+            create('src/examples')
+        root = Path(self.project['root'])
+        (root / 'linked').symlink_to(self.temp.name, target_is_directory=True)
+        for path in ('../bad', '/bad', 'linked/bad', '.private', 'src/../bad'):
+            with self.assertRaises((ValueError, OSError)):
+                create(path)
+        self.assertFalse((Path(self.temp.name) / 'bad').exists())
+        self.assertNotIn('linked', self.projects.tree(self.identity)['folders'])
+
+    def test_documents_are_not_quantum_sources(self):
+        root = Path(self.project['root'])
+        self.file('main.py', 'print(1)')
+        before = self.projects.tree(self.identity)
+        path = root / 'view.tsx'
+        path.write_bytes(b'const x = 1;\r\n')
+        path.chmod(0o750)
+        tree = self.projects.tree(self.identity)
+        self.assertEqual(tree['snapshot_hash'], before['snapshot_hash'])
+        self.assertEqual(tree['documents'][0]['path'], path.name)
+        self.assertEqual(self.projects.browse(self.identity, query='view')['files'][0]['kind'], 'document')
+        file = self.projects.read(self.identity, path.name, document=True)
+        self.assertEqual(file['source'], 'const x = 1;\r\n')
+        def save(source, revision=file['revision']):
+            return self.projects.write(self.identity, path.name, source, revision, document=True)
+        for invalid in ('\x00', 'a'*(DOCUMENT_LIMIT + 1)):
+            with self.assertRaises(ValueError):
+                save(invalid)
+        with self.assertRaises(ValueError):
+            save('x', None)
+        save('const x = 2;\r\n')
+        self.assertEqual(path.stat().st_mode & 0o777, 0o750)
+        with self.assertRaises(ProjectConflict):
+            save('stale')
+        self.assertEqual(path.read_bytes(), b'const x = 2;\r\n')
+        self.assertEqual(self.projects.tree(self.identity, sources=True)['sources'], {'main.py':'print(1)'})
+        with self.assertRaises(ValueError):
+            self.projects.read(self.identity, path.name)
+        (root / 'link.ts').symlink_to(path)
+        (root / 'binary.js').write_bytes(b'a\0b')
+        for name in ('../view.tsx', '.secret.md', 'link.ts', 'binary.js', 'a.fqx', 'a.sh'):
+            with self.assertRaises((ValueError, OSError)):
+                self.projects.read(self.identity, name, document=True)
+
+    def test_large_document_boundary_keeps_quantum_limits(self):
+        path = Path(self.project['root']) / 'large.md'
+        path.write_bytes(b'a' * DOCUMENT_LIMIT)
+        first = self.projects.read(self.identity, path.name, document=True)
+        self.assertEqual(len(first['source']), 2 * 1024 * 1024)
+        revision = first['revision']
+        self.assertEqual(self.projects.read(self.identity, path.name, document=True, revision=revision),
+                         {'revision': revision})
+        text = '界' * (DOCUMENT_LIMIT // 3) + 'ab'
+        self.assertEqual(len(text.encode()), DOCUMENT_LIMIT)
+        saved = self.projects.write(self.identity, path.name, text, revision, document=True)
+        self.assertEqual(path.read_text(), text)
+        with self.assertRaises(ProjectConflict):
+            self.projects.write(self.identity, path.name, 'stale', revision, document=True)
+        with self.assertRaises(ValueError):
+            self.projects.write(self.identity, path.name, text + '1', saved['revision'], document=True)
+        self.assertEqual(path.read_text(), text)
+        path.write_text(text + '1')
+        with self.assertRaisesRegex(ValueError, '2 MiB'):
+            self.projects.read(self.identity, path.name, document=True)
+        for name in ('main.py', 'circuit.qasm'):
+            with self.assertRaises(ValueError):
+                self.file(name, 'x'*32769)
+            original = self.file(name, 'x'*32768)
+            text = '量'*11000
+            saved = self.projects.write(self.identity, name, text, original['revision'], document=True)
+            self.assertEqual(saved['source'], text)
+            with self.assertRaises(ProjectConflict):
+                self.projects.write(self.identity, name, 'stale', original['revision'], document=True)
+            with self.assertRaises(ValueError):
+                self.projects.read(self.identity, name)
+            with self.assertRaises(ValueError):
+                self.projects.snapshot(self.identity, name)
+            self.projects.write(self.identity, name, 'x', saved['revision'], document=True)
+            self.assertEqual(self.projects.read(self.identity, name)['source'], 'x')
+
+    def test_incremental_directory_pages_and_snapshot_boundary(self):
+        root = Path(self.project['root'])
+        folder = root / 'bulk'
+        folder.mkdir()
+        for n in range(150):
+            (folder / f'{n:03}.py').write_text(str(n))
+        (folder / '.private.py').write_text('hidden')
+        (root / 'link').symlink_to(folder, target_is_directory=True)
+        (folder / 'linked.py').symlink_to(folder / '001.py')
+        browse = self.projects.browse
+        with patch('workspace_server.projects.read_at', wraps=read_at) as reads:
+            self.assertEqual(browse(self.identity)['folders'], ['bulk'])
+            self.assertEqual(len(browse(self.identity, names=True)['paths']), 150)
+            self.assertEqual(reads.call_count, 0)
+            page = browse(self.identity, 'bulk', limit=5)
+            self.assertEqual(page['total'], 150)
+            self.assertEqual(reads.call_count, 5)
+            version = page['version']
+            self.assertEqual(browse(self.identity, 'bulk', limit=5, version=version), {'version': version})
+            self.assertEqual(reads.call_count, 5)
+            (folder / '000.py').write_text('changed')
+            updated = browse(self.identity, 'bulk', limit=5, version=version)
+            self.assertNotEqual(updated['files'][0]['revision'], page['files'][0]['revision'])
+            self.assertEqual(reads.call_count, 6)
+            (folder / '149.py').rename(folder / 'new.py')
+            self.assertEqual(browse(self.identity, query='NEW')['files'][0]['path'], 'bulk/new.py')
+            (folder / 'new.py').unlink()
+            self.assertEqual(browse(self.identity, query='new')['total'], 0)
+        for path in ('link', '../'):
+            with self.assertRaises((ValueError, OSError)):
+                browse(self.identity, path)
+        with self.assertRaisesRegex(ValueError, 'smaller project'):
+            self.projects.snapshot(self.identity, 'bulk/000.py')
+
+    def test_large_subfolder_does_not_hide_root_siblings(self):
+        root = Path(self.project['root'])
+        (root / 'aaa').mkdir()
+        for i in range(130):
+            (root / 'aaa' / f'{i}.py').touch()
+        (root / 'main.py').touch()
+        (root / 'zzz').mkdir()
+        tree = self.projects.tree(self.identity)
+        self.assertTrue(tree['truncated'])
+        self.assertEqual(len(tree['files']), 128)
+        self.assertIn('main.py', [item['path'] for item in tree['files']])
+        self.assertIn('zzz', tree['folders'])
+
+    def test_folder_picker_is_shallow_and_does_not_register_or_follow_links(self):
+        root = Path(self.temp.name) / 'experiments'
+        for name in ['Alpha', '.private', 'node_modules', 'bell/nested']:
+            (root / name).mkdir()
+        (root / 'linked').symlink_to(self.temp.name, target_is_directory=True)
+        (root / 'file.py').touch()
+        before = self.projects.list()
+        self.assertEqual(self.projects.folders('experiments'), {'folders':['Alpha','bell'], 'truncated':False})
+        self.assertEqual(self.projects.list(), before)
+        for path in ['..', '/tmp', 'experiments/linked', 'experiments/.private']:
+            with self.assertRaises((ValueError,OSError)):
+                self.projects.folders(path)
+
+    @patch.object(Projects, 'native_picker', True)
+    @patch('workspace_server.projects.subprocess.run')
+    def test_native_picker_validates_selection_before_returning_it(self, run):
+        root = self.projects.root
+        before = self.projects.list()
+        pick = self.projects.pick_folder
+        run.return_value.stdout = '\n'
+        self.assertEqual(pick('.'), {'path': None})
+        run.return_value.stdout = str(root / 'experiments/bell') + '/\n'
+        self.assertEqual(pick('experiments'), {'path': 'experiments/bell'})
+        self.assertEqual(run.call_args.args[0][-2], str(root / 'experiments'))
+        run.return_value.stdout = str(root.parent)
+        self.assertEqual(pick('.'), {'outside': True})
+        (root / 'link').symlink_to(root.parent, target_is_directory=True)
+        run.return_value.stdout = str(root / 'link')
+        with self.assertRaises(ValueError):
+            pick('.')
+        with self.assertRaises(ValueError):
+            pick('../outside')
+        self.assertEqual(run.call_count, 4)
+        self.assertEqual(self.projects.list(), before)
+
+    def test_explicit_creation_does_not_reopen_an_existing_project(self):
+        with self.assertRaises(ProjectConflict):
+            self.projects.open('experiments/bell', create=True, exclusive=True)
+        self.assertEqual(self.projects.open('experiments/bell', create=True)['id'], self.identity)
+        self.assertEqual(self.projects.open('new/project', create=True, exclusive=True)['path'], 'new/project')
+
+    def test_folder_picker_bounds_results(self):
+        for i in range(260):
+            (Path(self.project['root']) / str(i)).mkdir()
+        page = self.projects.folders('experiments/bell')
+        self.assertEqual(len(page['folders']),256)
+        self.assertTrue(page['truncated'])
+
+    def test_reversible_file_actions_require_current_revision_and_free_destination(self):
+        file = self.file('main.py', 'print(7)')
+        self.file('occupied.py', 'keep')
+        def apply(action, path='main.py', **options):
+            return self.projects.file_action(self.identity, dict(
+                action=action, path=path, expected_revision=file['revision'], **options))
+        with self.assertRaises(ProjectConflict):
+            apply('move', target='occupied.py')
+        for target in ('../out.py', 'x.qasm', '.hidden.py', 'main.py'):
+            with self.assertRaises(ValueError):
+                apply('move', target=target)
+        self.assertEqual(apply('move', target='src/new.py')['file']['source'], 'print(7)')
+        token = apply('trash', 'src/new.py')['token']
+        self.assertEqual([f['path'] for f in self.projects.tree(self.identity)['files']], ['occupied.py'])
+        self.assertEqual(self.projects.file_action(self.identity, {'action': 'list'})['files'],
+                         [dict(token=token, path='src/new.py', revision=file['revision'])])
+        with self.assertRaises(ProjectConflict):
+            apply('restore', 'other.py', token=token)
+        apply('restore', 'src/new.py', token=token)
+        self.projects.write(self.identity, 'src/new.py', 'changed', file['revision'])
+        with self.assertRaises(ProjectConflict):
+            apply('trash', 'src/new.py')
+        self.assertEqual(self.projects.read(self.identity, 'src/new.py')['source'], 'changed')
+        self.assertEqual(self.projects.read(self.identity, 'occupied.py')['source'], 'keep')
+
     def test_path_confinement_and_symlinks(self):
         for name in ('../outside', '/tmp/outside', 'a/../b', '.git', 'a//b', 'a\\b', 'node_modules/demo'):
             with self.assertRaises((ValueError, OSError)): self.projects.open(name, create=True)
@@ -94,6 +302,16 @@ class ProjectTests(PythonRunCase):
             with self.assertRaises(HTTPError) as error:request(route,{'path':'main.py','source':'overwrite'})
             self.assertEqual(error.exception.code,409)
             with request(route+'?path=main.py') as response:self.assertEqual(json.load(response)['revision'],first['revision'])
+            search = '/api/projects/' + project['id'] + '/search-files'
+            (Path(project['root']) / 'link.py').symlink_to(Path(project['root']) / 'main.py')
+            invalid = ['../main.py', 'link.py', '.env', 'bell.fqx', 'missing.py']
+            with request(search, {'paths': ['main.py', *invalid]}) as response:
+                batch = json.load(response)
+                self.assertEqual(batch['skipped'], invalid)
+                self.assertEqual([f['revision'] for f in batch['files']], [first['revision']])
+            with self.assertRaises(HTTPError) as error:
+                request(search, {'paths': ['main.py'] * 33})
+            self.assertEqual(error.exception.code, 400)
         finally:server.shutdown();server.server_close()
     @unittest.skipUnless(HAS_FQX,'Requires FlagQuantum save/load')
     def test_real_sdk_artifact_binds_all_project_input_versions(self):
