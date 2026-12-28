@@ -1296,7 +1296,9 @@ test("workspace restores file view and folds; keyboard file search and save-and-
   const fileReadGate = new Promise((resolve) => {
     releaseFileRead = resolve;
   });
-  const helperReads = "**/api/projects/*/file?path=helper.py";
+  const helperReads = (url) =>
+    url.pathname.endsWith("/file") && url.searchParams.get("path") === "helper.py" &&
+    url.searchParams.get("editor") === "1";
   await page.route(helperReads, async (route) => {
     const response = await route.fetch();
     await fileReadGate;
@@ -1365,7 +1367,7 @@ test("workspace restores file view and folds; keyboard file search and save-and-
     await expect(
       page.locator(".fq-editor-sync").getByRole("status"),
     ).toContainText("Acceptance main read failed");
-    await expect(page.locator(".fq-project-error")).toHaveCount(0);
+    await expect(page.locator(".fq-project-error")).toHaveCount(1);
     await expect(editor(page)).toHaveValue(main);
     await search.fill("helper");
     await expect(openError).toHaveCount(0);
@@ -1589,9 +1591,10 @@ test("workspace restores file view and folds; keyboard file search and save-and-
     for (const extra of [
       { isComposing: true },
       { altKey: true },
-      { shiftKey: true },
     ])
       expect(await saveKey(extra)).toBe(false);
+    // Save all handles Shift+S, but must ignore repeated keydown events.
+    expect(await saveKey({ shiftKey: true, repeat: true })).toBe(true);
     expect(await saveKey({ repeat: true })).toBe(true);
     await page.waitForTimeout(150);
     expect(saves).toBe(0);
@@ -3937,9 +3940,9 @@ fq.save("viewport.fqx", result.plan, result=result)
   await canvas
     .getByRole("button", { name: "Expand Gates 1–8", exact: true })
     .click();
-  await expect(page.locator(".fq-node-details")).toContainText(
-    "Expand a module",
-  );
+  await expect(gates).toHaveCount(8);
+  await expect(module).toHaveCount(0);
+  await expect(page.locator(".fq-node-details h3")).toHaveCount(0);
   const pythonSnapshot = page.getByRole("button", {
     name: "View Python snapshot ↗",
     exact: true,

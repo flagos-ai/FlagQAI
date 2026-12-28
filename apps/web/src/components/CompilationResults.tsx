@@ -127,11 +127,6 @@ export function CompilationResults({
           {error.message}
         </p>
       )}
-      {!rows.length && python && (collectionFailed || run?.status === "completed") && (
-        <p role="status" className="fq-compilation-empty">
-          {collectionFailed ? "Circuit collection failed" : "No circuit collected"}
-        </p>
-      )}
       {rows.length > 0 && (
         <>
           <div className="fq-compilation-table">

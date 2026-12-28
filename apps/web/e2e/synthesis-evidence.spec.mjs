@@ -133,10 +133,8 @@ test("synthesis reports show recorded constraints, named outputs and actual reso
       exact: true,
     });
     await expect(
-      results.getByText(
-        "See the synthesis report for the recorded named probabilities.",
-        { exact: false },
-      ),
+      results.getByRole("region", {name:"Synthesis report comparison", exact:true})
+        .getByText(/Maximum recorded named-probability difference/),
     ).toBeVisible();
     await expect(
       results.getByRole("combobox", {
@@ -159,10 +157,8 @@ test("synthesis reports show recorded constraints, named outputs and actual reso
       page.locator(".ex-snapshot-name"),
     ).toHaveAttribute("data-circuit-id", archive.id);
     const source = page.getByRole("region", { name: "Execution source" });
-    await expect(source).toContainText("this circuit’s OpenQASM");
-    await expect(source).toContainText(
-      "To change synthesis constraints, synthesize again from the original Python source.",
-    );
+    await expect(source).toContainText("Synthesis result");
+    await expect(source).toContainText(archive.program.source.trim());
     expect((await get(page, "/api/jobs")).map(({ id }) => id)).toEqual(
       jobsBefore,
     );

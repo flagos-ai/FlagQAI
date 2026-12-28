@@ -60,7 +60,12 @@ export function ProgramPage({
   const svg = useRef<SVGSVGElement>(null),
     program = state.programs.find((p) => p.id === state.selectedProgramId),
     c = program?.compiled;
-  const showInfo = info && !focus && state.runHost !== "program";
+  const [inspecting, setInspecting] = useState(false);
+  function chooseInfo(open: boolean) {
+    setInspecting(false);
+    changeInfo(open);
+  }
+  const showInfo = (info || inspecting) && !focus && state.runHost !== "program";
   const selectedModule =
     selection && "module" in selection ? selection.module : null;
   const sourceStart = selectedModule?.source_start;
@@ -126,7 +131,7 @@ export function ProgramPage({
             onClick={() => {
               setFocus(false);
               if (state.runHost === "program") dispatch({type: "close-run"});
-              changeInfo(!showInfo);
+              chooseInfo(!showInfo);
             }}
           >
             <UIIcon name="info" size={14} />
@@ -182,7 +187,7 @@ export function ProgramPage({
             onSelect={(next) => {
               setSelection(next);
               // Explicit inspection reveals details without replacing the saved layout choice.
-              if (next) changeInfo(true);
+              if (next && !info) setInspecting(true);
             }}
             svgRef={svg}
           />
@@ -251,7 +256,7 @@ export function ProgramPage({
               <CloseButton
                 label="Collapse program information"
                 title="Hide program information"
-                onClick={() => changeInfo(false)}
+                onClick={() => chooseInfo(false)}
               />
             </div>
             <section
