@@ -7,7 +7,7 @@ import { manifest, projectIndex, type SourceDoc } from "../state/project-index";
 export function useProjectIndex(state: WorkspaceState) {
   const project = state.project;
   const drafts = editFiles(state);
-  const key = manifest(project);
+  const key = project?.truncated ? project.id + ":open" : manifest(project);
   const currentProject = project?.id;
   const [epoch, refresh] = useState(0);
   const cache = useRef(new Map<string, { revision: string; doc: SourceDoc }>());
@@ -28,7 +28,9 @@ export function useProjectIndex(state: WorkspaceState) {
       return;
     }
     const c = new AbortController();
-    const paths = (project.files ?? []).filter(
+    // Large folders have a separate path index. Avoid fetching or parsing
+    // arbitrary entries from the bounded execution manifest.
+    const paths = (project.truncated ? [] : project.files ?? []).filter(
       (f) => f.kind === "source" && !open.includes(f.path),
     );
     async function load() {
@@ -39,6 +41,8 @@ export function useProjectIndex(state: WorkspaceState) {
       for (let i = 0; i < paths.length && !c.signal.aborted; i += 4) {
         const part = await Promise.all(
           paths.slice(i, i + 4).map(async (f) => {
+            // Large files are text documents, outside the execution index.
+            if (f.size && f.size > 32768) return;
             const revision = f.revision ?? project.snapshot_hash ?? "";
             const previous = cache.current.get(f.path);
             if (

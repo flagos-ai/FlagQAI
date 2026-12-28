@@ -11,7 +11,6 @@ import {
   projectDirty,
   projectNeedsReview,
 } from "../state/project-workspace";
-import { Modal } from "./Modal";
 import { CloseButton } from "./CloseButton";
 import { CodeDiff } from "./CodeDiff";
 
@@ -22,7 +21,9 @@ type Row = {
   status: string;
   before: string | null;
   after: string | null;
+  ranges?: [number, number, number, number][];
   revision?: string;
+  deferred?: string;
 };
 type Status = {
   hash: string;
@@ -56,13 +57,22 @@ const titles = {
 export function SourceControl({
   state,
   dispatch,
+  openFile,
+  openError,
   close,
 }: {
   state: WorkspaceState;
   dispatch: React.Dispatch<WorkspaceAction>;
+  openFile: (path: string) => Promise<boolean | undefined>;
+  openError: string;
   close: () => void;
 }) {
-  const { t: tr } = useLocale();
+  const { t: tr, chinese: cn } = useLocale();
+  const [opening, setOpening] = useState(false);
+  const [failedOpen, setFailedOpen] = useState(false);
+  const [active, focusFile] = useState("");
+  const [lines, selectLines] = useState<number[]>([]);
+  const panel = useRef<HTMLElement>(null);
   const project = state.project!;
   const [status, setStatus] = useState<Status>();
   const [github, showGithub] = useState(false);
@@ -98,7 +108,43 @@ export function SourceControl({
         ? drafts
         : (git?.changes.filter((r) => r.area === area) ?? []);
   const list = rows(view);
-  const chosen = list.filter((r) => selected.includes(r.path));
+  const current = list.find((r) => r.path === active) ?? list[0];
+  const [detail, setDetail] = useState<{
+    row: Row;
+    data?: Row;
+    error?: string;
+  }>();
+  const deferred = current?.deferred ? current : undefined;
+  useEffect(() => {
+    if (!deferred || github) {
+      setDetail(undefined);
+      return;
+    }
+    const c = new AbortController();
+    sourceControlRequest<Row>(
+      project.id,
+      "diff",
+      { path: deferred.path, area: deferred.area, revision: deferred.deferred },
+      c.signal,
+    )
+      .then((data) => {
+        if (!c.signal.aborted) setDetail({ row: deferred, data });
+      })
+      .catch((e) => {
+        if (!c.signal.aborted) setDetail({ row: deferred, error: e.message });
+      });
+    return () => c.abort();
+  }, [project.id, deferred, github]);
+  const loaded = detail?.row === current ? detail : undefined;
+  const diff = deferred ? loaded?.data : current;
+  const working =
+    git?.changes.find(
+      (row) => row.area === "Changes" && row.path === current?.path,
+    ) ?? current;
+  const chosen =
+    lines.length && current
+      ? [current]
+      : list.filter((r) => selected.includes(r.path));
   const action: Action =
     view === "Changes"
       ? "stage"
@@ -126,12 +172,15 @@ export function SourceControl({
       : "";
   function reset() {
     setConfirm(false);
+    selectLines([]);
     setSelected([]);
     setError("");
     setNotice("");
   }
   function switchTab(tab: Area) {
     reset();
+    setFailedOpen(false);
+    focusFile("");
     setView(tab);
   }
   function request<T>(action: string, data?: object) {
@@ -157,6 +206,7 @@ export function SourceControl({
     const result = await request<Status>("status");
     const next = result.points.find((p) => p.id === id) ?? result.points[0];
     setStatus(result);
+    selectLines([]);
     setSelected([]);
     setPoint(next?.id ?? 0);
     setPreview(undefined);
@@ -173,6 +223,7 @@ export function SourceControl({
     if (next) setPreview(await request<Preview>("preview", { point: next.id }));
   }
   useEffect(() => {
+    panel.current?.focus();
     void perform(() => load(0, true));
   }, []);
   async function apply() {
@@ -196,7 +247,7 @@ export function SourceControl({
             }
           : view === "Restore"
             ? { paths, point, hash: preview?.hash }
-            : { paths, token: git?.token },
+            : { paths, token: git?.token, ...(lines.length ? { lines } : {}) },
       );
       if (data.files)
         dispatch({
@@ -212,30 +263,37 @@ export function SourceControl({
         });
       await load(point);
       setNotice(
-        {
-          stage: "Staged",
-          unstage: "Unstaged",
-          restore: "Restored",
-          "save-drafts": "Saved",
-        }[action] +
-          " " +
-          paths.length +
-          " file" +
-          (paths.length === 1 ? "" : "s") +
-          ".",
+        lines.length
+          ? cn
+            ? (action === "stage" ? "已暂存 " : "已取消暂存 ") +
+              lines.length +
+              " 行"
+            : (action === "stage" ? "Staged " : "Unstaged ") +
+              lines.length +
+              (lines.length === 1 ? " line." : " lines.")
+          : {
+              stage: "Staged",
+              unstage: "Unstaged",
+              restore: "Restored",
+              "save-drafts": "Saved",
+            }[action] +
+              " " +
+              paths.length +
+              " file" +
+              (paths.length === 1 ? "" : "s") +
+              ".",
       );
     });
   }
   return (
-    <Modal
+    <section
+      ref={panel}
+      tabIndex={-1}
       className="fq-source-control"
-      label="Source control"
-      onClose={() => {
-        if (!lock.current && !remoteBusy) close();
-      }}
+      aria-label={cn ? "源代码管理" : "Source control"}
     >
       <header>
-        <strong>Source control</strong>
+        <strong>{cn ? "源代码管理" : "Source control"}</strong>
         <span>{project.name}</span>
         {git?.branch && (
           <code title={git.head}>
@@ -252,7 +310,7 @@ export function SourceControl({
           {tr("Refresh")}
         </button>
         <CloseButton
-          label="Close source control"
+          label={cn ? "关闭源代码管理" : "Close source control"}
           onClick={() => {
             if (!busy && !remoteBusy) close();
           }}
@@ -269,8 +327,17 @@ export function SourceControl({
               switchTab(a);
             }}
           >
-            {a === "Restore" ? "Checkpoints" : a} ·{" "}
-            {a === "Restore" ? (status?.points.length ?? 0) : rows(a).length}
+            {cn
+              ? {
+                  Changes: "更改",
+                  Staged: "已暂存",
+                  Drafts: "草稿",
+                  Restore: "检查点",
+                }[a]
+              : a === "Restore"
+                ? "Checkpoints"
+                : a}{" "}
+            · {a === "Restore" ? (status?.points.length ?? 0) : rows(a).length}
           </button>
         ))}
         <button
@@ -280,6 +347,72 @@ export function SourceControl({
         >
           GitHub
         </button>
+        {!github && (
+          <footer>
+            <button
+              disabled={busy || !list.length}
+              onClick={() => {
+                setConfirm(false);
+                selectLines([]);
+                setSelected(
+                  lines.length || selected.length === list.length
+                    ? []
+                    : list.map((r) => r.path),
+                );
+              }}
+            >
+              {lines.length ||
+              (selected.length && selected.length === list.length)
+                ? tr("Clear selection")
+                : tr("Select all")}
+            </button>
+            <span>
+              {confirm
+                ? "Overwrite selected disk files? A recovery checkpoint will be created."
+                : lines.length
+                  ? cn
+                    ? "已选 " + lines.length + " 行"
+                    : lines.length +
+                      (lines.length === 1
+                        ? " line selected"
+                        : " lines selected")
+                  : cn
+                    ? "已选 " + chosen.length + " 个文件"
+                    : chosen.length + " selected"}
+            </span>
+            {confirm && (
+              <button disabled={busy} onClick={() => setConfirm(false)}>
+                {tr("Cancel")}
+              </button>
+            )}
+            <button
+              disabled={busy || !!message || !chosen.length}
+              className="primary"
+              onClick={() => void apply()}
+            >
+              {lines.length
+                ? action === "stage"
+                  ? cn
+                    ? "暂存选中行"
+                    : "Stage selected lines"
+                  : cn
+                    ? "取消暂存选中行"
+                    : "Unstage selected lines"
+                : confirm
+                  ? cn
+                    ? "确认恢复"
+                    : "Confirm restore"
+                  : cn
+                    ? {
+                        stage: "暂存",
+                        unstage: "取消暂存",
+                        restore: "恢复",
+                        "save-drafts": "保存草稿",
+                      }[action]
+                    : titles[action]}
+            </button>
+          </footer>
+        )}
       </nav>
       {github ? (
         <GitHubIdentity source project={project.id} onBusy={setRemoteBusy} />
@@ -336,35 +469,33 @@ export function SourceControl({
               )}
             </section>
           )}
+          {(view === "Staged" || view === "Changes") && !!git?.skipped && (
+            <small
+              title={
+                cn
+                  ? "不支持、超限或不可读取的文件"
+                  : "Unsupported, oversized or unreadable entries"
+              }
+            >
+              {cn ? "已跳过 " : "Skipped "}
+              {git.skipped}
+            </small>
+          )}
           {error && <p role="alert">{error}</p>}
           {notice && <p role="status">{notice}</p>}
           {message && <p role="alert">{message}</p>}
-          <small>
-            {view === "Drafts"
-              ? "Unsaved editor changes. Saving creates a recovery checkpoint first."
-              : view === "Restore"
-                ? "Last 20 disk snapshots · Python and OpenQASM only. New files are preserved. Unsaved drafts are excluded."
-                : (git?.reason ??
-                  "Python and OpenQASM on disk · Unsaved drafts are separate.")}
-            {view === "Restore" &&
-              !!preview?.preserved.length &&
-              " Preserved: " + preview.preserved.length + " added files."}
-            {view !== "Restore" &&
-              view !== "Drafts" &&
-              !!git?.skipped &&
-              " " + git.skipped + " unsupported or conflicted paths omitted."}
-          </small>
           <div className="fq-sc-body">
             <aside>
               {list.map((row) => (
-                <label key={row.path} title={row.path}>
+                <div className="fq-sc-file" key={row.path} title={row.path}>
                   <input
                     type="checkbox"
                     checked={selected.includes(row.path)}
                     disabled={busy}
-                    aria-label={"Select " + row.path}
+                    aria-label={(cn ? "选择 " : "Select ") + row.path}
                     onChange={() => {
                       setConfirm(false);
+                      selectLines([]);
                       setSelected(
                         selected.includes(row.path)
                           ? selected.filter((p) => p !== row.path)
@@ -373,18 +504,22 @@ export function SourceControl({
                     }}
                   />
                   <button
-                    onClick={() =>
-                      document
-                        .getElementById("sc-" + row.path)
-                        ?.scrollIntoView({ block: "nearest" })
-                    }
+                    aria-current={current === row ? "true" : undefined}
+                    onClick={() => {
+                      if (current !== row) {
+                        selectLines([]);
+                        setNotice("");
+                        setFailedOpen(false);
+                        focusFile(row.path);
+                      }
+                    }}
                   >
                     <b>{row.status}</b> {row.path}
                   </button>
-                </label>
+                </div>
               ))}
             </aside>
-            <section key={view + point} className="fq-sc-diffs">
+            <section key={view + point + current?.path} className="fq-sc-diffs">
               {!list.length && (
                 <p>
                   {busy
@@ -394,76 +529,105 @@ export function SourceControl({
                         ? "No files to restore."
                         : "Create a checkpoint before editing."
                       : view === "Drafts"
-                        ? "No unsaved project drafts."
+                        ? cn
+                          ? "没有未保存的项目草稿"
+                          : "No unsaved project drafts."
                         : git?.reason
-                          ? "Git unavailable. Drafts and checkpoints still work."
-                          : "No changes in this group."}
+                          ? git.reason
+                          : cn
+                            ? "此组没有更改"
+                            : "No changes in this group."}
                 </p>
               )}
-              {list.map((r) => (
-                <article key={r.path} id={"sc-" + r.path}>
-                  <strong>{r.path}</strong>
-                  <CodeDiff
-                    before={r.before ?? ""}
-                    after={r.after ?? ""}
-                    language={
-                      r.path.toLowerCase().endsWith(".py") ? "python" : "qasm"
-                    }
-                    beforeLabel={
-                      view === "Staged"
-                        ? "HEAD"
-                        : view === "Changes"
-                          ? "Index"
-                          : "Disk"
-                    }
-                    afterLabel={
-                      view === "Restore"
-                        ? "Checkpoint"
-                        : view === "Drafts"
-                          ? "Draft"
+              {current && (
+                <article key={current.path}>
+                  <strong>
+                    {current.path}
+                    {(view === "Changes" || view === "Staged") &&
+                      working?.after !== null && (
+                        <button
+                          disabled={opening || busy}
+                          className="fq-sc-edit"
+                          onClick={async () => {
+                            setOpening(true);
+                            setFailedOpen(!(await openFile(current.path)));
+                            setOpening(false);
+                          }}
+                        >
+                          {cn ? "在编辑器中打开" : "Open in editor"}
+                        </button>
+                      )}
+                  </strong>
+                  {failedOpen && openError && <p role="alert">{openError}</p>}
+                  {!diff ? (
+                    loaded?.error ? (
+                      <p role="alert">{loaded.error}</p>
+                    ) : (
+                      <p role="status">{tr("Loading…")}</p>
+                    )
+                  ) : (
+                    <CodeDiff
+                      key={current.deferred}
+                      paged={!!deferred}
+                      selection={
+                        diff.ranges?.length
+                          ? {
+                              ranges: diff.ranges,
+                              lines,
+                              disabled: busy,
+                              label: (line) =>
+                                (cn
+                                  ? line < 0
+                                    ? "删除行 "
+                                    : "新增行 "
+                                  : line < 0
+                                    ? "Removed line "
+                                    : "Added line ") + Math.abs(line),
+                              toggle: (line) => {
+                                setSelected([]);
+                                setNotice("");
+                                selectLines((old) =>
+                                  old.includes(line)
+                                    ? old.filter((n) => n !== line)
+                                    : [...old, line],
+                                );
+                              },
+                            }
+                          : undefined
+                      }
+                      before={diff.before ?? ""}
+                      after={diff.after ?? ""}
+                      language={
+                        /\.py$/i.test(current.path)
+                          ? "python"
+                          : /\.qasm$/i.test(current.path)
+                            ? "qasm"
+                            : "plain"
+                      }
+                      beforeLabel={
+                        view === "Staged"
+                          ? "HEAD"
                           : view === "Changes"
-                            ? "Disk"
-                            : "Index"
-                    }
-                  />
+                            ? "Index"
+                            : "Disk"
+                      }
+                      afterLabel={
+                        view === "Restore"
+                          ? "Checkpoint"
+                          : view === "Drafts"
+                            ? "Draft"
+                            : view === "Changes"
+                              ? "Disk"
+                              : "Index"
+                      }
+                    />
+                  )}
                 </article>
-              ))}
+              )}
             </section>
           </div>
-          <footer>
-            <button
-              disabled={busy || !list.length}
-              onClick={() => {
-                setConfirm(false);
-                setSelected(
-                  chosen.length === list.length ? [] : list.map((r) => r.path),
-                );
-              }}
-            >
-              {chosen.length && chosen.length === list.length
-                ? tr("Clear selection")
-                : tr("Select all")}
-            </button>
-            <span>
-              {confirm
-                ? "Overwrite selected disk files? A recovery checkpoint will be created."
-                : chosen.length + " selected"}
-            </span>
-            {confirm && (
-              <button disabled={busy} onClick={() => setConfirm(false)}>
-                {tr("Cancel")}
-              </button>
-            )}
-            <button
-              disabled={busy || !!message || !chosen.length}
-              className="primary"
-              onClick={() => void apply()}
-            >
-              {confirm ? "Confirm restore" : titles[action]}
-            </button>
-          </footer>
         </>
       )}
-    </Modal>
+    </section>
   );
 }

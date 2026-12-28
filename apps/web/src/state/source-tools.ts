@@ -9,6 +9,7 @@ export type SymbolToken = {
 export function analyze(source: string, python = true) {
   const symbols: SymbolToken[] = [],
     issues: Diagnostic[] = [];
+  const scopes: { name: string; start: number; from: number; to: number }[] = [];
   const rows = source.split("\n"),
     starts: number[] = [];
   let pos = 0;
@@ -102,6 +103,8 @@ export function analyze(source: string, python = true) {
         }
         const sym = { name: text, start: n.from, definition, info };
         symbols.push(sym);
+        if (declaration && p.getChild("VariableName")?.from === n.from)
+          scopes.push({name:text, start:n.from, from:p.from, to:p.to});
         if (parameter || (p.name === "ArgList" && next?.name === "AssignOp")) {
           const seen = names.get(p.from) ?? new Set<string>();
           if (seen.has(text))
@@ -150,7 +153,7 @@ export function analyze(source: string, python = true) {
       });
     }
   }
-  return { symbols, issues, lineAt, rows, starts };
+  return { symbols, issues, lineAt, rows, starts, scopes };
 }
 export function wordAt(source: string, offset: number) {
   return (

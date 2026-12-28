@@ -166,3 +166,68 @@ function spliceRows(
   equal(a.length);
   return rows;
 }
+
+// Use the server's exact splice coordinates. Skip unrendered spans in O(1)
+// instead of allocating a React element or a DiffRow for each source line.
+export function gitDiffPage(
+  oldLines: string[],
+  newLines: string[],
+  ranges: [number, number, number, number][],
+  all: boolean,
+  page: number,
+  size = 500,
+) {
+  const rows: (DiffRow & { gap?: number })[] = [];
+  let total = 0,
+    added = 0,
+    removed = 0,
+    old = 0,
+    next = 0,
+    gap = 0;
+  const from = page * size;
+  function span(kind: DiffRow["kind"], count: number) {
+    const end = Math.min(count, from + size - total);
+    for (let i = Math.max(0, from - total); i < end; i++) {
+      rows.push({
+        kind,
+        text: kind === "removed" ? oldLines[old + i] : newLines[next + i],
+        oldLine: kind === "added" ? null : old + i + 1,
+        newLine: kind === "removed" ? null : next + i + 1,
+        gap: i === 0 ? gap : 0,
+      });
+    }
+    if (count) gap = 0;
+    if (kind !== "added") old += count;
+    if (kind !== "removed") next += count;
+    total += count;
+  }
+  function context(count: number, last: boolean) {
+    const top = old || next ? 3 : 0,
+      bottom = last ? 0 : 3;
+    if (all || count <= top + bottom) {
+      span("equal", count);
+      return;
+    }
+    span("equal", top);
+    gap = count - top - bottom;
+    old += gap;
+    next += gap;
+    span("equal", bottom);
+  }
+  for (const [a, b, c, d] of ranges) {
+    context(a - old, false);
+    span("removed", b - a);
+    span("added", d - c);
+    added += d - c;
+    removed += b - a;
+  }
+  context(oldLines.length - old, true);
+  return {
+    rows,
+    total,
+    added,
+    removed,
+    pages: Math.ceil(total / size),
+    trailing: gap,
+  };
+}
