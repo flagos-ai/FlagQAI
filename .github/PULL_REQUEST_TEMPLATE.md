@@ -1,10 +1,14 @@
 ## What changes
 
-<!-- Describe the resulting CLI behavior and why it matters. -->
+<!-- Describe the user need and the resulting behavior. If you added a step,
+control, option, abstraction, dependency or state, explain why reuse or
+simplification could not meet the need. -->
 
 ## Verification
 
-<!-- List exact source, package and runtime checks performed. -->
+<!-- List the checks performed. For interaction changes, compare the steps
+before and after using the interaction review in CONTRIBUTING.md. Report
+keyboard access, outcome feedback, cancellation and recovery as applicable. -->
 
 ## Distribution boundary
 
