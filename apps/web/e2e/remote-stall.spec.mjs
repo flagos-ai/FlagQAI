@@ -100,7 +100,7 @@ test("stalled SSH startup expires and a new terminal can connect", async ({
   await page.clock.fastForward(31000);
   await expect(button(page, "Cancel connection")).toBeVisible();
   await expect(
-    page.getByText(/Collapse the terminal to keep editing/),
+    page.locator(".fq-ssh-progress").filter({ hasText: /Starting terminal|Waiting for SSH output/ }),
   ).toBeVisible();
   await page.clock.fastForward(30000);
   await expect(page.getByText(/SSH startup timed out/)).toBeVisible();

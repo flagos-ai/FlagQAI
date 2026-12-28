@@ -262,3 +262,28 @@ test("editor modes keep the same tab and shared action positions", async ({
     }
   }
 });
+
+test("editor tools keep undo and download reachable without extra toolbar buttons", async ({page}) => {
+  await page.setViewportSize({width: 390, height: 580});
+  await page.goto("/#model");
+  const editor = page.getByRole("textbox", {name: "Quantum model code editor"});
+  const before = await editor.inputValue();
+  const button = name => page.getByRole("button", {name, exact: true});
+  const tools = button("Editor tools");
+  await editor.fill("# new draft");
+  await expect(button("Undo")).toBeHidden();
+  await expect(button("Download model")).toBeHidden();
+  await tools.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await expect(button("Undo")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(editor).toHaveValue(before);
+  await expect(tools).toBeFocused();
+  await tools.click();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    button("Download model").click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/\.py$/);
+  await expect(tools).toBeFocused();
+});

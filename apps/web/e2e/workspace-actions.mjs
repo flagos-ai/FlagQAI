@@ -1,8 +1,14 @@
 export async function openWorkspaceAction(page, name) {
-  const menu = page.locator(".fq-header-tools .fq-toolbar-menu");
-  if (!(await menu.evaluate((element) => element.open)))
-    await page
-      .getByRole("button", { name: "Workspace actions", exact: true })
-      .click();
-  await menu.getByRole("button", { name, exact: true }).click();
+  await page
+    .getByRole("button", { name: "Workspace settings", exact: true })
+    .click();
+  const settings = page.getByRole("dialog", { name: "Workspace settings" });
+  await settings.getByRole("button", { name, exact: true }).click();
+}
+
+export async function useDarkTheme(page) {
+  await openWorkspaceAction(page, "Dark");
+  await page
+    .getByRole("button", { name: "Close settings", exact: true })
+    .click();
 }

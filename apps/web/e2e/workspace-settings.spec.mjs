@@ -54,6 +54,7 @@ test("first visit and settings lead to real setup dialogs", async ({
     .click();
   await dialog.getByText("Agent models & providers").click();
   await expect(dialog).toHaveAccessibleName("Models and providers");
+  await expect(dialog.locator(".fq-settings-heading h3")).toBeFocused();
   await expect(dialog.getByText("Providers", { exact: true })).toBeVisible();
 });
 
@@ -188,7 +189,8 @@ test("Chinese workspace keeps filter values and retries history without starting
     page.getByText("可以运行 Python", { exact: true }),
   ).toBeVisible();
   await navigate("电路");
-  await expect(page.getByText("本地最多保留 8 个快照")).toBeVisible();
+  await expect(button("导入量子程序")).toBeVisible();
+  await expect(page.getByText("本地最多保留 8 个快照")).toHaveCount(0);
   await navigate("任务");
   await expect(page.getByLabel("按状态筛选任务")).toContainText("全部状态");
 
@@ -220,5 +222,6 @@ test("Chinese workspace keeps filter values and retries history without starting
   await status.selectOption({ label: "已超时" });
   await expect(status).toHaveValue("timed_out");
   await navigate("实验");
-  await expect(page.getByRole("dialog").getByText("全部研究")).toBeVisible();
+  await expect(page.getByRole("region", { name: "实验", exact: true }).getByText("全部研究")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });

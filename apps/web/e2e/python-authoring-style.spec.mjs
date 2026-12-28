@@ -34,8 +34,8 @@ test("Python classification is per model and does not modify or run code", async
   await page.getByRole("button", { name: "Models", exact: true }).click();
   const library = page.getByRole("region", { name: "My models", exact: true });
   await expect(
-    library.getByRole("button", { name: /Python · Gate-level circuit/ }),
-  ).toBeVisible();
+    library.getByRole("button", { name: "Python Bell pair", exact: true }),
+  ).toHaveAccessibleDescription(/Python · Gate-level circuit/);
   await page.getByRole("button", { name: "Editor tools" }).click();
   await style.selectOption("auto");
   await expect(style.locator("option:checked")).toHaveText(

@@ -176,3 +176,14 @@ test("active imports disambiguate same-named definitions without changing visibl
     assert.doesNotMatch(text, /other.py/);
   }
 });
+
+test("related context can follow a selected call when the request names no symbol", () => {
+  const index = projectIndex(library);
+  const selection = { id: "selection", source: "build(1)", selection: { startLine: 3, endLine: 3 } };
+  const pick = (editor, skip = []) => relatedCode(index, "fix this", "demo", "pkg/main",
+    [selection], new Set(skip), editor);
+  assert.equal(pick(selection)[0].id, "pkg/solver");
+  assert.equal(pick({ diagnostics: [{ line: 3 }] })[0].id, "pkg/solver");
+  assert.equal(pick(selection, ["pkg/solver"]).length, 0);
+  assert.equal(pick(undefined).length, 0);
+});

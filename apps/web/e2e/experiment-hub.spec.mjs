@@ -1,9 +1,9 @@
 import { test, expect } from "@playwright/test";
-test("one experiments window keeps filters and an unsent goal across views", async ({
+test("the inline experiments view keeps filters and an unsent goal across views", async ({
   page,
 }) => {
   await page.goto("/#model");
-  const hub = page.getByRole("dialog", { name: "Experiments" });
+  const hub = page.getByRole("region", { name: "Experiments" });
   const button = (name) => hub.getByRole("button", { name, exact: true });
   await page.getByRole("button", { name: "Experiments", exact: true }).click();
   await expect(button("Studies")).toHaveAttribute("aria-pressed", "true");
@@ -18,12 +18,24 @@ test("one experiments window keeps filters and an unsent goal across views", asy
   await page.setViewportSize({ width: 720, height: 580 });
   await button("Queue").click();
   await expect(goal).toHaveValue("Compare two circuits without submitting");
-  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await button("Submit study").click({ trial: true });
+  const rail = page.getByRole("navigation", { name: "Research workspace" });
+  const experiments = rail.getByRole("button", { name: "Experiments" });
+  await expect(experiments).toHaveAttribute("aria-current", "page");
+  await rail.getByRole("button", { name: "Editor", exact: true }).click();
+  await expect(hub).toBeHidden();
+  await experiments.click();
+  await expect(goal).toHaveValue("Compare two circuits without submitting");
   expect((await hub.boundingBox()).width).toBeLessThan(720);
   await page.keyboard.press("Escape");
   await expect(hub).toBeHidden();
-  await page.getByTitle("Open research queue").click();
+  await page
+    .getByRole("button", { name: "Command palette", exact: true })
+    .click();
+  await page
+    .getByRole("option", { name: "Research queue", exact: true })
+    .click();
   await expect(button("Tasks")).toHaveAttribute("aria-pressed", "true");
   await button("Close experiments").click();
 });
@@ -87,7 +99,7 @@ print(result.counts)
   await page.goto("/#model");
   const draft = page.getByLabel("Quantum model code editor", { exact: true });
   await draft.fill("# Keep my work");
-  const hub = page.getByRole("dialog", { name: "Experiments" });
+  const hub = page.getByRole("region", { name: "Experiments" });
   const button = (name) => page.getByRole("button", { name, exact: true });
   for (const [action, hash] of [
     ["View result", "jobs"],
@@ -110,13 +122,23 @@ print(result.counts)
       await page.getByLabel("Search Python runs").fill("Bell experiment");
       history = page.getByRole("region", { name: "Python runs" });
       const summary = history.locator(".fq-job-heading");
-      await expect(summary.getByRole("heading", { name: "Bell experiment" })).toBeVisible();
+      await expect(
+        summary.getByRole("heading", { name: "Bell experiment" }),
+      ).toBeVisible();
       await expect(summary.locator(".fq-job-status")).toHaveText("Completed");
-      await expect(summary.getByRole("button", { name: "Copy job ID" })).toBeVisible();
-      await expect(history.locator(".fq-job-metrics")).toContainText("Experiment files");
+      await expect(
+        summary.getByRole("button", { name: "Copy job ID" }),
+      ).toBeVisible();
+      await expect(history.locator(".fq-job-metrics")).toContainText(
+        "Experiment files",
+      );
       await page.evaluate(() => {
         Object.defineProperty(navigator, "clipboard", {
-          value: { writeText: async (text) => { window.copiedRunId = text; } },
+          value: {
+            writeText: async (text) => {
+              window.copiedRunId = text;
+            },
+          },
         });
       });
       await summary.getByRole("button", { name: "Copy job ID" }).click();

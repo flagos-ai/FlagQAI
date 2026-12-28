@@ -638,10 +638,10 @@ test("scripted Agent streams tools, survives lost receipt + refresh, and protect
       exact: true,
     }),
   ).toBeEnabled();
-  await expect(connectionDialog).toContainText("flagqai serve --port 4096");
+  await expect(connectionDialog).not.toContainText("flagqai serve --port 4096");
   await expect(
     connectionDialog.locator(".fq-agent-connection-technical"),
-  ).not.toHaveAttribute("open", "");
+  ).toHaveCount(0);
   expect(
     await connectionDialog.evaluate(
       (element) => getComputedStyle(element).outlineStyle,
@@ -651,10 +651,9 @@ test("scripted Agent streams tools, survives lost receipt + refresh, and protect
     path: testInfo.outputPath("agent-connection-dialog.png"),
     fullPage: true,
   });
-  await connectionDialog
-    .getByText("Connection details", { exact: true })
-    .click();
-  await expect(connectionDialog.locator("code")).toBeVisible();
+  await expect(
+    connectionDialog.locator(".fq-agent-connection-workspace"),
+  ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(connectionDialog).toHaveCount(0);
   await expect(connectionControl).toBeFocused();
@@ -1059,7 +1058,7 @@ test("workspace restores file view and folds; keyboard file search and save-and-
   await expect(newFileButton).toBeFocused();
   await expect(editor(page)).toHaveValue(helper);
   await newFileButton.click();
-  await pendingFile.fill("helper.py");
+  await pendingFile.fill("pending-network.py");
   let createRequests = 0;
   let releaseCreate;
   const createGate = new Promise((resolve) => {
@@ -1099,13 +1098,15 @@ test("workspace restores file view and folds; keyboard file search and save-and-
     await expect(
       page.locator(".fq-project-explorer").getByRole("alert"),
     ).toHaveText("File creation temporarily unavailable");
-    await expect(pendingFile).toHaveValue("helper.py");
+    await expect(pendingFile).toHaveValue("pending-network.py");
     await expect(pendingFile).not.toHaveAttribute("readonly");
     await expect(editor(page)).toHaveValue(helper);
   } finally {
     releaseCreate();
     await page.unroute(createRoute);
   }
+  await pendingFile.fill("helper.py");
+  await expect(page.getByRole("button", { name: "Create project file", exact: true })).toBeDisabled();
   await pendingFile.press("Enter");
   await expect(
     page.locator(".fq-project-explorer").getByRole("alert"),
@@ -1674,9 +1675,12 @@ test("workspace restores file view and folds; keyboard file search and save-and-
     exact: true,
   });
   await projectSearch.fill("helper");
-  await page
-    .getByRole("button", { name: "Change project", exact: true })
-    .click();
+  const changeProject = page.getByRole("button", { name: "Switch project", exact: true });
+  const chooseAnother = async () => {
+    await changeProject.click();
+    await page.getByRole("button", {name:"Open another project…", exact:true}).click();
+  };
+  await chooseAnother();
   await page.getByRole("button", { name: "Create new", exact: true }).click();
   await page
     .getByRole("textbox", { name: "Project directory", exact: true })
@@ -1685,16 +1689,12 @@ test("workspace restores file view and folds; keyboard file search and save-and-
     .getByRole("button", { name: "Create folder", exact: true })
     .click();
   await expect(pendingFile).toHaveCount(0);
-  await expect(projectSearch).toHaveValue("");
+  await expect(projectSearch).toHaveCount(0);
   await newFileButton.click();
   await expect(pendingFile).toHaveValue("");
   await pendingFile.press("Escape");
   await expect(newFileButton).toBeFocused();
-  const changeProject = page.getByRole("button", {
-    name: "Change project",
-    exact: true,
-  });
-  await changeProject.click();
+  await chooseAnother();
   const chooser = page.getByRole("dialog", {
     name: "Open local project",
     exact: true,
@@ -1713,7 +1713,9 @@ test("workspace restores file view and folds; keyboard file search and save-and-
     projectRequests++;
     const response = await route.fetch();
     await projectGate;
-    await route.fulfill({ response });
+    await route.fulfill({ response }).catch((error) => {
+      if (!route.request().failure()) throw error;
+    });
   });
   try {
     await chooser
@@ -1722,14 +1724,18 @@ test("workspace restores file view and folds; keyboard file search and save-and-
     await expect(
       chooser.getByRole("button", { name: "Opening…", exact: true }),
     ).toBeDisabled();
+    await expect.poll(() => projectRequests).toBe(1);
+    const canceled = page.waitForEvent("requestfailed", (req) =>
+      req.method() === "POST" && req.url().endsWith("/api/projects"),
+    );
     await directory.press("Escape");
+    await canceled;
     await expect(chooser).toHaveCount(0);
-    await changeProject.click();
+    await chooseAnother();
     await directory.fill("keep-this-folder");
     await expect(
-      chooser.getByRole("button", { name: "Waiting…", exact: true }),
-    ).toBeDisabled();
-    await directory.press("Enter");
+      chooser.getByRole("button", { name: "Open folder", exact: true }),
+    ).toBeEnabled();
     expect(projectRequests).toBe(1);
     releaseProject();
     await expect(
@@ -1755,7 +1761,7 @@ test("workspace restores file view and folds; keyboard file search and save-and-
     releaseProject();
     await page.unroute("**/api/projects");
   }
-  await changeProject.click();
+  await chooseAnother();
   let releaseOldFailure;
   const oldFailureGate = new Promise((resolve) => {
     releaseOldFailure = resolve;
@@ -1775,8 +1781,11 @@ test("workspace restores file view and folds; keyboard file search and save-and-
     await expect(
       chooser.getByRole("button", { name: "Opening…", exact: true }),
     ).toBeDisabled();
-    await directory.fill("newer-folder-choice");
+    await expect(directory).not.toBeEditable();
     releaseOldFailure();
+    await expect(chooser.getByRole("alert")).toBeVisible();
+    await expect(directory).toBeEditable();
+    await directory.fill("newer-folder-choice");
     await expect(
       chooser.getByRole("button", { name: "Open folder", exact: true }),
     ).toBeEnabled();
@@ -1878,7 +1887,7 @@ test("failed run → Agent repair → review and undo → changed SDK result rem
   const review = page.getByRole("dialog", {
     name: "Review Agent code changes",
   });
-  await expect(review).toContainText("You undid this Agent change");
+  await expect(review.getByRole("status")).toContainText("Agent change undone");
   await expect(review).not.toContainText("These changes have synced");
   await expect(review).not.toContainText(
     "You edited the code after synchronization",
@@ -2605,11 +2614,8 @@ test("Jobs prioritizes results, filters history and compares only explicitly sel
   await expect(
     results.getByRole("combobox", { name: "Saved measurement", exact: true }),
   ).toHaveCount(0);
-  const reading = distribution.locator(".fq-job-reading-note details");
-  await expect(reading).not.toHaveAttribute("open");
-  await reading.locator("summary").click();
-  await expect(reading).toContainText("Probabilities use all recorded counts");
-  await reading.locator("summary").click();
+  await expect(distribution.locator(".fq-job-order")).toBeVisible();
+  await expect(distribution.locator(".fq-job-reading-note details")).toHaveCount(0);
   expect(
     (await distribution.boundingBox()).y - (await results.boundingBox()).y,
   ).toBeLessThan(220);
@@ -2843,12 +2849,17 @@ fq.save("jobs_many_states.fqx", result.plan, result=result)
     results.getByRole("button", { name: "Previous", exact: true }),
   ).toBeDisabled();
   const count = record.job.result.counts["000000"];
-  await expect(
-    results.getByRole("button", {
-      name: `000000: ${count} shots, ${((count / 4096) * 100).toFixed(2)}%`,
-      exact: true,
-    }),
-  ).toBeVisible();
+  const bar = results.getByRole("button", {
+    name: `000000: ${count} shots, ${((count / 4096) * 100).toFixed(2)}%`,
+    exact: true,
+  });
+  await expect(bar).toBeVisible();
+  await bar.press("Enter");
+  await expect(bar).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Tab");
+  await expect(bar.locator(".fq-job-bar-tip")).toBeVisible();
+  await bar.press("Escape");
+  await expect(bar).toHaveAttribute("aria-pressed", "false");
   await results.getByRole("button", { name: "Next", exact: true }).click();
   await expect(results).toContainText("Showing 33–64 of 64 observed states");
   await expect(
@@ -2909,7 +2920,7 @@ fq.save("jobs_many_states.fqx", result.plan, result=result)
     .click();
   await expect(
     results.getByRole("group", { name: "Export formats", exact: true }),
-  ).toContainText("Search and pagination do not limit exports");
+  ).not.toContainText("Search and pagination do not limit exports");
   const csvDownload = page.waitForEvent("download");
   await results
     .getByRole("button", { name: "CSV · selected measurement", exact: true })
@@ -4405,7 +4416,7 @@ test("Execution separates common settings from advanced options without losing s
   const circuit = execution.locator(".ex-snapshot-name");
   await expect(circuit).toHaveAttribute("data-circuit-id", record.id);
   const source = execution.getByRole("region", { name: "Execution source" });
-  await expect(source).toContainText("current backend and run settings");
+  await expect(source.locator("summary")).toContainText("View circuit source");
   await expect(source).not.toContainText("synthesis constraints");
   expect((await settings.boundingBox()).height).toBeLessThan(170);
   await shots.fill("64");
@@ -4462,7 +4473,9 @@ test("Execution separates common settings from advanced options without losing s
   await expect(page).toHaveURL(/#program$/);
   await expect(circuit).toHaveAttribute("data-circuit-id", record.id);
   await expect(page.getByLabel("Execution circuit")).toHaveCount(0);
-  await expect(source).toContainText("this circuit’s OpenQASM");
+  await source.locator("summary").click();
+  await expect(source.locator("pre")).toHaveText(record.program.source);
+  await source.locator("summary").click();
   await expect(submit).toBeEnabled();
   const request = page.waitForRequest(
     (request) =>
@@ -5528,7 +5541,7 @@ test("QAOA Max-Cut reference: scripted Agent orchestration, real optimization, c
         .locator(".fq-environment-preparation")
         .first();
       await environmentDetails.locator("summary").click();
-      await expect(environmentDetails).toContainText("Nothing was installed");
+      await expect(environmentDetails.locator(".fq-reproduction-environment")).toBeVisible();
       await expect(environmentDetails).toContainText("Preparation commands");
       const environmentDownload = fresh.waitForEvent("download");
       await environmentDetails
@@ -5723,8 +5736,8 @@ test("QAOA Max-Cut reference: scripted Agent orchestration, real optimization, c
       expect(nativeRunReads).toBe(0);
       await fresh.unroute("**/api/python/runs/*");
       await expect(
-        fresh.locator(".fq-header-tools .fq-toolbar-menu"),
-      ).not.toHaveAttribute("open", "");
+        fresh.getByRole("dialog", { name: "Workspace settings" }),
+      ).toHaveCount(0);
       const explicitReplay = await runPython(fresh);
       expect(explicitReplay.source_hash).toBe(newer.program.origin.source_hash);
       expect(explicitReplay.id).not.toBe(full.id);
@@ -6511,8 +6524,11 @@ test("project chat restores its own native session, draft and GitHub identity", 
     return route.fulfill({ json });
   });
   await page.reload();
-  const switcher = page.getByLabel("Switch project", { exact: true });
-  await switcher.selectOption(a);
+  const switchProject = async name => {
+    await button("Switch project").click();
+    await page.locator(".fq-project-switch").getByRole("button", { name, exact: true }).click();
+  };
+  await switchProject("scope-a");
   const agent = button("FlagQAI Agent");
   if (await agent.getAttribute("aria-expanded") === "false") await agent.click();
   const input = page.getByRole("textbox", { name: "Message FlagQAI" });
@@ -6533,7 +6549,7 @@ test("project chat restores its own native session, draft and GitHub identity", 
   expect(first).toBeTruthy();
   await input.fill("Draft A");
   await choose("alice");
-  await switcher.selectOption(b);
+  await switchProject("scope-b");
   await expect(page.locator(".fq-agent-project")).toContainText("scope-b");
   await expect(input).toHaveValue("");
   await expect(connected).toHaveCount(0);
@@ -6543,7 +6559,7 @@ test("project chat restores its own native session, draft and GitHub identity", 
   expect(await session(b)).not.toEqual(first);
   await input.fill("Draft B");
   await choose("bob");
-  await switcher.selectOption(a);
+  await switchProject("scope-a");
   await expect(input).toHaveValue("Draft A");
   await expect(connected).toBeVisible();
   await expect(button("GitHub accounts")).toContainText("@alice");
@@ -6553,7 +6569,7 @@ test("project chat restores its own native session, draft and GitHub identity", 
   await page.reload();
   await expect(connected).toBeVisible();
   await expect(input).toHaveValue("Draft A");
-  await switcher.selectOption(b);
+  await switchProject("scope-b");
   await expect(page.locator(".fq-agent-project")).toContainText("scope-b");
   await expect(connected).toBeVisible();
   await expect(input).toHaveValue("Draft B");

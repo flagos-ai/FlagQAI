@@ -232,7 +232,7 @@ test("switching local projects restores unsaved files and review settings, ignor
   const second = { ...project, id: "b".repeat(32), path: "two", root: "/workspace/two" };
   let state = open(initial(), "main.py", "disk");
   state = reduce(state, { type: "edit", source: "first draft" });
-  state = { ...state, page: "jobs", shots: 128, seed: 7, jobName: "check",
+  state = { ...state, agentOpen: true, page: "jobs", shots: 128, seed: 7, jobName: "check",
     selectedJobId: "one", runHost: "jobs", pendingCircuitId: "old" };
   state = reduce(state, { type: "project-select", project: second });
   assert.equal(state.page, "model");
@@ -242,6 +242,7 @@ test("switching local projects restores unsaved files and review settings, ignor
   assert.equal(state.activeProjectTab, undefined);
   assert.equal(state.editorLink, undefined);
   assert.equal(state.shots, 2048);
+  state = reduce(state, { type: "agent", open: false });
   state = reduce(state, { type: "edit", source: "second draft" });
   state = reduce(state, { type: "project-select", project, refresh: true });
   assert.equal(state.project.id, second.id);
@@ -249,12 +250,14 @@ test("switching local projects restores unsaved files and review settings, ignor
   state = reduce(state, { type: "project-select", project });
   assert.equal(state.source, "first draft");
   assert.deepEqual(state.undo, ["disk"]);
+  assert.equal(state.agentOpen, true);
   assert.equal(state.selectedJobId, "one");
   assert.deepEqual([state.shots, state.seed, state.jobName], [128, 7, "check"]);
   assert.equal(state.activeProjectTab, file("main.py").id);
   assert.equal(state.execution, null);
   state = reduce(state, { type: "project-select", project: second });
   assert.equal(state.source, "second draft");
+  assert.equal(state.agentOpen, false);
 });
 
 test("identical OpenQASM in different projects keeps independent circuits and job ownership", async () => {
@@ -293,4 +296,46 @@ test("legacy tabs from another folder migrate with unsaved text and export as de
   const next = reduce(restored, { type: "project-select", project: second });
   assert.equal(next.source, "pending second");
   assert.equal(next.editorLink.project.id, "other");
+});
+
+test("editor groups follow focus without swapping sides and stay local to each project", () => {
+  let s = open(open(initial(), "left.py", "a"), "right.py", "b");
+  const left = file("left.py").id, right = file("right.py").id;
+  s = reduce(s, {type:"project-layout",layout:{pins:[left],split:{id:left,left:true,ratio:.4}}});
+  s = reduce(s, {type:"project-tab",id:left});
+  assert.deepEqual(s.editorLayout.split,{id:right,left:false,ratio:.4});
+  assert.deepEqual(s.editorLayout.recent,["left.py","right.py"]);
+  s = reduce(s, {type:"edit",source:"new left"});
+  s = reduce(s, {type:"project-select",project:{...project,id:"b".repeat(32),path:"other"}});
+  assert.equal(s.editorLayout?.split,undefined);
+  const storage = new Map();
+  persistWorkspace({setItem:(k,v) => storage.set(k,v)},s);
+  s = restoreWorkspace({getItem:k => storage.get(k)},"model");
+  s = reduce(s,{type:"project-select",project});
+  assert.deepEqual(s.editorLayout.split,{id:right,left:false,ratio:.4});
+  assert.deepEqual(s.editorLayout.pins,[left]);
+  assert.equal(s.source,"new left");
+  s = reduce(s,{type:"project-close-tab",id:right});
+  assert.equal(s.editorLayout.split,undefined);
+  assert.equal(s.editorLayout.closed[0].path,"right.py");
+  assert.equal(s.source,"new left");
+});
+
+test("groups keep siblings, close locally and merge when one side empties", () => {
+  let s = initial();
+  const [a,b,c,d] = ["a.py","b.py","c.py","d.py"].map(p => file(p).id);
+  for (const path of ["a.py","b.py","c.py","d.py"]) s = open(s,path,path);
+  s = reduce(s,{type:"project-layout",layout:{split:{id:b,left:true,ratio:.5,members:[a,b]}}});
+  s = reduce(s,{type:"project-tab",id:a});
+  assert.equal(s.editorLayout.split.id,d);
+  assert.deepEqual(s.editorLayout.split.members,[c,d]);
+  s = reduce(s,{type:"project-close-tab",id:d});
+  assert.equal(s.editorLayout.split.id,c);
+  assert.equal(s.activeProjectTab,a);
+  s = reduce(s,{type:"project-close-tab",id:a});
+  assert.equal(s.activeProjectTab,b);
+  assert.equal(s.editorLayout.split.id,c);
+  s = reduce(s,{type:"project-close-tab",id:c});
+  assert.equal(s.editorLayout.split,undefined);
+  assert.equal(s.activeProjectTab,b);
 });

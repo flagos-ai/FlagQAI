@@ -102,3 +102,13 @@ test("corrupt, unsupported, malformed and excessive backups are rejected as a wh
   ])
     assert.throws(() => backupDrafts(text));
 });
+
+test("backup limit counts the active source alongside saved models", () => {
+  const models = Array.from({ length: 1024 }, (_, i) => ({
+    name: String(i),
+    source: String(i),
+    language: "python",
+  }));
+  assert.equal(backupDrafts(encode({ models: models.slice(1) })).length, 1024);
+  assert.throws(() => backupDrafts(encode({ models })), /1024 distinct/);
+});

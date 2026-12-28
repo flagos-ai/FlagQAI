@@ -164,3 +164,12 @@ test("reopening an existing project file preserves tab order and independent dra
   state = reduce(state, { type: "project-tab", id: file("main.py").id });
   assert.equal(state.source, "unsaved main");
 });
+
+test("Quick Open ranks active and recent paths, then fuzzy filename matches", () => {
+  const files = ["a.py","lib/graph_solver.py","graph_service.py","main.py"].map(path=>({path}));
+  const list = query => findProjectFiles(files,query,"main.py",["main.py","lib/graph_solver.py"]).map(f=>f.path);
+  assert.deepEqual(list("").slice(0,2),["main.py","lib/graph_solver.py"]);
+  assert.deepEqual(list("gslv"),["lib/graph_solver.py"]);
+  assert.deepEqual(list("lib/"),["lib/graph_solver.py"]);
+  assert.deepEqual(list("gslvzzz"),[]);
+});

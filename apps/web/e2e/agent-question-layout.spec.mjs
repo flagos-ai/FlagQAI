@@ -57,7 +57,8 @@ test("question choices retain compact native controls and whole-row selection", 
     expect(geometry.overflow).toBeLessThanOrEqual(1);
   }
   const bell = card.getByRole("radio", { name: /贝尔态制备/ });
-  await card.getByText(/H \+ CNOT 制备/).click();
+  await expect(bell).toHaveAccessibleDescription(/H \+ CNOT 制备/);
+  await card.getByText(/贝尔态制备/).click();
   await expect(bell).toBeChecked();
   await expect(submit).toBeEnabled();
   await bell.focus();

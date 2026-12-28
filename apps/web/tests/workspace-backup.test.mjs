@@ -143,3 +143,15 @@ test("only the original unlinked Bell sample migrates to OpenQASM with a recover
   storage.setItem("fq-code", source + "// edit");
   assert.equal(restoreWorkspace(storage, "model").source, source + "// edit");
 });
+test("stale workspace writes cannot replace a newer draft, including retries",async()=>{
+ const {workspaceRevision}=await import("../src/state/persistence.ts");
+ const storage=memory();
+ const initial=restoreWorkspace(storage,"model");
+ persistWorkspace(storage,initial);
+ const a=workspaceRevision(storage),b=workspaceRevision(storage);
+ const earlier={...initial,source:"# earlier"};
+ assert.ok(persistWorkspace(storage,{...initial,source:"# later"},a).saved);
+ for(const next of [initial,earlier,earlier])assert.deepEqual(persistWorkspace(storage,next,b),{saved:false,reason:"conflict"});
+ assert.equal(restoreWorkspace(storage,"model").source,"# later");
+ assert.ok(persistWorkspace(storage,{...initial,source:"# latest"},a).saved);
+});

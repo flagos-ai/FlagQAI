@@ -1,3 +1,4 @@
+import { useDarkTheme } from "./workspace-actions.mjs";
 import { test, expect } from "@playwright/test";
 test.use({ locale: "en-US" });
 
@@ -167,7 +168,7 @@ test("QUAFU history in Jobs is opt-in, account scoped and read-only", async ({
   ).toHaveCount(2);
   await expect(page.getByText(/Hard quota/)).toHaveCount(0);
   await page.screenshot({ path: info.outputPath("hardware.png") });
-  await button("Switch to dark theme").click();
+  await useDarkTheme(page);
   await page.setViewportSize({ width: 1024, height: 650 });
   await expect(summary.getByRole("button", { name: "Copy job ID" })).toBeInViewport();
   await expect(summary).toHaveJSProperty("scrollWidth", await summary.evaluate((el) => el.clientWidth));
