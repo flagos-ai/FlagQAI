@@ -134,6 +134,7 @@ export function PythonConsole({
   );
   const copyStatus =
     copyResult?.id === run?.id ? copyResult?.status : undefined;
+  const idle = feedback.label === "Ready";
   const outputText = pythonOutputText(run);
   const copyOutput = async () => {
     if (!run || !outputText) return;
@@ -240,7 +241,7 @@ export function PythonConsole({
               <UIIcon name={compact ? "expand" : "restore"} size={14} />
             </button>
           )}
-          {!showCompilation && (
+          {!showCompilation && !idle && (
             <>
               <button
                 className="fq-console-icon"
@@ -677,23 +678,16 @@ export function PythonConsole({
                 {log.text}
               </span>
             ))
-          ) : (
+          ) : !idle ? (
             <span className="muted">{tr(feedback.message)}</span>
-          )}
+          ) : null}
           {run?.truncated && <span>\nOutput truncated at 64 KiB.</span>}
           {run?.error && <span className="stderr">{"\n" + run.error}</span>}
         </pre>
         {run?.status === "completed" &&
           run.collection_status === "completed" &&
           !run.experiments?.length &&
-          !run.artifact && (
-            <p>
-              No .fqx files were saved by this run. Use fq.save("bell.fqx",
-              result.plan, result=result) to display a circuit and results here.
-              You can also import an existing .fqx file; it will be labeled as a
-              separate import.
-            </p>
-          )}
+          !run.artifact && <p>No .fqx files were saved by this run.</p>}
         {run?.artifact?.statevector && (
           <details>
             <summary>

@@ -89,10 +89,6 @@ export function Reproduction({
   return (
     <section className="fq-reproduction" aria-label="Reproduction verification">
       <h3>Verify reproduction</h3>
-      <p>
-        Check the configured runtime, then explicitly run this archived source
-        in an independent task. Your editor and chat drafts stay unchanged.
-      </p>
       <button
         disabled={busy || pending}
         onClick={() => void act(() => reproductionAPI.check(runId, packageId))}
@@ -166,11 +162,6 @@ export function Reproduction({
                   ))}
                 </ul>
               )}
-              <p>
-                Inspection only. Nothing was installed and no archived source
-                was run. Preparation commands are for manual review and
-                execution in a separate environment.
-              </p>
               <dl className="fq-reproduction-environment">
                 <dt>Platform</dt>
                 <dd>

@@ -15,7 +15,7 @@ export function Modal({
   label?: string;
   labelledBy?: string;
   visible?: boolean;
-  initialFocus?: React.RefObject<HTMLInputElement | null>;
+  initialFocus?: React.RefObject<HTMLElement | null>;
   layout?: "standard" | "flush";
 }) {
   const dialog = useRef<HTMLDialogElement>(null),
@@ -60,6 +60,7 @@ export function Modal({
         outsidePress.current = false;
       }}
       onCancel={(event) => {
+        event.stopPropagation();
         event.preventDefault();
         onClose();
       }}

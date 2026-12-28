@@ -212,11 +212,6 @@ export function ResearchRecord({
             </span>
             <span>Model cost: unrecorded</span>
           </div>
-          <p className="fq-research-note">
-            Compute includes search, replay and failed attempts with recorded
-            durations. Monetary cost and a global optimization guarantee cannot
-            be inferred from these records.
-          </p>
           {record.notices.map((notice) => (
             <p role="status" key={notice}>
               {notice}
@@ -378,10 +373,6 @@ export function ResearchRecord({
                     {s.backend} · SDK{" "}
                     {s.records[1].program.experiment!.producer_version}.
                   </p>
-                  <p>
-                    These checks cover saved evidence; read the original request
-                    for any additional acceptance criteria.
-                  </p>
                   <div className="fq-research-actions">
                     <button
                       disabled={busy || entry.id === record.root || !root}
@@ -482,11 +473,6 @@ export function ResearchRecord({
                       >
                         Open source in editor
                       </button>
-                      <p>
-                        Your current draft is retained in My models. Opening
-                        source does not run it; use Run Python in the editor or
-                        the explicit reproduction action below.
-                      </p>
                     </details>
                   )}
                   {s && (
@@ -540,11 +526,6 @@ export function ResearchRecord({
               )}
             </section>
           )}
-          <p className="fq-research-note">
-            The JSON record contains source snapshots and artifact references.
-            Download the original .fqx archives separately for offline
-            reproduction.
-          </p>
           <footer>
             <button
               disabled={busy}

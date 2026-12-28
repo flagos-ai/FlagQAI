@@ -242,9 +242,6 @@ export function ResearchCenter({
                 ) : (
                   folder === "Studies" && (
                     <>
-                      <p>
-                        {tr("Set a research goal, choose an Agent and track each round here.")}
-                      </p>
                       <button className="primary" onClick={start}>
                         {tr("New study")}
                       </button>
@@ -524,17 +521,11 @@ function Detail({
                 aria-label="Research request"
                 placeholder="Describe a new branch…"
                 maxLength={2000}
+                aria-description={`Shares recorded code, diagnostics and measurements with ${entry.backend}.`}
                 rows={text ? 5 : 2}
                 value={text}
                 onChange={(e) => write(e.target.value)}
               />
-              <small>
-                Sends your request, recorded code, diagnostics and measurements
-                to {entry.backend}.{" "}
-                {mode === "ask"
-                  ? "Analysis only."
-                  : "Runs a separate experiment."}
-              </small>
               <div className="rc-actions">
                 <button
                   className="primary"

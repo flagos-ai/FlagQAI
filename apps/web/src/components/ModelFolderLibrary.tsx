@@ -1,6 +1,6 @@
 import { useLocale } from "./Locale";
 import { pythonStyleLabels, validPythonStyle } from "../state/python-style";
-import { useState } from "react";
+import { useRef, useState, useId } from "react";
 import type { Model, WorkspaceAction } from "../contracts/quantum-workspace";
 import {
   defaultModelFolders,
@@ -40,6 +40,9 @@ export function ModelFolderLibrary({
     }
   });
   const [editing, setEditing] = useState<{ model?: Model; path: string }>();
+  const origin = useRef<HTMLElement | null>(null);
+  const entry = useRef<HTMLInputElement>(null);
+  const errorId = useId();
   const [error, setError] = useState("");
   const options = new Set(defaultModelFolders);
   const collect = (nodes: ModelFolderNode[]) =>
@@ -48,7 +51,12 @@ export function ModelFolderLibrary({
       collect(node.children);
     });
   collect(paths);
-  const edit = (model?: Model) => {
+  const dismiss = () => {
+    setEditing(undefined);
+    origin.current?.focus({ preventScroll: true });
+  };
+  const edit = (trigger: HTMLButtonElement, model?: Model) => {
+    origin.current = trigger;
     setEditing({ model, path: model ? modelFolder(model) : "" });
     setError("");
   };
@@ -106,26 +114,19 @@ export function ModelFolderLibrary({
                     <button
                       className="fq-library-card"
                       onClick={() => onSelect(model)}
-                      title={model.name}
+                      title={`${model.name} · ${model.language === "python" ? "Python" : "OpenQASM"}${style ? " · " + pythonStyleLabels[style] : ""}${model.reviewOrigin ? " · Reviewed snapshot" : ""}`}
                     >
                       <span className="fq-library-title">
                         <UIIcon name="file" size={14} />
                         <span>{model.name}</span>
                       </span>
-                      <small
-                        title={`${model.language === "python" ? "Python" : "OpenQASM"}${model.reviewOrigin ? " · Reviewed snapshot" : ""}`}
-                      >
-                        {model.language === "python" ? "Python" : "OpenQASM"}
-                        {style ? ` · ${pythonStyleLabels[style]}` : ""}
-                        {model.reviewOrigin ? " · Reviewed snapshot" : ""}
-                      </small>
                     </button>
                     <button
                       className="fq-control-icon fq-model-folder-move"
-                      aria-label="Move to folder"
+                      aria-label={cn ? "移动到文件夹" : "Move to folder"}
                       aria-description={model.name}
-                      title="Move to folder"
-                      onClick={() => edit(model)}
+                      title={cn ? "移动到文件夹" : "Move to folder"}
+                      onClick={(e) => edit(e.currentTarget, model)}
                     >
                       <UIIcon name="tree" size={14} />
                     </button>
@@ -133,7 +134,9 @@ export function ModelFolderLibrary({
                 );
               })}
               {!node.count && !node.children.length && (
-                <small className="fq-model-folder-empty">No models</small>
+                <small className="fq-model-folder-empty">
+                  {cn ? "暂无模型" : "No models"}
+                </small>
               )}
             </div>
           )}
@@ -141,15 +144,22 @@ export function ModelFolderLibrary({
       );
     });
   return (
-    <section className="fq-model-library-group" aria-label="My models">
+    <section
+      className="fq-model-library-group"
+      aria-label={cn ? "我的模型" : "My models"}
+    >
       <div className="fq-model-folders-heading">
         <strong>
           {cn ? "模型" : "Models"} <small>{models.length}</small>
         </strong>
         <button
-          aria-label="New model folder"
-          title="New folder; use / for nested folders"
-          onClick={() => edit()}
+          aria-label={cn ? "新建模型文件夹" : "New model folder"}
+          title={
+            cn
+              ? "新建文件夹，用 / 分隔层级"
+              : "New folder; use / for nested folders"
+          }
+          onClick={(e) => edit(e.currentTarget)}
         >
           <UIIcon name="plus" size={14} />
           <span>{cn ? "新建文件夹" : "New folder"}</span>
@@ -158,13 +168,35 @@ export function ModelFolderLibrary({
       {editing && (
         <form
           className="fq-model-folder-form"
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) {
+              if (event.key === "Enter") event.preventDefault();
+              return;
+            }
+            if (event.key === "Escape") {
+              event.preventDefault();
+              event.stopPropagation();
+              dismiss();
+            }
+          }}
           onSubmit={(event) => {
             event.preventDefault();
             const path = normalizeModelFolder(editing.path);
             if (!path) {
               setError(
-                "Use 1–8 folder names separated by /; no . or .. segments.",
+                cn
+                  ? "请输入 1 至 8 层文件夹名，用 / 分隔，不能使用 . 或 ..。"
+                  : "Use 1–8 folder names separated by /. Avoid . or .. segments.",
               );
+              return;
+            }
+            if (!editing.model && options.has(path)) {
+              setError(
+                cn
+                  ? "文件夹已存在，请更改名称。"
+                  : "Folder already exists. Choose another name.",
+              );
+              entry.current?.select();
               return;
             }
             dispatch(
@@ -181,32 +213,73 @@ export function ModelFolderLibrary({
                 (item) => path !== item && !path.startsWith(item + "/"),
               ),
             );
-            setEditing(undefined);
+            dismiss();
           }}
         >
           <label>
-            {editing.model ? `Move ${editing.model.name}` : "New folder"}
+            {editing.model
+              ? (cn ? "移动 " : "Move ") + editing.model.name
+              : cn
+                ? "新建文件夹"
+                : "New folder"}
             <input
               autoFocus
-              aria-label="Model folder path"
-              list="fq-model-folder-paths"
+              aria-label={cn ? "模型文件夹路径" : "Model folder path"}
+              ref={entry}
+              aria-invalid={!!error}
+              aria-describedby={error ? errorId : undefined}
+              onFocus={(e) => e.target.select()}
+              autoComplete="off"
               maxLength={240}
               placeholder="Research / QAOA"
               value={editing.path}
-              onChange={(event) =>
-                setEditing({ ...editing, path: event.target.value })
-              }
+              onChange={(event) => {
+                setError("");
+                setEditing({ ...editing, path: event.target.value });
+              }}
             />
           </label>
-          <datalist id="fq-model-folder-paths">
-            {[...options].map((path) => (
-              <option key={path} value={path} />
-            ))}
-          </datalist>
-          {error && <small role="alert">{error}</small>}
+          {editing.model && (
+            <section
+              className="fq-move-targets"
+              aria-label={cn ? "目标文件夹" : "Destination folders"}
+            >
+              {[...options].map((path) => (
+                <button
+                  type="button"
+                  key={path}
+                  title={path}
+                  aria-pressed={editing.path === path}
+                  onClick={() => {
+                    setError("");
+                    setEditing({ ...editing, path });
+                  }}
+                >
+                  <UIIcon name="folder" size={14} />
+                  <span>{path}</span>
+                  {editing.path === path && <UIIcon name="check" size={13} />}
+                </button>
+              ))}
+            </section>
+          )}
+          {error && (
+            <small id={errorId} role="alert">
+              {error}
+            </small>
+          )}
           <div>
-            <button type="submit">{editing.model ? "Move" : "Create"}</button>
-            <button type="button" onClick={() => setEditing(undefined)}>
+            <button
+              type="submit"
+              disabled={
+                !editing.path.trim() ||
+                (!!editing.model &&
+                  normalizeModelFolder(editing.path) ===
+                    modelFolder(editing.model))
+              }
+            >
+              {editing.model ? (cn ? "移动" : "Move") : cn ? "创建" : "Create"}
+            </button>
+            <button type="button" onClick={dismiss}>
               {tr("Cancel")}
             </button>
           </div>
@@ -216,11 +289,6 @@ export function ModelFolderLibrary({
         <div className="fq-model-empty">
           <UIIcon name="folder" size={24} />
           <strong>{cn ? "暂无模型" : "No saved models"}</strong>
-          <span>
-            {cn
-              ? "保存编辑器中的模型后，会在这里显示。"
-              : "Save a model in the editor to see it here."}
-          </span>
         </div>
       )}
       {render(tree)}

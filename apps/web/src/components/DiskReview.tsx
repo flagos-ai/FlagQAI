@@ -1,7 +1,6 @@
 import { useLocale } from "./Locale";
 import { ChangeBlocks } from "./ChangeBlocks";
 import { useMemo, useState } from "react";
-import { Modal } from "./Modal";
 import { CloseButton } from "./CloseButton";
 import { CodeDiff } from "./CodeDiff";
 import { reviewBlocks, selectedSource } from "../state/code-diff";
@@ -35,21 +34,25 @@ function FileReview({
   const complete = decided === diff.blocks.length && decided > 0;
   return (
     <>
-      <div className="dr-title">
-        <strong title={file.path}>{file.path}</strong>
-        <select
-          aria-label="Version history"
-          value={version}
-          onChange={(e) => setVersion(e.target.value)}
-        >
-          <option value="">Current · {file.revision.slice(0, 8)}</option>
-          {history.map((v) => (
-            <option key={v.revision} value={v.revision}>
-              {new Date(v.stamp).toLocaleString()} · {v.revision.slice(0, 8)}
-            </option>
-          ))}
-        </select>
-      </div>
+      {(pending(file) || history.length > 0) && (
+        <div className="dr-title">
+          <strong title={file.path}>{file.path}</strong>
+          {!!history.length && (
+            <select
+              aria-label="Version history"
+              value={version}
+              onChange={(e) => setVersion(e.target.value)}
+            >
+              <option value="">Current · {file.revision.slice(0, 8)}</option>
+              {history.map((v) => (
+                <option key={v.revision} value={v.revision}>
+                  {new Date(v.stamp).toLocaleString()} · {v.revision.slice(0, 8)}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+      )}
       <section className="dr-diff">
         {past ? (
           <CodeDiff
@@ -64,87 +67,87 @@ function FileReview({
         ) : (
           <div className="dr-empty">
             <strong>No pending edits</strong>
-            <p>
-              {history.length
-                ? "Select a previous version to compare or restore."
-                : "Watching this file for changes."}
-            </p>
           </div>
         )}
       </section>
-      <footer>
-        {past ? (
-          <>
-            <span>
-              Restore replaces this disk file. Your draft stays local.
-            </span>
-            <button
-              disabled={jobs.busy}
-              onClick={() =>
-                void jobs.apply([file], { restore: past.revision })
-              }
-            >
-              Restore version
-            </button>
-          </>
-        ) : pending(file) ? (
-          <>
-            <span>
-              {decided}/{diff.blocks.length} decided
-            </span>
-            <button
-              disabled={jobs.busy}
-              onClick={() => void jobs.apply([file], { decision: "reject" })}
-            >
-              Reject file
-            </button>
-            <button
-              disabled={jobs.busy}
-              onClick={() => void jobs.apply([file], { decision: "accept" })}
-            >
-              Accept file
-            </button>
-            <button
-              disabled={!complete || jobs.busy}
-              className="primary"
-              onClick={() =>
-                void jobs.apply([file], {
-                  source: selectedSource(diff, choices),
-                })
-              }
-            >
-              Apply choices
-            </button>
-          </>
-        ) : (
-          <span>
-            {history.length} previous versions · up to 40 recent snapshots plus
-            the review base
-          </span>
-        )}
-      </footer>
+      {(past || pending(file)) && (
+        <footer>
+          {past ? (
+            <>
+              <button
+                title="Replaces the disk file and keeps your local draft"
+                disabled={jobs.busy}
+                onClick={() =>
+                  void jobs.apply([file], { restore: past.revision })
+                }
+              >
+                Restore version
+              </button>
+            </>
+          ) : (
+            <>
+              <span>
+                {decided}/{diff.blocks.length} decided
+              </span>
+              <button
+                disabled={jobs.busy}
+                onClick={() => void jobs.apply([file], { decision: "reject" })}
+              >
+                Reject file
+              </button>
+              <button
+                disabled={jobs.busy}
+                onClick={() => void jobs.apply([file], { decision: "accept" })}
+              >
+                Accept file
+              </button>
+              <button
+                disabled={!complete || jobs.busy}
+                className="primary"
+                onClick={() =>
+                  void jobs.apply([file], {
+                    source: selectedSource(diff, choices),
+                  })
+                }
+              >
+                Apply choices
+              </button>
+            </>
+          )}
+        </footer>
+      )}
     </>
   );
 }
 
-export function DiskReview({ jobs }: { jobs: DiskReviews }) {
-  const { t: tr } = useLocale();
+export function DiskReview({ jobs, onAgentTurn }: {
+  jobs: DiskReviews;
+  onAgentTurn?: () => void;
+}) {
+  const { t: tr, chinese: cn } = useLocale();
   const f = jobs.current;
+  const files = [...jobs.changes, ...jobs.files.filter((x) => !pending(x))];
+  const basename = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+  const names = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const file of files) {
+    const name = basename(file.path);
+    if (names.has(name)) duplicates.add(name);
+    names.add(name);
+  }
   const [selections, remember] = useState<Record<string, Choices>>({});
   const key = f ? f.id + ":" + f.generation : "";
   const [confirm, setConfirm] = useState("");
   const batch = jobs.changes.map((t) => t.id + ":" + t.generation).join("|");
   return (
-    <Modal
-      layout="flush"
-      label="Review disk changes"
-      className="fq-disk-review"
-      onClose={jobs.close}
-    >
+    <section className="fq-disk-review" aria-label="Review disk changes">
       <header>
-        <h2>
-          {tr("Changes")} <small>{jobs.changes.length} pending</small>
-        </h2>
+        <h2>{tr("Changes")}</h2>
+        {onAgentTurn && (
+          <button disabled={jobs.busy} onClick={onAgentTurn}>
+            {cn ? "Agent 更改" : "Agent changes"}
+          </button>
+        )}
         {jobs.changes.length > 1 && (
           <>
             <button
@@ -169,14 +172,14 @@ export function DiskReview({ jobs }: { jobs: DiskReviews }) {
         )}
         <CloseButton label="Close file review" onClick={jobs.close} />
       </header>
-      <div className="dr-alert" role={jobs.error ? "alert" : "status"}>
-        {jobs.error ||
-          jobs.notice ||
-          "Review external edits on disk. Reject restores the previous code. Unsaved drafts stay in the editor."}
-      </div>
+      {(jobs.error || jobs.notice) && (
+        <div className="dr-alert" role={jobs.error ? "alert" : "status"}>
+          {jobs.error || jobs.notice}
+        </div>
+      )}
       <div className="dr-grid">
         <aside>
-          {[...jobs.changes, ...jobs.files.filter((x) => !pending(x))].map(
+          {files.map(
             (x) => (
               <button
                 key={x.id}
@@ -184,8 +187,8 @@ export function DiskReview({ jobs }: { jobs: DiskReviews }) {
                 aria-current={f?.id === x.id}
                 onClick={() => jobs.select(x.id)}
               >
-                <span>{pending(x) ? "●" : " "}</span>
-                {x.path}
+                {pending(x) && <span>●</span>}
+                <bdi>{duplicates.has(basename(x.path)) ? x.path : basename(x.path)}</bdi>
                 {selections[x.id + ":" + x.generation] &&
                   " · " +
                     Object.keys(selections[x.id + ":" + x.generation]).length +
@@ -210,6 +213,6 @@ export function DiskReview({ jobs }: { jobs: DiskReviews }) {
           )}
         </div>
       </div>
-    </Modal>
+    </section>
   );
 }

@@ -75,9 +75,6 @@ export function SavedStateResult({
           {distribution.threshold}
         </span>
       </div>
-      <p className="fq-state-note">
-        From the complete saved state · qubit order: q0 first
-      </p>
       {distribution.support_size === 0 && (
         <p className="fq-state-note">
           No basis states exceed the display threshold.

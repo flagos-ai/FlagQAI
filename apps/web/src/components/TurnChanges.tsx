@@ -50,7 +50,8 @@ export function TurnChanges({
   changes: ReturnType<typeof useTurnChanges>;
   blocked: boolean;
 }) {
-  const { t: tr } = useLocale();
+  const { t: tr, chinese: cn } = useLocale();
+  const [confirming, confirm] = useState(false);
   const project = state.project!;
   const params = { session: changes.session, message: changes.open };
   const [review, setReview] = useState<Review>();
@@ -58,9 +59,27 @@ export function TurnChanges({
   const [choices, set] = useState<Record<number, boolean>[]>([]);
   const [busy, wait] = useState(false);
   const [error, fail] = useState("");
+  const drafts = changes.drafts.current;
   function show(data: Review) {
+    const saved = data.status === "review" && drafts.get(params.message);
+    if (data.status !== "review") drafts.delete(params.message);
     setReview(data);
-    set(data.changes.map((_, i) => ({ ...data.picks?.[i] })));
+    if (saved) select(saved.index);
+    set(saved ? saved.choices : data.changes.map((_, i) => ({ ...data.picks?.[i] })));
+  }
+  function remember(next: Record<number, boolean>[], active = index) {
+    if (review?.status === "review") {
+      drafts.set(params.message, { index: active, choices: next });
+      for (const key of drafts.keys())
+        if (!changes.turns.some((turn) => turn.message === key)) drafts.delete(key);
+    }
+    select(active);
+    set(next);
+  }
+  function chooseFile(keep: boolean) {
+    const all = file.ranges.every((_, j) => choices[index][j] === keep);
+    const next = all ? {} : Object.fromEntries(file.ranges.map((_, j) => [j, keep]));
+    remember(choices.map((c, i) => i === index ? next : c));
   }
   useEffect(() => {
     let stale = false;
@@ -101,13 +120,7 @@ export function TurnChanges({
   );
   async function apply(restore: boolean) {
     if (!review || locked) return;
-    if (
-      restore &&
-      !window.confirm(
-        "Restore all changed project files to their contents before this turn? Files created during this turn will be removed.",
-      )
-    )
-      return;
+    confirm(false);
     wait(true);
     fail("");
     try {
@@ -143,16 +156,18 @@ export function TurnChanges({
   return (
     <section className="fq-task-editor turn-review" aria-label="Chat changes">
       <header>
-        <strong>{tr("Changes")}</strong>
+        <strong title={project.name}>{tr("Changes")}</strong>
         <select
           aria-label="Chat turn"
-          disabled={busy}
+          disabled={busy || confirming}
           value={changes.open}
           onChange={(e) => changes.setOpen(e.target.value)}
         >
           {changes.turns.map((t) => (
             <option key={t.message} value={t.message}>
-              {new Date(t.stamp).toLocaleString()} · {t.status}
+              {new Date(t.stamp).toLocaleString()} · {cn
+                ? t.status === "review" ? "待审阅" : t.status === "restored" ? "已还原" : "已审阅"
+                : t.status}
             </option>
           ))}
         </select>
@@ -161,31 +176,50 @@ export function TurnChanges({
           {tr("Close")}
         </button>
       </header>
-      <div className="te-file-meta">
-        {project.name} · Python &amp; QASM · Disk changes during this turn,
-        including other edits. Already written.
-      </div>
+      {!review && !error && <div role="status">{cn ? "加载中…" : "Loading…"}</div>}
       {file && (
         <>
-          <nav>
-            {files.map((f, i) => (
-              <div key={f.path} className="te-tab" data-active={i === index}>
-                <button
-                  title={f.path}
-                  aria-pressed={index === i}
-                  onClick={() => select(i)}
-                >
-                  {f.before === null
-                    ? "New · "
-                    : f.after === null
-                      ? "Deleted · "
-                      : ""}
-                  {f.path}
-                </button>
-                <Counts files={[f]} />
+          <div className="turn-files">
+            <nav aria-label={cn ? "更改的文件" : "Changed files"}>
+              {files.map((f, i) => (
+                <div key={f.path} className="te-tab" data-active={i === index}>
+                  <button
+                    title={f.path}
+                    aria-pressed={index === i}
+                    onClick={() => remember(choices, i)}
+                  >
+                    {f.before === null
+                      ? cn ? "新增 · " : "New · "
+                      : f.after === null
+                        ? cn ? "删除 · " : "Deleted · "
+                        : ""}
+                    {f.path}
+                  </button>
+                  <Counts files={[f]} />
+                  {editable && Object.keys(choices[i]).length > 0 && (
+                    <span className="turn-progress" aria-label={cn ? "已审阅" : "Reviewed"}>
+                      {Object.keys(choices[i]).length}/{f.ranges.length}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </nav>
+            {editable && (
+              <div className="turn-file-actions" role="group" aria-label={file.path}>
+                {[false, true].map((keep) => (
+                  <button
+                    key={String(keep)}
+                    disabled={busy || confirming}
+                    aria-pressed={file.ranges.every((_, j) => choices[index][j] === keep)}
+                    title={file.path}
+                    onClick={() => chooseFile(keep)}
+                  >
+                    {keep ? (cn ? "接受文件" : "Accept file") : (cn ? "拒绝文件" : "Reject file")}
+                  </button>
+                ))}
               </div>
-            ))}
-          </nav>
+            )}
+          </div>
           {impact.length > 0 && (
             <details
               className="turn-impact"
@@ -195,8 +229,8 @@ export function TurnChanges({
                   i.status === "Definition removed",
               )}
             >
-              <summary>
-                Related calls · {impact.length} · Static analysis, tests not run
+              <summary title={cn ? "静态分析，未运行测试" : "Static analysis, tests not run"}>
+                {cn ? "相关调用" : "Related calls"} · {impact.length}
                 {sourceIndex.loading ||
                 sourceIndex.missing ||
                 project.truncated ||
@@ -213,9 +247,10 @@ export function TurnChanges({
             </details>
           )}
           <div className="te-source" key={file.path}>
-            <fieldset disabled={busy || !editable}>
+            <fieldset disabled={busy || confirming}>
               <ChangeBlocks
                 inline
+                readOnly={!editable}
                 diff={reviewBlocks(
                   file.before ?? "",
                   file.after ?? "",
@@ -223,38 +258,57 @@ export function TurnChanges({
                 )}
                 choices={choices[index] ?? {}}
                 setChoices={(next) =>
-                  set(choices.map((c, i) => (i === index ? next : c)))
+                  remember(choices.map((c, i) => (i === index ? next : c)))
                 }
               />
             </fieldset>
           </div>
-          <footer>
-            <span>
-              {dirty
-                ? "Save or resolve open drafts first."
-                : blocked
-                  ? "Wait for the current turn to finish."
-                  : editable
-                    ? pending + " undecided · Unmarked edits will be kept."
-                    : review?.status === "restored"
-                      ? "Restored · Original diff"
-                      : "Reviewed · Original diff"}
-            </span>
-            {review?.status !== "restored" && (
-              <button disabled={locked} onClick={() => void apply(true)}>
-                Restore turn
-              </button>
-            )}
-            {editable && (
-              <button
-                className="primary"
-                disabled={locked}
-                onClick={() => void apply(false)}
-              >
-                {choices.some((c) => Object.values(c).includes(false))
-                  ? "Apply decisions"
-                  : "Keep all"}
-              </button>
+          <footer onKeyDown={(e) => {
+            if (confirming && e.key === "Escape") {
+              e.stopPropagation();
+              confirm(false);
+            }
+          }}>
+            {confirming ? (
+              <>
+                <span role="alert">
+                  {cn
+                    ? `还原本轮的 ${files.length} 个文件？本轮新增的文件将被删除。`
+                    : `Restore all ${files.length} files? Files created during this turn will be removed.`}
+                </span>
+                <button autoFocus onClick={() => confirm(false)}>{tr("Cancel")}</button>
+                <button disabled={locked} onClick={() => void apply(true)}>
+                  {cn ? "还原文件" : "Restore files"}
+                </button>
+              </>
+            ) : (
+              <>
+                <span role="status">
+                  {dirty
+                    ? (cn ? "请先处理草稿" : "Resolve draft") + " · " + tabs.find(projectDirty)?.path
+                    : blocked
+                      ? cn ? "等待本轮结束" : "Waiting for turn to finish"
+                      : editable
+                        ? pending
+                          ? cn ? `将保留 ${pending} 处未决定的更改` : `${pending} undecided · Kept by default`
+                          : cn ? "已审阅全部更改" : "All changes reviewed"
+                        : review?.status === "restored"
+                          ? cn ? "已还原 · 原始差异" : "Restored · Original diff"
+                          : cn ? "已审阅 · 原始差异" : "Reviewed · Original diff"}
+                </span>
+                {review?.status !== "restored" && (
+                  <button disabled={locked} onClick={() => confirm(true)}>
+                    {cn ? "还原本轮" : "Restore turn"}
+                  </button>
+                )}
+                {editable && (
+                  <button className="primary" disabled={locked} onClick={() => void apply(false)}>
+                    {choices.some((c) => Object.values(c).includes(false))
+                      ? cn ? "应用决定" : "Apply decisions"
+                      : cn ? "保留全部" : "Keep all"}
+                  </button>
+                )}
+              </>
             )}
           </footer>
         </>

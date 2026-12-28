@@ -1,3 +1,4 @@
+import { needsProvider, type StartupIssue } from "../state/agent-startup";
 import { useTurnChanges } from "./useTurnChanges";
 import {
   changeMode,
@@ -74,13 +75,24 @@ function stored(project?: string): Reference | null {
 }
 const message = (error: unknown) =>
   error instanceof Error ? error.message : "Agent request failed.";
+// Recovery uses the original backend. Only new chats need a provider check.
+const checkBackend = async (item: BackendResource, signal: AbortSignal) => {
+  const { auth, loginInSession } = item.detection;
+  if (loginInSession || auth === "ok" || (item.id !== "dsh" && auth !== "missing")) return false;
+  // Some installations use native credentials without a provider manager.
+  const providers = await harnessClient.listProviders({ backendId: item.id, signal })
+    .catch(() => undefined);
+  if (signal.aborted) throw signal.reason;
+  return needsProvider(item, providers);
+};
+
 export function useAgentConversation(project?: string, panelOpen = false) {
   const deliveryKey = projectAgentKey(DELIVERY_KEY, project);
   const [owner, setOwner] = useState(project);
   const [view, setView] = useState(emptyAgentView),
     [attached, setSession] = useState<SessionResource | null>(null),
     [backends, setBackends] = useState<BackendResource[]>([]),
-    [catalog, setCatalog] = useState<SessionCatalogResource[]>([]),
+    [startupIssue, setStartupIssue] = useState<StartupIssue>(),
     [cwd, setCwd] = useState(""),
     [backend, setBackend] = useState("dsh");
   // Do not expose a previous session during the render before effects run.
@@ -144,6 +156,7 @@ export function useAgentConversation(project?: string, panelOpen = false) {
     cursor.current = 0;
     setView(emptyAgentView());
     setCompactionNotice("");
+    setStartupIssue(undefined);
     setSession(resource);
     setBackend(resource.backendId);
     remember(resource, project);
@@ -247,6 +260,7 @@ export function useAgentConversation(project?: string, panelOpen = false) {
             stream.current = null;
             // The native service may have restarted. Rebind the same durable
             // conversation through connect(), never create another task.
+            setStartupIssue("resume");
             setPhase(problem.status === 404 ? "offline" : "ready");
             return;
           }
@@ -273,28 +287,28 @@ export function useAgentConversation(project?: string, panelOpen = false) {
       const ticket = ++generation.current;
       setBusy(true);
       if (!quiet) setError("");
+      const signal = AbortSignal.timeout(8000);
+      let issue: StartupIssue = "workspace";
       try {
-        const config = await workspaceAgentConfig();
-        const health = await harnessClient.health();
+        const config = await workspaceAgentConfig(signal);
+        issue = "offline";
+        const health = await harnessClient.health({ signal });
         if (health.product !== "FlagQAI" || health.protocolVersion !== FLAGQAI_SDK_PROTOCOL_VERSION) {
+          issue = "incompatible";
           throw new Error("Incompatible Agent service. Check runtime diagnostics.");
         }
-        const [available, sessions] = await Promise.all([
-          harnessClient.listBackends(),
-          harnessClient.listSessions(),
-        ]);
+        // History loads independently when the user opens the history panel.
+        const available = await harnessClient.listBackends({ signal });
         if (!mounted.current || ticket !== generation.current) return;
         setCwd(config.cwd);
         setBackends(available);
-        setCatalog(sessions);
-        if (!health.backendCount || !available.length)
-          throw new Error("FlagQAI is running without an Agent backend.");
-        const selected = available.some((item) => item.id === backend)
-          ? backend
-          : available[0]?.id;
-        setBackend(selected);
         const reference = stored(project);
+        if (!health.backendCount || !available.length) {
+          issue = "missing";
+          throw new Error("FlagQAI is running without an Agent backend.");
+        }
         if (reference?.cwd === config.cwd) {
+          issue = "resume";
           const existing = await recoverNativeSession(
             harnessClient,
             reference,
@@ -304,9 +318,23 @@ export function useAgentConversation(project?: string, panelOpen = false) {
             attach(existing);
           return;
         }
-        if (create) {
+        const installed = available.filter(b => b.detection.installed);
+        // Discovery may suggest an installed alternative, but never silently
+        // start a session with a different backend than the one displayed.
+        const selected = installed.find(b => b.id === backend) ?? (!create ? installed[0] : undefined);
+        if (!selected) {
+          setStartupIssue(installed.length ? "unavailable" : "missing");
+          setPhase("ready");
+          return;
+        }
+        setBackend(selected.id);
+        const configure = await checkBackend(selected, signal);
+        if (!mounted.current || ticket !== generation.current) return;
+        setStartupIssue(configure ? "provider" : undefined);
+        if (create && !configure) {
+          issue = "start";
           const opened = await harnessClient.openSession({
-            backendId: selected,
+            backendId: selected.id,
             cwd: config.cwd,
           });
           if (mounted.current && ticket === generation.current) attach(opened);
@@ -316,13 +344,14 @@ export function useAgentConversation(project?: string, panelOpen = false) {
         }
       } catch (problem) {
         if (mounted.current && ticket === generation.current) {
-          const blocked =
-            problem instanceof FlagQaiApiError &&
-            problem.status >= 400 &&
-            problem.status < 500 &&
-            problem.status !== 429;
-          setPhase(blocked ? "ready" : stored(project) ? "reconnecting" : "offline");
-          if (!quiet || blocked) setError(message(problem));
+          if (problem instanceof FlagQaiApiError && ["session_occupied", "session_already_active"].includes(problem.code))
+            issue = "occupied";
+          if (signal.aborted && (issue === "workspace" || issue === "offline")) issue = "timeout";
+          const transient = ["workspace", "offline", "timeout"].includes(issue) ||
+            (issue === "resume" && problem instanceof FlagQaiApiError && problem.status >= 500);
+          setStartupIssue(issue);
+          setPhase(transient ? (stored(project) ? "reconnecting" : "offline") : "ready");
+          if (issue === "start" || issue === "resume") setError(message(problem));
         }
       } finally {
         if (mounted.current && ticket === generation.current) {
@@ -345,6 +374,9 @@ export function useAgentConversation(project?: string, panelOpen = false) {
       setPendingDelivery(outbound.current);
       setConfirmedDraft(null);
       setOwner(project);
+      setStartupIssue(undefined);
+      setCwd("");
+      setBackends([]);
       setSession(null);
       setView(emptyAgentView());
       setPhase("offline");
@@ -488,6 +520,22 @@ export function useAgentConversation(project?: string, panelOpen = false) {
     setError("");
     const ticket = ++generation.current;
     try {
+      if (!item) {
+        const candidate = backends.find(b => b.id === targetBackend);
+        if (!candidate?.detection.installed) {
+          if (!active.current) setStartupIssue("unavailable");
+          setError("This Agent is not installed.");
+          return false;
+        }
+        const configure = await checkBackend(candidate, AbortSignal.timeout(8000));
+        if (!mounted.current || ticket !== generation.current) return false;
+        if (configure) {
+          setBackend(targetBackend);
+          if (!active.current) setStartupIssue("provider");
+          else setError("Set up the selected Agent in Models and providers.");
+          return false;
+        }
+      }
       const opened = item?.resourceId
         ? await harnessClient.getSession(item.resourceId)
         : await harnessClient.openSession({
@@ -503,13 +551,6 @@ export function useAgentConversation(project?: string, panelOpen = false) {
       )
         delivery(null);
       attach(opened);
-      // A metadata refresh failure must not undo an already successful adoption.
-      try {
-        const list = await harnessClient.listSessions();
-        if (mounted.current && ticket === generation.current) setCatalog(list);
-      } catch {
-        /* Native session remains available. */
-      }
       return true;
     } catch (problem) {
       if (mounted.current && ticket === generation.current) setError(message(problem));
@@ -869,12 +910,6 @@ export function useAgentConversation(project?: string, panelOpen = false) {
       }
       if (!mounted.current || active.current !== current) return false;
       attach(replacement);
-      try {
-        const list = await harnessClient.listSessions();
-        if (mounted.current) setCatalog(list);
-      } catch {
-        /* Model switch already succeeded. */
-      }
       if (warning && mounted.current) setError(warning);
       return true;
     } catch (problem) {
@@ -891,7 +926,7 @@ export function useAgentConversation(project?: string, panelOpen = false) {
     view,
     session,
     backends,
-    catalog,
+    startupIssue,
     cwd,
     backend,
     setBackend,
@@ -924,7 +959,8 @@ export function useAgentConversation(project?: string, panelOpen = false) {
     compact,
     setCompactionPolicy,
     connect: () => connect(true),
-    refresh: () => connect(false),
+    // Closing settings can follow a successful session creation in the same tick.
+    refresh: () => { if (!active.current || session) void connect(false); },
     choose,
     send,
     stop,

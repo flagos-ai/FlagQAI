@@ -1,3 +1,4 @@
+import type { Diagnostic } from "../contracts/quantum-workspace";
 import type { PythonFailure } from "./python-failure";
 export type AgentAttachment = {
   id: string;
@@ -11,7 +12,35 @@ export type AgentAttachment = {
   selection?: { startLine: number; endLine: number };
   truncated?: boolean;
   failure?: PythonFailure;
+  diagnostics?: Pick<Diagnostic, "line" | "column" | "message" | "severity">[];
 };
+// Only describe lines present in the bounded snapshot. Never attach fix edits,
+// unrelated source lines or the run log through automatic context.
+export function editorSnapshot(
+  item: AgentAttachment,
+  issues: Diagnostic[],
+  failure?: PythonFailure | null,
+): AgentAttachment {
+  const first = item.selection?.startLine ?? 1;
+  const last = first + item.source.slice(0, 16000).replace(/\n$/, "").split("\n").length - 1;
+  const within = (line: number) => line >= first && line <= last;
+  const matching = failure && (failure.line ? within(failure.line) : !item.selection)
+    ? { runId: failure.runId, line: failure.line, summary: failure.summary,
+        logs: "", logsTruncated: !!failure.logs }
+    : undefined;
+  const diagnostics = issues
+    .filter((d) => within(d.line) && d.message !== matching?.summary)
+    .sort((a, b) => Number(a.severity !== "error") - Number(b.severity !== "error"))
+    .slice(0, 5)
+    .map(({ line, column, message, severity }) => ({
+      line, column, message: message.slice(0, 240), severity,
+    }));
+  return attachmentSnapshot({
+    ...item,
+    ...(diagnostics.length ? { diagnostics } : {}),
+    ...(matching ? { failure: matching } : {}),
+  });
+}
 export const ATTACHMENT_KEY = "fq-agent-attachments-v1";
 export function referenceQuery(text: string, caret: number) {
   const match = /(?:^|\s)@([^\s@]*)$/.exec(text.slice(0, caret));

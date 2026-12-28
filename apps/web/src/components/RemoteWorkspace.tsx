@@ -567,11 +567,6 @@ export function RemoteWorkspace({
           </div>
           <div className="fq-host-heading">
             <h2>{title}</h2>
-            <small>
-              {cn
-                ? "通过 SSH 浏览并编辑节点上的文件"
-                : "Browse and edit files on an SSH node"}
-            </small>
           </div>
           <CloseButton
             label={cn ? "关闭远程项目" : "Close remote workspace"}
@@ -622,13 +617,6 @@ export function RemoteWorkspace({
               {disconnectButton}
             </div>
           )}
-          {!busy && !error && !nodes.length && (
-            <p>
-              {cn
-                ? "请先在管理节点中添加 SSH 配置。"
-                : "Add an SSH connection in Manage nodes to get started."}
-            </p>
-          )}
           <label>
             {cn ? "远程目录" : "Remote directory"}
             <input
@@ -651,12 +639,6 @@ export function RemoteWorkspace({
                 : "Restore tabs, cursor and layout"}
             </label>
           )}
-          <p className="fq-remote-note">
-            <UIIcon name="info" size={15} />
-            {cn
-              ? "节点需安装 Python 3.7+。打开文件夹不会切换默认计算环境。"
-              : "Requires Python 3.7+ on the node. Your default compute environment stays unchanged."}
-          </p>
           {error && <p role="alert">{error}</p>}
           {busy && !disconnecting && (
             <p role="status" className="fq-ssh-progress">
@@ -1084,11 +1066,6 @@ export function RemoteWorkspace({
                     {project.root.split("/").filter(Boolean).pop() ||
                       project.root}
                   </strong>
-                  <p>
-                    {cn
-                      ? "从左侧打开文件，或在下方启动节点 Agent。"
-                      : "Open a file from the sidebar or start an agent below."}
-                  </p>
                 </div>
               ) : fallback ? (
                 <textarea

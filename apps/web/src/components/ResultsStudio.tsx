@@ -438,11 +438,6 @@ function FollowUp({ jobs, focus }: { jobs: Jobs; focus: string }) {
           </button>
         )}
       </div>
-      <small>
-        Uses {task.backend} · Sends your request, recorded data, experiment code
-        and prior Q&A to the configured model. Branches run separately (up to 3
-        rounds, 12 min).
-      </small>
       <div className="studio-tools">
         <input
           aria-label="Study follow-up"
@@ -450,7 +445,8 @@ function FollowUp({ jobs, focus }: { jobs: Jobs; focus: string }) {
           maxLength={2000}
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Click a point to pin it, then ask or describe a new experiment…"
+          aria-description={`Shares recorded data, code and prior Q&A with ${task.backend}.`}
+          placeholder="Follow-up…"
         />
         <button disabled={disabled || !text.trim()} onClick={() => run("ask")}>
           Ask Agent
@@ -777,9 +773,7 @@ export function Studio({
           />
         </div>
       </div>
-      {!sphere && (
-        <output>{hover || "Hover or tap a point to inspect its value."}</output>
-      )}
+      {!sphere && hover && <output>{hover}</output>}
       {jobs?.task?.study.link?.mode === "ask" && plot.analysis && (
         <article>
           <h3>Agent answer</h3>

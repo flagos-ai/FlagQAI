@@ -190,11 +190,6 @@ export function SynthesisFrontier({
           );
         })}
       </svg>
-      <div className="fq-opt-caption">
-        {cn
-          ? "蓝色为两轴前沿 · 点击重叠点切换"
-          : "Blue · two-axis frontier. Click stacked points to cycle."}
-      </div>
       {history.length > 0 && (
         <>
           <header>

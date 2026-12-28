@@ -51,6 +51,9 @@ export const zh: Record<string, string> = {
   "Local files": "本地文件",
   "Open a folder to edit files and run code with Agent.":
     "打开文件夹，与 Agent 一起编辑文件、运行代码。",
+  "Agent change undone": "已撤销 Agent 更改",
+  "Draft kept": "已保留草稿",
+  "Three-way comparison": "三方对比",
   "Open project": "打开项目",
   "Local project files · browser drafts retained":
     "本地项目文件 · 浏览器保留草稿",
@@ -97,6 +100,9 @@ export const zh: Record<string, string> = {
   "Editor settings": "编辑器设置",
   "Find in code": "在代码中查找",
   "Auto · Python": "自动 · Python",
+  "Gate-level circuit": "门级电路",
+  "High-level synthesis": "高层综合",
+  "Python authoring style": "Python 编写风格",
   "Next edit": "下一处编辑",
   Accept: "接受",
   Jump: "跳转",
@@ -197,7 +203,7 @@ export const zh: Record<string, string> = {
   "Advanced options": "高级选项",
   Seed: "种子",
   "Random Seed": "随机种子",
-  "Your results, in one place": "集中查看运行结果",
+  "No circuit jobs yet": "暂无电路任务",
   "Open Editor →": "打开编辑器 →",
   "Job results": "任务结果",
   "Review & rerun": "检查并重新运行",

@@ -72,9 +72,7 @@ export function CircuitResources({
               ))}
             </select>
           </label>
-        ) : (
-          <small>Compile another version to compare.</small>
-        )}
+        ) : null}
       </div>
       {base && (
         <p className="fq-compare-note">

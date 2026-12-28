@@ -137,9 +137,6 @@ export function StudyQueue({
                   </g>
                 </svg>
                 <h3>{tr("Your queue is empty")}</h3>
-                <p>
-                  {chinese ? <>最多同时运行 {capacity} 项研究，其余研究将排队等待。</> : <>Run up to {capacity} studies at once. Additional studies wait for a free slot.</>}
-                </p>
                 <button className="primary" onClick={() => choose("New study")}>
                   <Icon name="plus" />
                   {tr("Start a study")}
@@ -217,12 +214,6 @@ export function StudyQueue({
                 </div>
               </article>
             ))}
-            {tasks.length > 0 && (
-              <small>
-                Tasks in the same conversation run in order. Waiting time does
-                not count against the study budget.
-              </small>
-            )}
           </>
         )}
         {tab === "New study" && (
@@ -311,10 +302,6 @@ export function StudyQueue({
                 {tr("Clear")}
               </button>
             </div>
-            <small>
-              Select 2–8 studies. The first is the baseline. Compare scores only
-              for equivalent objectives.
-            </small>
             {result.length > 0 && (
               <div className="queue-table">
                 <table>
@@ -386,11 +373,9 @@ export function StudyQueue({
       </section>
       {tab === "New study" && (
         <footer className="queue-submit">
-          <small>
-            {chinese ? <>将新建 {backend === "dsh" ? "DSH" : "Codex"} 对话，并把目标和仿真结果发送给智能体。</> : <>New {backend === "dsh" ? "DSH" : "Codex"} chat · sends the goal and simulation results to the Agent.</>}
-          </small>{" "}
           <button
             form="queue-study"
+            title={chinese ? "目标和仿真结果将发送给智能体" : "Sends the goal and simulation results to the Agent"}
             type="submit"
             className="primary"
             disabled={

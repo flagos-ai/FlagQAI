@@ -242,22 +242,11 @@ export function RemoteAgent({
             )}
             <textarea
               aria-label={t("Remote task", "远程任务")}
-              placeholder={t(
-                "Explain this code, suggest a fix or propose a test…",
-                "解释这段代码、修复问题或给出测试命令…",
-              )}
               maxLength={4000}
               disabled={!!busy}
               value={goal}
               onChange={(e) => setGoal(e.target.value)}
             />
-            <p>
-              {t(
-                "Sends the selected saved files and task to the configured model. Check for secrets first.",
-                "将把所选已保存文件和任务发送给配置的模型。请先检查敏感内容。",
-              )}{" "}
-              {context.length} · {size}/32000
-            </p>
           </>
         )}
         {proposal && (
@@ -362,6 +351,7 @@ export function RemoteAgent({
         ) : (
           <button
             className="primary"
+            title={t(`Sends selected files and task to the model · ${context.length} · ${size}/32000`, `将所选文件和任务发送给模型 · ${context.length} · ${size}/32000`)}
             disabled={!valid || !goal.trim()}
             onClick={() => ask()}
           >

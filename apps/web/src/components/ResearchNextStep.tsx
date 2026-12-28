@@ -41,10 +41,6 @@ export function ResearchNextStep({ run }: { run: PythonRun }) {
         </div>
       </dl>
       <p className="fq-muted">{guide.limit}</p>
-      <p className="fq-muted">
-        To compare, open a saved result in Jobs, select both experiments and
-        choose Compare 2 / 2.
-      </p>
       <small>Based on the saved source · Run {run.id.slice(0, 8)}</small>
     </details>
   );

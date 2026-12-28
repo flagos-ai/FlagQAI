@@ -177,12 +177,6 @@ export function SynthesisComparison({
               )}
             </pre>
           </details>
-          {optimization && (
-            <p>
-              The prepared-state check covers the inputs defined in the saved
-              script.
-            </p>
-          )}
         </>
       ) : (
         <p>

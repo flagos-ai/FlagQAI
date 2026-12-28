@@ -311,11 +311,6 @@
   color: var(--text);
   user-select: text;
 }
-.fq-workspace.fq-ui-controls .fq-settings-help {
-  margin: 14px 0 8px;
-  font-size: 11px;
-}
-.fq-workspace.fq-ui-controls .fq-settings-help > summary,
 .fq-workspace.fq-ui-controls .fq-program-metadata > summary {
   cursor: pointer;
   padding: 6px 0;
@@ -389,24 +384,6 @@
   margin-bottom: 4px;
   color: var(--muted);
   font-size: 11px;
-}
-.fq-workspace.fq-ui-controls .fq-agent-connection-technical {
-  border-top: 1px solid light-dark(#15253612, #ffffff12);
-  padding-top: 12px;
-  font-size: 12px;
-  color: var(--muted);
-}
-.fq-agent-connection-technical summary {
-  cursor: pointer;
-}
-.fq-workspace.fq-ui-controls .fq-agent-connection-technical code {
-  margin: 10px 0 6px;
-  font-size: 12px;
-}
-.fq-workspace.fq-ui-controls .fq-agent-connection-details > small {
-  margin: 0;
-  font-size: 11px;
-  color: var(--muted);
 }
 
 /* Keep job rows readable when the manually resized library is narrow. */
@@ -1295,13 +1272,6 @@
   margin-top: 4px;
   font-size: 10px;
 }
-.fq-synthesis-catalog-note,
-.fq-synthesis-example-info p {
-  font-size: 11px;
-  line-height: 1.5;
-  color: light-dark(#374f72, #aeb8c6);
-  margin: 4px 0 8px;
-}
 .fq-synthesis-catalog-license {
   font-size: 11px;
 }
@@ -1459,10 +1429,6 @@
 .fq-science-grid-table td {
   padding: 5px 6px;
   border-bottom: 1px solid var(--ui-line);
-}
-.fq-science-grid-scope {
-  margin-top: 10px;
-  color: var(--ui-muted);
 }
 
 .fq-synth-evidence {

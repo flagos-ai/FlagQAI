@@ -144,6 +144,7 @@ export function ProjectTaskPanel({
   }, [task, form, onProgress]);
   const count =
     project.files?.filter((f) => f.path.endsWith(".py")).length ?? 0;
+  const disclosure = `The selected Agent receives ${count} Python file${count === 1 ? "" : "s"} and diagnostics. ${run ? "Checks run in isolation." : "Syntax only."}`;
   if (task && !form)
     return (
       <TaskEditor
@@ -229,7 +230,6 @@ export function ProjectTaskPanel({
               value={goal}
               maxLength={4000}
               onChange={(e) => setGoal(e.target.value)}
-              placeholder="Implement Max-Cut with QAOA and add a test for a small graph."
             />
           </label>
           <label className="fq-task-run">
@@ -238,7 +238,7 @@ export function ProjectTaskPanel({
               checked={run}
               onChange={(e) => setRun(e.target.checked)}
             />
-            Run checks in isolation after Python syntax checks
+            Run isolated checks
           </label>
           {run && (
             <label>
@@ -251,13 +251,6 @@ export function ProjectTaskPanel({
                 <option value="script">Run one Python script</option>
               </select>
             </label>
-          )}
-          {run && tests && (
-            <small>
-              Checks test_*.py, *_test.py and test.py before and after edits.
-              Existing test files are protected. If no tests exist, the Agent
-              must add one.
-            </small>
           )}
           {run && !tests && (
             <label>
@@ -272,14 +265,6 @@ export function ProjectTaskPanel({
           {goal.length > 4000 && (
             <p role="alert">Shorten the task to 4,000 characters.</p>
           )}
-          <small>
-            The selected Agent receives {count} Python file
-            {count === 1 ? "" : "s"} from disk and check diagnostics.{" "}
-            {run
-              ? "Runs the proposed project in the isolated local macOS runner."
-              : "Syntax only. No Python execution."}{" "}
-            Up to three repairs. Review before saving.
-          </small>
         </section>
       ) : (
         !error && <p>Loading task…</p>
@@ -302,6 +287,8 @@ export function ProjectTaskPanel({
               !project.snapshot_hash ||
               (run && !tests && !entry.trim())
             }
+            title={disclosure}
+            aria-description={disclosure}
             onClick={() => void call("start")}
           >
             {run ? (tests ? "Start and test" : "Start and run") : "Start task"}

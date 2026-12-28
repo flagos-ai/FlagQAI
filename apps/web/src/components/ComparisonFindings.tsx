@@ -123,12 +123,7 @@ export function ComparisonFindings({
           ))}
         </tbody>
       </table>
-      {namedOnly ? (
-        <p>
-          See the synthesis report for the recorded named probabilities. No
-          saved sample distributions are available.
-        </p>
-      ) : warning ? (
+      {namedOnly ? null : warning ? (
         <p role="status">{warning}</p>
       ) : comparison ? (
         <p className="fq-comparison-distribution-summary">
@@ -138,25 +133,14 @@ export function ComparisonFindings({
             A: {comparison.totalA.toLocaleString()} counts · B:{" "}
             {comparison.totalB.toLocaleString()} counts
           </span>{" "}
-          <small>
-            Saved observations · this comparison does not verify correctness.
-          </small>
         </p>
-      ) : (
-        <p>Save non-empty counts on both sides to compare distributions.</p>
-      )}
+      ) : null}
       <details className="fq-comparison-change-details">
         <summary>
           {diff.limited
             ? "Operation matching unavailable · view full circuits"
             : `Gate changes · ${diff.added.size} added · ${diff.removed.size} removed operations`}
         </summary>
-        <p className="fq-muted">
-          A is the baseline; B is the variant. These resource counts do not
-          establish an optimization improvement.
-          {comparison &&
-            " Distribution distance describes saved samples, not fidelity or a causal explanation; equal counts can hide phase changes."}
-        </p>
         {diff.limited ? (
           <p>
             Operation matching is limited to circuits with at most 200
@@ -164,10 +148,6 @@ export function ComparisonFindings({
           </p>
         ) : (
           <>
-            <p>
-              Dashed outlines mark changed operations in the previews. Positions
-              refer to the complete saved circuit on each side.
-            </p>
             {!diff.added.size && !diff.removed.size && (
               <p>No operation changes.</p>
             )}

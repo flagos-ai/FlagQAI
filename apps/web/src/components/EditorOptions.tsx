@@ -93,6 +93,7 @@ export function EditorSettings({
         AI Tab
         <select
           aria-label="AI Tab"
+          title="Sends nearby code to the provider. Requests may incur charges."
           value={draft.aiBackend}
           onChange={(e) =>
             set({
@@ -130,20 +131,13 @@ export function EditorSettings({
             Include related project code
             <input
               type="checkbox"
+              title="Includes up to two related snippets, including open drafts."
               checked={draft.projectContext}
               onChange={(e) =>
                 set({ ...draft, projectContext: e.target.checked })
               }
             />
           </label>
-          <small>
-            {draft.projectContext
-              ? "Includes up to two related snippets from this project, including open drafts. "
-              : ""}
-            After typing pauses, nearby code is sent to this provider. Requests
-            may incur charges. Tab accepts · ⌘/Ctrl + → accepts a word · Esc
-            dismisses.
-          </small>
         </>
       )}
       <pre

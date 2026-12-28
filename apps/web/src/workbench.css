@@ -1,6 +1,6 @@
 /* Shared shell and research surfaces */
 .fq-workspace.fq-ui-controls {
-  --fq-header-height: 48px;
+  --fq-header-height: 38px;
   --pane-heading-height: 44px;
   --chrome: light-dark(#f0f3f8, #141820);
   --paper: light-dark(#fff, #1c1e24);
@@ -699,9 +699,22 @@
   background: var(--wash);
   color: var(--ink);
 }
-.fq-workspace .fq-separator:not(:hover) {
+/* Keep the full drag target, with one quiet edge at rest. */
+.fq-workspace .fq-separator:not(:hover, :focus-visible) {
   background: var(--paper);
-  border-color: var(--rule);
+  border: 0;
+}
+.fq-workspace .fq-separator.vertical:not(:hover, :focus-visible) {
+  box-shadow: inset 1px 0 var(--rule);
+}
+.fq-workspace .fq-separator:not(:hover, :focus-visible) span {
+  opacity: 0;
+}
+.fq-workspace .fq-separator:is(:hover, :focus-visible) {
+  background: var(--ui-selection);
+}
+.fq-workspace .fq-separator:is(:hover, :focus-visible) span {
+  background: var(--mark);
 }
 .fq-workspace.fq-ui-controls
   :is(
@@ -1004,27 +1017,6 @@
   background: var(--wash);
 }
 
-/* Compact workspace chrome */
-.fq-workspace .fq-header > a {
-  transform: scale(0.84);
-  transform-origin: left center;
-}
-@media (min-width: 960px) {
-  .fq-workspace .fq-header {
-    padding-inline: 16px;
-    gap: 18px;
-  }
-  .fq-workspace .fq-header > a {
-    width: 186px;
-  }
-  .fq-workspace .fq-header-partners {
-    gap: 12px;
-  }
-  .fq-workspace .fq-header-partners img {
-    max-height: 21px;
-    width: auto;
-  }
-}
 .fq-workspace
   .fq-study-dock
   header[data-expanded="false"]
@@ -1057,7 +1049,7 @@
 .fq-workspace .fq-editor-tools .fq-toolbar-menu-items {
   width: min(242px, 90cqw);
   min-width: 0;
-  max-height: 55vh;
+  max-height: calc(100dvh - 128px);
   overflow: auto;
   box-shadow: 0 8px 20px #1419331c;
 }
@@ -1065,7 +1057,20 @@
   white-space: normal;
   overflow-wrap: anywhere;
   font-size: 13px;
+  padding: 5px 9px;
   color: var(--ink);
+}
+.fq-editor-tools kbd {
+  margin-inline-start: auto;
+  font: inherit;
+  font-size: var(--label-text);
+  color: var(--quiet);
+  white-space: nowrap;
+}
+.fq-editor-tools hr {
+  margin: 4px 8px;
+  border: 0;
+  border-top: 1px solid var(--rule);
 }
 .fq-editor-tools label {
   display: grid;

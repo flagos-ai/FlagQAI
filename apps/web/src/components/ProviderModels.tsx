@@ -76,9 +76,6 @@ export function ProviderModels({
               spellCheck={false}
             />
           </label>
-          <small>
-            One per line. The first is the default for new sessions.
-          </small>
         </>
       ) : view === "discover" ? (
         <>
@@ -156,9 +153,7 @@ export function ProviderModels({
             </li>
           ))}
         </ul>
-      ) : (
-        <p>Discover models from this provider or enter model IDs.</p>
-      )}
+      ) : null}
     </section>
   );
 }

@@ -1,6 +1,7 @@
+import { needsProvider } from "../state/agent-startup";
 import { providerLatency } from "../api/harness";
 import { useLocale } from "./Locale";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Modal } from "./Modal";
 import { ProviderModels } from "./ProviderModels";
 import { CloseButton } from "./CloseButton";
@@ -30,7 +31,13 @@ export function AgentSettings({
   onClose,
   onHistory,
 }: AgentSettingsProps & { onHistory: () => void }) {
+  const closeSettings = () => {
+    onClose();
+    if (!agent.session && agent.phase === "ready" && !agent.busy &&
+        (!agent.startupIssue || agent.startupIssue === "provider")) agent.refresh();
+  };
   const { t: tr } = useLocale();
+  const initialHeading = useRef<HTMLHeadingElement>(null);
   const [collapsed, setCollapsed] = useState(false);
   const locked =
     agent.busy ||
@@ -43,9 +50,10 @@ export function AgentSettings({
     : [{ id: "dsh", label: "DSH" }];
   return (
     <Modal
+      initialFocus={initialHeading}
       className="fq-agent-settings-dialog"
       label={tr("Models and providers")}
-      onClose={onClose}
+      onClose={closeSettings}
       layout="flush"
     >
       <div className="fq-agent-settings-layout" data-collapsed={collapsed}>
@@ -110,7 +118,7 @@ export function AgentSettings({
           <div className="fq-settings-appearance">
             <button
               type="button"
-              onClick={onClose}
+              onClick={closeSettings}
               aria-label={tr("Back to workspace")}
               title={tr("Back to workspace")}
             >
@@ -121,11 +129,12 @@ export function AgentSettings({
           </div>
         </aside>
         <AgentSettingsForBackend
+          initialHeading={initialHeading}
           key={agent.backend}
           agent={agent}
           initialTab={initialTab}
           locked={locked}
-          onClose={onClose}
+          onClose={closeSettings}
         />
       </div>
     </Modal>
@@ -202,7 +211,11 @@ function AgentSettingsForBackend({
   initialTab,
   onClose,
   locked,
-}: AgentSettingsProps & { locked: boolean }) {
+  initialHeading,
+}: AgentSettingsProps & {
+  locked: boolean;
+  initialHeading: React.RefObject<HTMLHeadingElement | null>;
+}) {
   const { t: tr, chinese } = useLocale();
   const [tab, setTab] = useState<SettingsPage>(initialTab),
     [search, setSearch] = useState(""),
@@ -220,7 +233,7 @@ function AgentSettingsForBackend({
   const usesDsh = agent.backend === "dsh";
   const canStart =
     backend?.detection.installed &&
-    (backend.detection.auth !== "missing" || providers?.ready);
+    !needsProvider(backend, providers ?? undefined);
   const backendChanged =
     !!agent.session && agent.session.backendId !== agent.backend;
   const showModels = tab === "models" && !providerEditor;
@@ -317,7 +330,7 @@ function AgentSettingsForBackend({
             />
           )}
           <div>
-            <h3>
+            <h3 ref={initialHeading} tabIndex={-1}>
               {providerEditor === "new"
                 ? tr("Add provider")
                 : providerEditor
@@ -495,20 +508,10 @@ function AgentSettingsForBackend({
                 <p>
                   {search.trim()
                     ? "No matching models."
-                    : "No models configured. Add a provider to get started."}
+                    : "No models configured"}
                 </p>
               )}
             </div>
-            {chosenProvider &&
-              !canUseInChat &&
-              selectedKey !== currentKey &&
-              selectedKey !== defaultKey && (
-                <p>
-                  {chinese
-                    ? "设为默认模型后，开启新对话即可使用。"
-                    : "Set this model as the default, then start a new chat to use it."}
-                </p>
-              )}
             {locked && (
               <p>
                 Finish the current turn and pending decisions before switching
@@ -684,10 +687,6 @@ function AgentSettingsForBackend({
                       !settings.busy && (
                         <div className="fq-provider-empty">
                           <strong>No saved providers</strong>
-                          <p>
-                            Add a provider to configure an endpoint and models
-                            for {heading}.
-                          </p>
                         </div>
                       )}
                   </div>

@@ -3,11 +3,8 @@ import type { Model } from "../contracts/quantum-workspace";
 import {
   synthesisExampleCopy,
   synthesisExampleTree,
-  synthesisRevision,
   type ExampleFolder,
   type SynthesisExample,
-  recordedSynthesisCheck,
-  synthesisAcceptance,
 } from "../state/synthesis-catalog";
 import { UIIcon } from "./UIIcon";
 
@@ -64,7 +61,6 @@ export function SynthesisExampleLibrary({
             <UIIcon name="file" size={14} />
             <span>{item.title}</span>
           </span>
-          <small>{item.purpose}</small>
           <span className="fq-example-open" aria-hidden="true">
             Open copy →
           </span>
@@ -85,29 +81,7 @@ export function SynthesisExampleLibrary({
   );
   const info = (item: SynthesisExample) => (
     <details className="fq-synthesis-example-info">
-      <summary>{item.title} · Scope and source</summary>
-      <p>{item.purpose}</p>
-      <p>
-        Official quantum-program comparison recorded.{" "}
-        {item.upstreamWorkflowValidated
-          ? "Official local Notebook workflow recorded."
-          : "Complete Notebook workflow not certified."}
-      </p>
-      {recordedSynthesisCheck(item) && (
-        <p>
-          Local acceptance recorded {synthesisAcceptance.recordedAt}: run,
-          independent comparison and saved replay passed with SDK{" "}
-          {synthesisAcceptance.sdkVersion}.
-        </p>
-      )}
-      <p>
-        Requires synth APIs: {item.requiredCapabilities?.join(", ")}. SDK
-        version numbers alone do not establish compatibility.
-      </p>
-      <p>
-        Current environment has not been checked. Run explicitly to create a new
-        local result and saved circuit.
-      </p>
+      <summary>{item.title} · Source</summary>
       <a href={item.readme} target="_blank" rel="noreferrer">
         Official source and comparison ↗
       </a>
@@ -184,19 +158,11 @@ export function SynthesisExampleLibrary({
               <summary onClick={(event) => toggle("catalog", event)}>
                 Browse official catalog <small>{matches.length} entries</small>
               </summary>
-              <p className="fq-synthesis-catalog-note">
-                Browse by topic. Entries marked Docs open documentation, not the
-                editor.
-              </p>
               {(searching || expanded.includes("catalog")) &&
                 folders(synthesisExampleTree(matches))}
             </details>
             <details className="fq-synthesis-provenance">
               <summary>Source &amp; verification details</summary>
-              <p className="fq-synthesis-catalog-note">
-                Pinned {synthesisRevision.slice(0, 7)} · Recorded checks apply
-                to the tested SDK. Current environment has not been checked.
-              </p>
               {editable.map((item) => (
                 <div key={item.id}>{info(item)}</div>
               ))}

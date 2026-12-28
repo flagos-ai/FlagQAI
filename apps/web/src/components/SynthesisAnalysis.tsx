@@ -97,19 +97,7 @@ export function SynthesisAnalysis({
           ))}
         </div>
       )}
-      <p>
-        {!complete
-          ? cn
-            ? "分析不完整，其他表达式由编译器检查。"
-            : "Partial analysis. The compiler checks remaining expressions."
-          : temporary === undefined
-            ? cn
-              ? "按最大单次寄存器分配估算，不含工作位。"
-              : "Largest register allocation, excluding workspace."
-            : cn
-              ? "下限只计输入与输出。中间变量位宽之和不等于实际辅助位数。"
-              : "Minimum counts input and output registers. Local widths are not a count of physical ancillas."}
-      </p>
+      {!complete && <p role="status">{cn ? "分析不完整" : "Partial analysis"}</p>}
     </details>
   );
 }

@@ -1,3 +1,5 @@
+import { RefactorReview } from "./RefactorReview";
+import { symbolReferences } from "../state/project-python";
 import { useLocale } from "./Locale";
 import { useState, useMemo, useRef, useEffect } from "react";
 import { Modal } from "./Modal";
@@ -19,6 +21,7 @@ export type SearchRequest = {
   mode: SearchMode | "Semantic";
   query: string;
   rename?: boolean;
+  symbolOffset?: number;
   direct?: boolean;
 };
 export type SearchDoc = {
@@ -30,12 +33,14 @@ export type SearchDoc = {
 };
 export function WorkspaceSearch({
   sourceIndex,
+  onText,
   state,
   request,
   close,
   jump,
   dispatch,
 }: {
+  onText?: (query:string)=>void;
   sourceIndex: import("../hooks/useProjectIndex").SourceIndex;
   state: WorkspaceState;
   request: SearchRequest;
@@ -43,7 +48,7 @@ export function WorkspaceSearch({
   jump: (d: SearchDoc, start: number, length: number) => void;
   dispatch: (a: WorkspaceAction) => void;
 }) {
-  const { t: tr } = useLocale();
+  const { t: tr, chinese } = useLocale();
   const [mode, setMode] = useState(request.mode),
     [q, setQ] = useState(request.query),
     [exact, setExact] = useState(false);
@@ -54,6 +59,13 @@ export function WorkspaceSearch({
     input = useRef<HTMLInputElement>(null);
   const { index, loading, missing } = sourceIndex;
   const docs = preview ?? index.docs;
+  const [origin] = useState(sourceIndex.activeId);
+  const scoped = request.symbolOffset !== undefined && mode === "References" && q === request.query;
+  const symbol = useMemo(() => scoped
+    ? symbolReferences(docs, origin, request.symbolOffset!)
+    : undefined, [docs, scoped, origin, request.symbolOffset]);
+  const lengthAt = (doc: SearchDoc, start: number) =>
+    symbol?.hits.get(doc.id)?.get(start)?.length ?? q.length;
   const [skip, setSkip] = useState<Set<string>>(new Set());
   const semantic = useMemo(
     () => (mode === "Semantic" ? index.search(q) : []),
@@ -67,6 +79,8 @@ export function WorkspaceSearch({
   );
   function hits(doc: SearchDoc) {
     if (mode === "Semantic") return [];
+    if (scoped && !symbol) return [];
+    if (symbol) return [...(symbol.hits.get(doc.id)?.keys() ?? [])];
     const cached = hitCache.current.get(doc);
     if (
       cached &&
@@ -87,7 +101,7 @@ export function WorkspaceSearch({
           offsets: hits(doc),
         }))
         .filter((g) => g.offsets.length),
-    [docs, q, mode, exact],
+    [docs, q, mode, exact, symbol, scoped],
   );
   const count = groups.reduce((n, g) => n + g.offsets.length, 0);
   const [direct, setDirect] = useState(request.direct);
@@ -100,7 +114,7 @@ export function WorkspaceSearch({
       !initial.project?.truncated
     ) {
       setDirect(false);
-      jump(groups[0].doc, groups[0].offsets[0], q.length);
+      jump(groups[0].doc, groups[0].offsets[0], lengthAt(groups[0].doc, groups[0].offsets[0]));
     }
   }, [loading, direct, count]);
   const changes = useMemo(
@@ -111,10 +125,12 @@ export function WorkspaceSearch({
             .filter((g) => !skip.has(g.doc.id))
             .map(({ doc, offsets }) => ({
               ...doc,
-              after: replaceOffsets(doc.source, offsets, q.length, replacement),
+              after: replaceOffsets(doc.source, symbol
+                ? offsets.filter((start) => symbol.hits.get(doc.id)?.get(start)?.edit)
+                : offsets, symbol?.target.name.length ?? q.length, replacement),
             }))
             .filter((c) => c.after !== c.source),
-    [preview, groups, skip, q, replacement],
+    [preview, groups, skip, q, replacement, symbol],
   );
   const check = useMemo(
     () =>
@@ -138,6 +154,38 @@ export function WorkspaceSearch({
   let remaining = limit;
   const incomplete =
     missing || initial.project?.truncated || initial.project?.errors?.length;
+  const diskChanged = scoped && state.project?.files?.some(file => {
+    const tab = state.projectTabs?.find(t => !t.closed && t.project.id === state.project?.id && t.path === file.path);
+    const link = tab && tab.id === state.activeProjectTab ? state.editorLink : tab?.editorLink;
+    return link && (link.incoming || link.change?.outcome === "pending" ||
+      (file.revision && file.revision !== link.revision));
+  });
+  const conflict = scoped && !loading
+    ? !symbol ? "Cannot resolve a project symbol here."
+      : !editing ? ""
+      : diskChanged ? "Review pending disk changes before renaming."
+      : incomplete ? "Complete the project index before renaming."
+      : symbol.error(replacement)
+    : "";
+  const stale = scoped && preview && (origin !== sourceIndex.activeId || preview.length !== index.docs.length ||
+    preview.some((d) => !index.docs.some((now) => now.id === d.id && now.source === d.source &&
+      now.file?.revision === d.file?.revision)));
+  if (scoped && preview) {
+    return (
+      <RefactorReview
+        label={(symbol?.target.name ?? q) + " → " + replacement}
+        files={changes.map(c => ({ path: c.path ?? c.name, before: c.source, after: c.after }))}
+        apply={chinese ? `应用到 ${changes.length} 份草稿` : `Apply to ${changes.length} drafts`}
+        cancel={tr("Back")}
+        error={stale ? "Project changed. Review the latest results." : conflict || check}
+        onClose={() => setPreview(undefined)}
+        onApply={() => {
+          dispatch({ type: "replace-drafts", changes });
+          close();
+        }}
+      />
+    );
+  }
   return (
     <Modal
       className="fq-source-search"
@@ -159,8 +207,10 @@ export function WorkspaceSearch({
           <div className="fq-query">
             <select
               aria-label="Search mode"
+              disabled={!!request.rename && scoped}
               value={mode}
               onChange={(e) => {
+                if (e.target.value==="Text" && onText) return onText(q);
                 setDirect(false);
                 setMode(e.target.value as SearchRequest["mode"]);
                 setEditing(false);
@@ -172,35 +222,31 @@ export function WorkspaceSearch({
               ))}
             </select>
             <input
-              ref={input}
+              ref={request.rename ? undefined : input}
+              readOnly={!!request.rename && scoped}
               aria-label="Search workspace"
               placeholder={
                 mode === "Semantic"
                   ? "Describe a task, e.g. 创建纠缠态"
                   : "Search project and open drafts"
               }
-              value={q}
+              value={request.rename && symbol ? symbol.target.name : q}
               onChange={(e) => {
                 setDirect(false);
                 setQ(e.target.value);
                 setSkip(new Set());
               }}
               onKeyDown={(e) => {
-                if (
-                  e.key === "Enter" &&
-                  !e.nativeEvent.isComposing &&
-                  semantic.length
-                ) {
+                if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+                if (!semantic.length && !groups.length) return;
+                // Closing search restores focus to the launcher before keyup.
+                e.preventDefault();
+                if (semantic.length) {
                   const b = semantic[0].block;
                   jump(b.doc, b.start, 0);
-                  return;
+                } else {
+                  jump(groups[0].doc, groups[0].offsets[0], lengthAt(groups[0].doc, groups[0].offsets[0]));
                 }
-                if (
-                  e.key === "Enter" &&
-                  !e.nativeEvent.isComposing &&
-                  groups.length
-                )
-                  jump(groups[0].doc, groups[0].offsets[0], q.length);
               }}
             />
             {mode === "Text" && (
@@ -226,6 +272,7 @@ export function WorkspaceSearch({
           {editing && (
             <div className="fq-query">
               <input
+                ref={request.rename ? input : undefined}
                 aria-label="Replace with"
                 placeholder="Replace with…"
                 value={replacement}
@@ -234,6 +281,7 @@ export function WorkspaceSearch({
               <button
                 disabled={
                   loading ||
+                  !!conflict ||
                   !count ||
                   skip.size === groups.length ||
                   (mode !== "Text" && !/^[a-zA-Z_]\w*$/.test(replacement))
@@ -246,6 +294,7 @@ export function WorkspaceSearch({
           )}
         </>
       )}
+      {conflict && <div role="alert">{conflict}</div>}
       <small role="status">
         {loading
           ? "Searching…"
@@ -257,19 +306,12 @@ export function WorkspaceSearch({
             : count + " matches in " + groups.length + " files"}{" "}
         · {docs.length} sources
         {incomplete ? " · Partial results — some files unavailable" : ""}
-        {mode !== "Text" && mode !== "Semantic"
-          ? " · Matches by name, including other scopes"
-          : ""}
       </small>
       <section className="fq-results">
         {mode === "Semantic" && (
           <>
-            {!loading && !semantic.length && (
-              <p>
-                {q.trim()
-                  ? "No matching code. Try a symbol or a different description."
-                  : "Search by meaning in English or Chinese. Project sources and open drafts stay local."}
-              </p>
+            {!loading && !!q.trim() && !semantic.length && (
+              <p role="status">No matching code</p>
             )}
             {semantic.map(({ block: b, direct }) => (
               <article key={b.doc.id + ":" + b.start}>
@@ -310,7 +352,7 @@ export function WorkspaceSearch({
               return (
                 <article key={doc.id}>
                   <strong>
-                    {editing && (
+                    {editing && !symbol && (
                       <input
                         type="checkbox"
                         aria-label={"Include " + doc.name}
@@ -325,14 +367,14 @@ export function WorkspaceSearch({
                     {doc.name} · {offsets.length}
                   </strong>
                   {shown.map((start) => {
-                    const end = start + q.length;
+                    const end = start + lengthAt(doc, start);
                     line += doc.source.slice(pos, start).split("\n").length - 1;
                     pos = start;
                     const stop = doc.source.indexOf("\n", end);
                     return (
                       <button
                         key={start}
-                        onClick={() => jump(doc, start, q.length)}
+                        onClick={() => jump(doc, start, lengthAt(doc, start))}
                       >
                         <small>{line}</small>
                         <code>
@@ -362,7 +404,7 @@ export function WorkspaceSearch({
       {preview && (
         <footer>
           <span>
-            {check ||
+            {(stale && "Project changed. Review the latest results.") || check ||
               (!changes.length ? "No changes." : null) ||
               "Drafts only · Review all changes before saving."}
           </span>
@@ -375,7 +417,7 @@ export function WorkspaceSearch({
           </button>
           <button
             className="primary"
-            disabled={!changes.length || !!check}
+            disabled={!changes.length || !!check || !!conflict || !!stale}
             onClick={() => {
               dispatch({ type: "replace-drafts", changes });
               close();

@@ -175,3 +175,62 @@
   color: var(--mark);
   padding: 8px 10px;
 }
+
+.fq-workspace.fq-ui-controls .fq-modal.fq-settings-search[open] {
+  height: min(670px, 90dvh);
+  max-height: calc(100dvh - 20px);
+  width: min(520px, calc(100vw - 20px));
+  border-radius: 12px;
+}
+.fq-workspace .fq-settings-search > header { flex: none; padding: 12px 18px; border: 0; }
+.fq-pref-filter {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0 18px 4px;
+  padding: 0 8px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  color: var(--quiet);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.fq-pref-filter:focus-within { border-color: var(--mark); box-shadow: 0 0 0 1px var(--mark); }
+.fq-workspace.fq-ui-controls .fq-modal .fq-pref-filter input {
+  flex: 1;
+  min-width: 0;
+  width: 0;
+  height: 34px;
+  border: none;
+  padding: 0;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+}
+.fq-pref-empty { display: grid; justify-items: center; gap: 8px; margin-top: 10%; font-size: 13px; }
+.fq-workspace.fq-ui-controls .fq-pref-empty button { color: var(--mark); }
+@media(max-width: 420px){
+  .fq-pref-row {flex-direction: column; align-items: stretch; gap: 5px; margin-bottom: 14px;}
+  .fq-pref-choice {width: 100%;}
+  .fq-pref-body {padding: 12px;}
+  .fq-pref-filter {margin: 0 12px 4px;}
+}
+.fq-workspace.fq-ui-controls .fq-modal.fq-decision[open] {
+  width: min(420px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  box-shadow: 0 18px 64px #10163233;
+}
+.fq-workspace.fq-ui-controls .fq-modal.fq-decision input { width:100%; margin-top:6px; }
+.fq-workspace.fq-ui-controls .fq-modal.fq-decision footer button.fq-destructive { background:#b22533; border-color:#b22533; color:white; }
+.fq-workspace.fq-ui-controls .fq-modal.fq-decision footer button.fq-destructive:hover { background:#941826; }
+.fq-decision [role=alert] {color:light-dark(#a2202c,#ff9d9d);}

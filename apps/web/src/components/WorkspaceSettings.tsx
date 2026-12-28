@@ -1,12 +1,42 @@
+import { useDecision } from "./DecisionDialog";
 import { Credentials } from "./Credentials";
-import { useState, useContext, type ReactNode } from "react";
+import { Fragment, useState, useRef, useContext, type ReactNode } from "react";
 import { Modal } from "./Modal";
 import { CloseButton } from "./CloseButton";
 import { WorkspaceTheme } from "./WorkspaceTheme";
 import { UIIcon } from "./UIIcon";
 import { useLocale } from "./Locale";
 
-type Action = "diagnostics" | "agent" | "compute" | "guide";
+type Action =
+  | "research"
+  | "backups"
+  | "diagnostics"
+  | "agent"
+  | "compute"
+  | "guide";
+function PartnerLogos() {
+  return (
+    <div className="fq-partner-logos" aria-label="BAAI and FlagOS">
+      <img
+        className="fq-partner-baai"
+        src="/assets/baai-logo-white.png"
+        alt="BAAI 智源研究院"
+        title="北京智源人工智能研究院"
+        width="93"
+        height="30"
+      />
+      <span className="fq-partner-divider" aria-hidden="true" />
+      <img
+        className="fq-partner-flagos"
+        src="/assets/flagos-logo-white.svg"
+        alt="FlagOS"
+        title="FlagOS"
+        width="80"
+        height="24"
+      />
+    </div>
+  );
+}
 function Choice({
   label,
   options,
@@ -60,7 +90,16 @@ export function WorkspaceSettings({
 }) {
   const { theme, toggle } = useContext(WorkspaceTheme);
   const { chinese: cn, change } = useLocale();
+  const { ask, decision } = useDecision();
   const [credentials, showCredentials] = useState(false);
+  const search = useRef<HTMLInputElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const [query, setQuery] = useState("");
+  const words = query.toLowerCase().trim().split(/\s+/);
+  const clear = () => {
+    setQuery("");
+    search.current?.focus();
+  };
   if (credentials)
     return <Credentials back={() => showCredentials(false)} close={close} />;
   const title = cn ? "工作台设置" : "Workspace settings";
@@ -71,13 +110,158 @@ export function WorkspaceSettings({
       <UIIcon name="chevron" size={15} />
     </button>
   );
+  const filter = (group: string, rows: [string, ReactNode][]) =>
+    rows
+      .filter(([terms]) =>
+        words.every((word) => (group + " " + terms).includes(word)),
+      )
+      .map(([terms, node]) => <Fragment key={terms}>{node}</Fragment>);
+  const appearance = filter("appearance layout 外观与布局", [
+    [
+      "language english chinese 中文 简体中文 语言",
+      <Choice
+        label={cn ? "语言 / Language" : "Language / 语言"}
+        options={["English", "简体中文"]}
+        selected={cn}
+        choose={(v) => change(v ? "zh-CN" : "en")}
+      />,
+    ],
+    [
+      "theme color dark light 主题 颜色 深色 浅色 暗色",
+      <Choice
+        label={cn ? "主题" : "Theme"}
+        options={cn ? ["浅色", "深色"] : ["Light", "Dark"]}
+        selected={theme === "dark"}
+        choose={(dark) => {
+          if (dark !== (theme === "dark")) toggle();
+        }}
+      />,
+    ],
+    [
+      "navigation labels icons only sidebar 左侧导航 图标和文字 仅图标 侧栏",
+      <Choice
+        label={cn ? "左侧导航" : "Navigation"}
+        options={cn ? ["图标和文字", "仅图标"] : ["Labels", "Icons only"]}
+        selected={slim}
+        choose={setSlim}
+      />,
+    ],
+    [
+      "agent position dock left right agent 停靠位置 左侧 右侧",
+      <Choice
+        label={cn ? "Agent 停靠位置" : "Agent position"}
+        options={cn ? ["左侧", "右侧"] : ["Left", "Right"]}
+        selected={!left}
+        choose={(right) => setLeft(!right)}
+      />,
+    ],
+    [
+      "code editor monaco basic 代码编辑器 基础",
+      <Choice
+        label={cn ? "代码编辑器" : "Code editor"}
+        options={[cn ? "基础" : "Basic", "Monaco"]}
+        selected={monaco}
+        choose={setMonaco}
+      />,
+    ],
+    [
+      "bottom panel expanded collapsed 底部面板 展开 折叠",
+      <Choice
+        label={cn ? "底部面板" : "Bottom panel"}
+        options={cn ? ["展开", "折叠"] : ["Expanded", "Collapsed"]}
+        selected={collapsed}
+        choose={collapse}
+      />,
+    ],
+  ]);
+  const resetLayout = async () => {
+    if (
+      !(await ask({
+        title: cn ? "恢复默认布局？" : "Reset layout?",
+        message: cn
+          ? "显示导航文字，将 Agent 停靠在右侧并展开底部面板。保留语言、主题、编辑器和草稿。"
+          : "Show navigation labels, dock Agent on the right and expand the bottom panel. Keep your language, theme, editor and drafts.",
+        action: cn ? "恢复布局" : "Reset layout",
+      }))
+    )
+      return;
+    setSlim(false);
+    setLeft(false);
+    collapse(false);
+    clear();
+    body.current?.scrollTo(0, 0);
+  };
+  const setup = filter("setup help 配置与帮助", [
+    [
+      "runtime diagnostics agent status disk 运行环境诊断 磁盘 状态",
+      link(
+        "diagnostics",
+        <UIIcon name="workspace" />,
+        cn ? "运行环境诊断" : "Runtime diagnostics",
+      ),
+    ],
+    [
+      "credentials token api key password 凭证管理 密钥 密码",
+      <button className="fq-pref-link" onClick={() => showCredentials(true)}>
+        <UIIcon name="lock" />
+        <span>{cn ? "凭证管理" : "Credentials"}</span>
+        <UIIcon name="chevron" size={15} />
+      </button>,
+    ],
+    [
+      "agent models providers api key 模型 供应商 密钥",
+      link(
+        "agent",
+        <UIIcon name="plug" />,
+        cn ? "Agent 模型与供应商" : "Agent models & providers",
+      ),
+    ],
+    [
+      "compute environment python ssh sdk local remote node 计算环境 本地 远程 节点",
+      link(
+        "compute",
+        <UIIcon name="workspace" />,
+        cn ? "计算环境" : "Compute environment",
+      ),
+    ],
+    [
+      "research packages 研究 研究包",
+      link("research", <UIIcon name="layers" />, cn ? "研究包" : "Research"),
+    ],
+    [
+      "backups restore export import 备份与恢复 导入 导出",
+      link("backups", <UIIcon name="restore" />, cn ? "备份与恢复" : "Backups"),
+    ],
+    [
+      "quick start guide tutorial 快速入门 指南 教程",
+      link("guide", <UIIcon name="book" />, cn ? "快速入门" : "Quick start"),
+    ],
+    [
+      "reset layout defaults restore 恢复默认布局 重置",
+      <button className="fq-pref-link" onClick={resetLayout}>
+        <UIIcon name="undo" />
+        <span>{cn ? "恢复默认布局" : "Reset layout"}</span>
+        <UIIcon name="chevron" size={15} />
+      </button>,
+    ],
+    [
+      "about flagqai flagquantum baai flagos 关于 智源",
+      <details className="fq-about">
+        <summary>{cn ? "关于 FlagQAI" : "About FlagQAI"}</summary>
+        <PartnerLogos />
+      </details>,
+    ],
+  ]);
+  const total = appearance.length + setup.length;
   return (
     <Modal
-      className="fq-pref-dialog"
+      className="fq-pref-dialog fq-settings-search"
+      initialFocus={search}
       label={title}
       onClose={close}
       layout="flush"
     >
+      {decision}
       <header>
         <h2>{title}</h2>
         <CloseButton
@@ -85,64 +269,69 @@ export function WorkspaceSettings({
           onClick={close}
         />
       </header>
-      <div className="fq-pref-body">
-        <h3>{cn ? "外观与布局" : "Appearance & layout"}</h3>
-        <Choice
-          label={cn ? "语言 / Language" : "Language / 语言"}
-          options={["English", "简体中文"]}
-          selected={cn}
-          choose={(v) => change(v ? "zh-CN" : "en")}
-        />
-        <Choice
-          label={cn ? "主题" : "Theme"}
-          options={cn ? ["浅色", "深色"] : ["Light", "Dark"]}
-          selected={theme === "dark"}
-          choose={(dark) => {
-            if (dark !== (theme === "dark")) toggle();
+      <div className="fq-pref-filter">
+        <UIIcon name="search" size={15} />
+        <input
+          ref={search}
+          type="text"
+          role="searchbox"
+          aria-label={cn ? "搜索设置" : "Search settings"}
+          placeholder={
+            cn ? "搜索设置、模型、SSH…" : "Search settings, models, SSH…"
+          }
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            body.current?.scrollTo(0, 0);
+          }}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return;
+            if (event.key === "Escape" && query) {
+              event.preventDefault();
+              event.stopPropagation();
+              clear();
+            }
+            if (event.key === "ArrowDown" || event.key === "Enter") {
+              event.preventDefault();
+              const first = body.current?.querySelector<HTMLElement>(
+                'button[aria-pressed="true"], .fq-pref-link, .fq-about summary',
+              );
+              if (
+                event.key === "Enter" &&
+                total === 1 &&
+                first?.matches(".fq-pref-link, .fq-about summary")
+              )
+                first.click();
+              else first?.focus();
+            }
           }}
         />
-        <Choice
-          label={cn ? "左侧导航" : "Navigation"}
-          options={cn ? ["图标和文字", "仅图标"] : ["Labels", "Icons only"]}
-          selected={slim}
-          choose={setSlim}
-        />
-        <Choice
-          label={cn ? "Agent 停靠位置" : "Agent position"}
-          options={cn ? ["左侧", "右侧"] : ["Left", "Right"]}
-          selected={!left}
-          choose={(right) => setLeft(!right)}
-        />
-        <Choice
-          label={cn ? "代码编辑器" : "Code editor"}
-          options={[cn ? "基础" : "Basic", "Monaco"]}
-          selected={monaco}
-          choose={setMonaco}
-        />
-        <Choice
-          label={cn ? "底部面板" : "Bottom panel"}
-          options={cn ? ["展开", "折叠"] : ["Expanded", "Collapsed"]}
-          selected={collapsed}
-          choose={collapse}
-        />
-        <h3>{cn ? "配置与帮助" : "Setup & help"}</h3>
-        {link("diagnostics", <UIIcon name="workspace" />, cn ? "运行环境诊断" : "Runtime diagnostics")}
-        <button className="fq-pref-link" onClick={() => showCredentials(true)}>
-          <UIIcon name="lock" />
-          <span>{cn ? "凭证管理" : "Credentials"}</span>
-          <UIIcon name="chevron" size={15} />
-        </button>
-        {link(
-          "agent",
-          <UIIcon name="plug" />,
-          cn ? "Agent 模型与供应商" : "Agent models & providers",
+        <span role="status">
+          {query.trim() ? (cn ? total + " 项" : total + " results") : ""}
+        </span>
+        {query && (
+          <CloseButton
+            label={cn ? "清空搜索" : "Clear search"}
+            title={cn ? "清空搜索 (Esc)" : "Clear search (Esc)"}
+            onClick={clear}
+          />
         )}
-        {link(
-          "compute",
-          <UIIcon name="workspace" />,
-          cn ? "计算环境" : "Compute environment",
+      </div>
+      <div ref={body} className="fq-pref-body">
+        {appearance.length > 0 && (
+          <h3>{cn ? "外观与布局" : "Appearance & layout"}</h3>
         )}
-        {link("guide", <UIIcon name="book" />, cn ? "快速入门" : "Quick start")}
+        {appearance}
+        {setup.length > 0 && <h3>{cn ? "配置与帮助" : "Setup & help"}</h3>}
+        {setup}
+        {!total && (
+          <div className="fq-pref-empty">
+            <strong>{cn ? "未找到匹配的设置" : "No matching settings"}</strong>
+            <button onClick={clear}>
+              {cn ? "显示全部设置" : "Show all settings"}
+            </button>
+          </div>
+        )}
       </div>
     </Modal>
   );
@@ -160,19 +349,7 @@ export function Welcome({
       className="fq-welcome"
       aria-label={cn ? "欢迎使用 FlagQAI" : "Welcome to FlagQAI"}
     >
-      <div>
-        <strong>{cn ? "首次使用 FlagQAI？" : "New to FlagQAI?"}</strong>
-        <CloseButton
-          title={cn ? "不再显示" : "Dismiss"}
-          label={cn ? "关闭入门提示" : "Dismiss welcome"}
-          onClick={dismiss}
-        />
-      </div>
-      <p>
-        {cn
-          ? "用内置示例运行第一个量子电路，或连接自己的 Agent。"
-          : "Try a sample circuit or connect your own Agent."}
-      </p>
+      <PartnerLogos />
       <div>
         <button onClick={start}>
           {cn ? "快速入门" : "Quick start"} <UIIcon name="arrow" size={13} />
@@ -180,6 +357,11 @@ export function Welcome({
         <button onClick={() => change(cn ? "en" : "zh-CN")}>
           {cn ? "English" : "简体中文"}
         </button>
+        <CloseButton
+          title={cn ? "不再显示" : "Dismiss"}
+          label={cn ? "关闭入门提示" : "Dismiss welcome"}
+          onClick={dismiss}
+        />
       </div>
     </section>
   );
@@ -189,43 +371,17 @@ export function QuickStart({
   open,
 }: {
   close: () => void;
-  open: (destination: "diagnostics" | "model" | "agent" | "compute" | "experiments") => void;
+  open: (
+    destination: "diagnostics" | "model" | "agent" | "compute" | "experiments",
+  ) => void;
 }) {
   const { chinese: cn } = useLocale();
   const steps = [
-    [
-      "diagnostics",
-      cn ? "检查运行环境" : "Check your setup",
-      cn ? "查看 Agent、模型、计算环境和可用空间。" : "Check the Agent, model configuration, compute environment and disk space.",
-    ],
-    [
-      "model",
-      cn ? "打开模型编辑器" : "Open the model editor",
-      cn
-        ? "首次打开时可以直接查看贝尔态示例。检查代码后点击「运行 Python」，在底部查看输出。"
-        : "The starter file prepares a Bell pair. Review your code, then choose Run Python to see output below.",
-    ],
-    [
-      "compute",
-      cn ? "检查计算环境" : "Check your compute environment",
-      cn
-        ? "选择本地或 SSH 环境。运行前可检查 Python 和 FlagQuantum 是否可用。"
-        : "Choose local or SSH and check Python and FlagQuantum before running.",
-    ],
-    [
-      "agent",
-      cn ? "连接 Agent（可选）" : "Connect an Agent (optional)",
-      cn
-        ? "选择框架、配置供应商和模型，再开启新对话。运行示例无需模型密钥。"
-        : "Choose a backend, provider and model, then start a chat. Sample circuits need no model key.",
-    ],
-    [
-      "experiments",
-      cn ? "查看实验结果" : "Explore experiments",
-      cn
-        ? "查看和比较研究结果，或到队列创建研究。"
-        : "Inspect and compare studies, or start a study in Queue.",
-    ],
+    ["diagnostics", cn ? "检查运行环境" : "Check your setup"],
+    ["model", cn ? "打开模型编辑器" : "Open the model editor"],
+    ["compute", cn ? "检查计算环境" : "Check your compute environment"],
+    ["agent", cn ? "连接 Agent（可选）" : "Connect an Agent (optional)"],
+    ["experiments", cn ? "查看实验结果" : "Explore experiments"],
   ] as const;
   return (
     <Modal
@@ -239,21 +395,15 @@ export function QuickStart({
         <CloseButton label={cn ? "关闭指南" : "Close guide"} onClick={close} />
       </header>
       <div className="fq-pref-body fq-start-steps">
-        {steps.map(([key, label, detail], i) => (
+        {steps.map(([key, label], i) => (
           <button key={key} onClick={() => open(key)}>
             <b>{i + 1}</b>
             <span>
               <strong>{label}</strong>
-              <small>{detail}</small>
             </span>
             <UIIcon name="chevron" size={16} />
           </button>
         ))}
-        <p>
-          {cn
-            ? "在编辑器中编写 OpenQASM，在综合或电路页打开运行配置，在任务页查看结果。"
-            : "Write OpenQASM in Editor. Open Run setup from Editor, Synthesis or Circuits and review results in Jobs."}
-        </p>
       </div>
     </Modal>
   );

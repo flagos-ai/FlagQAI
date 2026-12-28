@@ -1,10 +1,18 @@
 /** Original stroke icons for application controls; circuit symbols have their own semantics. */
 const shapes = {
+  attach: (
+    <path d="m20 11-8.5 8.5a6 6 0 0 1-8.5-8.5l8.5-8.5a4 4 0 0 1 5.7 5.7l-8.5 8.5a2 2 0 0 1-2.9-2.8l8-8" />
+  ),
   projectPanel: (
     <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" /><path fill="currentColor" opacity=".2" d="M4 5h5v14H4z" /></>
   ),
   bottomPanel: (
     <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 14h18" /><path fill="currentColor" opacity=".2" d="M4 14h16v5H4z" /></>
+  ),
+  changes: (
+    <>
+      <path d="M5 3h10l4 4v14H5zM14 3v5h5M9 10h4m-2-2v4m-2 4h6" />
+    </>
   ),
   server: (
     <>
@@ -106,6 +114,9 @@ const shapes = {
       <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6Z" />
       <path d="M14 3v6h6" />
     </>
+  ),
+  newFolder: (
+    <path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z M12 10v7m-3.5-3.5h7" />
   ),
   folder: (
     <path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />

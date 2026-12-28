@@ -201,11 +201,6 @@ export function SynthesisExplore({
               </label>
             );
           })}
-          <small>
-            {cn
-              ? "误差成本按读出和双比特门误差加总，仅供估算。不同校准来源可能影响排名。"
-              : "Error cost sums readout and two-qubit rates. Estimates depend on calibration source."}
-          </small>
         </fieldset>
       )}
       {applied !== undefined && (
@@ -217,31 +212,12 @@ export function SynthesisExplore({
           </button>
         </div>
       )}
-      <p role="status">
-        {active
-          ? (cn ? "正在综合" : "Synthesizing") +
-            " " +
-            active.id +
-            " / " +
-            rows.length
-          : rows.length
-            ? (cn ? "成功" : "Completed") +
-              " " +
-              results.length +
-              " / " +
-              rows.length
-            : preview[0].settings.chip
-              ? cn
-                ? "对比自动布局和原始编号，逐芯片编译。"
-                : "Compare automatic placement and original numbering on each selected chip."
-              : calibrated
-                ? cn
-                  ? "FakePittsburgh · 总变差距离 TVD 越小，分布越接近理想结果。"
-                  : "FakePittsburgh · Lower TVD means closer to the ideal output distribution."
-                : cn
-                  ? "按顺序运行当前程序，组合宽度与深度目标、全连接与选定拓扑（默认线性）。保留输入和资源上限。"
-                  : "Run the current program sequentially with width and depth objectives on all-to-all and the selected constrained topology (linear by default). Inputs and resource limits stay fixed."}
-      </p>
+      {(active || rows.length > 0) && (
+        <p role="status">
+          {active ? (cn ? "正在综合" : "Synthesizing") : (cn ? "成功" : "Completed")}{" "}
+          {active ? active.id : results.length} / {rows.length}
+        </p>
+      )}
       {!active && rows.length > 0 && (
         <SynthesisRecommendation
           key={rows[0].source}
@@ -357,11 +333,6 @@ export function SynthesisExplore({
                 );
               })}
             </svg>
-            <p>
-              {cn
-                ? "两轴均越小越好。在已成功的方案中，蓝色方案若要改善一项指标，就必须牺牲另一项。"
-                : "Lower is better on both axes. Blue marks plans where improving either metric requires sacrificing the other among successful runs."}
-            </p>
           </div>
         </>
       )}

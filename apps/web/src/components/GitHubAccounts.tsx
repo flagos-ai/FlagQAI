@@ -146,12 +146,6 @@ export function GitHubAccounts({
         GitHub · {t("Accounts and routing", "账号与路由")} ({rows.length})
       </summary>
       <fieldset disabled={busy}>
-        <p>
-          {t(
-            "Check gh on GitHub.com to reuse logins. This browser remembers account names, aliases, routing and public key fingerprints only.",
-            "检测会访问 GitHub.com，复用 gh 登录。此浏览器仅记住用户名、别名、路由和公钥指纹。",
-          )}
-        </p>
         <div className="options">
           <button onClick={() => inspect("discover")}>
             {t("Check GitHub CLI accounts", "检测 GitHub CLI 已登录账号")}

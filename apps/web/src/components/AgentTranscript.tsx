@@ -164,6 +164,7 @@ function Questions({
               <input
                 type={question.multiSelect ? "checkbox" : "radio"}
                 name={request.requestId + "-" + index}
+                aria-description={option.description}
                 checked={answers[index].selected.includes(option.label)}
                 onChange={() =>
                   setAnswers((previous) =>
@@ -186,7 +187,6 @@ function Questions({
               />
               <span>
                 <strong>{option.label}</strong>
-                {option.description && <small>{option.description}</small>}
               </span>
             </label>
           ))}

@@ -91,12 +91,6 @@ export function NotebookImplementation({
               onClick={() => setOpen(false)}
             />
           </header>
-          <p>
-            Notebook cells call these companion modules. Follow the problem
-            definition, quantum construction, execution and evaluation in the
-            actual source. This read-only reference does not replace your edited
-            cells or describe their current execution.
-          </p>
           {error && <p role="alert">{error}</p>}
           {!implementation && !error && (
             <p role="status">Loading verified companion sources…</p>
@@ -145,15 +139,10 @@ export function NotebookImplementation({
                     ))
                   ) : (
                     <span>
-                      No direct FlagQuantum call in this module. Follow its
-                      imports and helper calls.
+                      No direct SDK calls
                     </span>
                   )}
                 </div>
-                <p className="fq-notebook-hint">
-                  Source references identify direct calls only; they do not
-                  establish runtime coverage, validation or quantum advantage.
-                </p>
                 <CodeExample
                   title={selected.split("/").at(-1) || "Python source"}
                   language="python"

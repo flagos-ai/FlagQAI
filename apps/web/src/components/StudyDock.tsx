@@ -26,6 +26,7 @@ export function StudyDock({
   const s = t?.study;
   const plot = s && studyPlot(s);
   const [saving, setSaving] = useState(false);
+  if (!open && !jobs.list.length && !active && !t && !jobs.error) return null;
   async function save() {
     if (!s) return;
     if (t?.status === "completed" && plot?.series.length) {
@@ -141,9 +142,6 @@ export function StudyDock({
                 </option>
               ))}
             </select>
-          )}
-          {!s && (
-            <p>Start a study from Queue or review previous work in Studies.</p>
           )}
           {t && s && (
             <>

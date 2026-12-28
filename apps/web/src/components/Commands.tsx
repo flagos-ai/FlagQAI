@@ -9,12 +9,15 @@ export function Commands({
   items: [string, () => void][];
   close: () => void;
 }) {
-  const { t: tr } = useLocale();
+  const { t: tr, chinese: cn } = useLocale();
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState(""),
     [index, setIndex] = useState(0);
   const list = items.filter(([label]) =>
-    [label, tr(label), commandAliases[label]].join(" ").toLowerCase().includes(query.trim().toLowerCase()),
+    [label, tr(label), commandAliases[label]]
+      .join(" ")
+      .toLowerCase()
+      .includes(query.trim().toLowerCase()),
   );
   const select = (i: number) => {
     if (list[i]) {
@@ -74,7 +77,9 @@ export function Commands({
             {index === i && <span>↵</span>}
           </button>
         ))}
-        {!list.length && <p>No matching commands</p>}
+        {!list.length && (
+          <p>{cn ? "没有匹配的命令" : "No matching commands"}</p>
+        )}
       </div>
     </Modal>
   );

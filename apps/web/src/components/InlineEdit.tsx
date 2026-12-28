@@ -332,10 +332,6 @@ export function InlineEdit({
               </small>
             </label>
           ))}
-          <small>
-            Up to 4 files · 16,000 characters total. Additional files are
-            included in full.
-          </small>
         </div>
       )}
       <form
@@ -423,15 +419,9 @@ export function InlineEdit({
       ) : error ? (
         <p role="alert">{error}</p>
       ) : null}
-      {target.autoRepair && (
+      {target.autoRepair && (pending || diff) && (
         <small role="status">
-          {pending
-            ? phase
-            : diff
-              ? accepted < decided
-                ? "Partial fix not verified"
-                : phase
-              : "Send this file and error to the selected Agent. Up to 3 isolated local runs. Review before applying."}
+          {!pending && diff && accepted < decided ? "Partial fix not verified" : phase}
         </small>
       )}
       <div className="fq-edit-scroll" ref={scroll}>
@@ -529,8 +519,7 @@ export function InlineEdit({
               ? target.autoRepair
                 ? "Draft unchanged until applied."
                 : "Generating preview…"
-              : ((session && agent.view.model) || "Backend default") +
-                " · Separate session · Sends listed code and instructions only."}
+              : (session && agent.view.model) || "Backend default"}
           </span>
         )}
       </footer>

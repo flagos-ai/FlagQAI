@@ -19,6 +19,7 @@ import {
 import { GateReference } from "../components/GateReference";
 import { Separator } from "../components/Separator";
 import { useStackedPanels } from "../hooks/useStackedPanels";
+import { usePreference } from "../hooks/usePreference";
 import { usePanelSize } from "../hooks/usePanelSize";
 import {
   numericParameter,
@@ -44,30 +45,17 @@ export function ProgramPage({
   const emptyHint = chinese ? "请先编译或导入电路" : "Compile or import a circuit first";
   const stacked = useStackedPanels();
   const [selection, setSelection] = useState<CircuitSelection | null>(null),
-    [info, setInfo] = useState(() => {
-      try {
-        return localStorage.getItem("fq-program-info-open-v1") !== "off";
-      } catch {
-        return true;
-      }
-    }),
+    [info, changeInfo] = usePreference("fq-program-info-open-v1", true, state.project?.id, ["on", "off"]),
     [focus, setFocus] = useState(false),
     [reference, setReference] = useState<string | null>(null);
   const [sourceView, setSourceView] = useState<"python" | "qasm" | null>(null);
-  const changeInfo = (open: boolean) => {
-    setInfo(open);
-    try {
-      localStorage.setItem("fq-program-info-open-v1", open ? "on" : "off");
-    } catch {
-      /* Keep the current layout usable without storage. */
-    }
-  };
-  const [infoWidth, setInfoWidth] = usePanelSize("programInfo", 300, 230, 500),
+  const [infoWidth, setInfoWidth] = usePanelSize("programInfo", 300, 230, 500, state.project?.id),
     [summaryHeight, setSummaryHeight] = usePanelSize(
       "programSummary",
       290,
       170,
       600,
+      state.project?.id,
     );
   const svg = useRef<SVGSVGElement>(null),
     program = state.programs.find((p) => p.id === state.selectedProgramId),
@@ -194,7 +182,7 @@ export function ProgramPage({
             onSelect={(next) => {
               setSelection(next);
               // Explicit inspection reveals details without replacing the saved layout choice.
-              if (next) setInfo(true);
+              if (next) changeInfo(true);
             }}
             svgRef={svg}
           />
@@ -215,15 +203,6 @@ export function ProgramPage({
               <circle cx="85" cy="40" r="9" />
             </svg>
             <h1>{tr("Quantum Circuit Visualizer")}</h1>
-            <p>
-              {state.language === "python"
-                ? chinese
-                  ? "在编辑器运行 Python 并保存电路，或导入 OpenQASM 和 .fqx 文件。"
-                  : "Run Python in Editor and save a circuit, or import an OpenQASM or .fqx file."
-                : chinese
-                  ? "编译当前 OpenQASM 模型，或导入已有电路。"
-                  : "Compile the current OpenQASM model or import a saved circuit."}
-            </p>
             <div>
               {state.language === "python" ? (
                 <button
@@ -380,11 +359,7 @@ export function ProgramPage({
                     </button>
                   </details>
                 </>
-              ) : (
-                <p>
-                  {tr("Program resources and source information appear after compilation.")}
-                </p>
-              )}
+              ) : null}
             </section>
             <Separator
               label="Resize program summary and node details"
@@ -488,11 +463,7 @@ export function ProgramPage({
                     </button>
                   </>
                 )
-              ) : (
-                <p>
-                  {tr("Expand a module with ＋ or select a gate to inspect its operands and source.")}
-                </p>
-              )}
+              ) : null}
               {program && (
                 <button className="link" onClick={() => setSourceView("qasm")}>
                   View OpenQASM snapshot ↗

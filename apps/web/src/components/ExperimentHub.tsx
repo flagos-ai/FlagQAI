@@ -1,9 +1,8 @@
 import { useLocale } from "./Locale";
-import { Activity, useState } from "react";
+import { Activity, useEffect, useState } from "react";
 import type { WorkspaceAction } from "../contracts/quantum-workspace";
 import type { useStudies } from "../hooks/useStudies";
 import { pendingStudy } from "../../../../packages/workspace-service/research-center.mts";
-import { Modal } from "./Modal";
 import { CloseButton } from "./CloseButton";
 import { Icon } from "./Icons";
 import { UIIcon } from "./UIIcon";
@@ -28,6 +27,12 @@ export function ExperimentHub({
   const { t: tr } = useLocale();
   const [view, switchTo] = useState(initial);
   const [queue, setQueue] = useState<QueueView>("Tasks");
+  useEffect(() => {
+    if (initial === "Queue") {
+      switchTo("Queue");
+      setQueue("Tasks");
+    }
+  }, [initial]);
   const [revision, refresh] = useState(0);
   const [study, setStudy] = useState<string>();
   const [linked, setLinked] = useState(false);
@@ -38,12 +43,7 @@ export function ExperimentHub({
     switchTo("Queue");
   };
   return (
-    <Modal
-      className="fq-ex-hub"
-      layout="flush"
-      label={tr("Experiments")}
-      onClose={close}
-    >
+    <section className="fq-ex-hub" aria-label={tr("Experiments")}>
       <header className="fq-hub-heading">
         <h2>
           <Icon name="experiments" />
@@ -114,6 +114,6 @@ export function ExperimentHub({
           }}
         />
       </Activity>
-    </Modal>
+    </section>
   );
 }

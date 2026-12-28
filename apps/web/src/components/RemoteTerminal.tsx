@@ -367,10 +367,6 @@ function Shell({
               : "Starting terminal"}
           {" · "}
           {progress.elapsed}s
-          {progress.elapsed >= 10 &&
-            (cn
-              ? " · 可先收起终端继续编辑"
-              : " · Collapse the terminal to keep editing")}
         </p>
       )}
       <div className="fq-shell-host" ref={host} />
@@ -863,11 +859,6 @@ export function RemoteTerminal({
         visible &&
         tab?.status === "connected" && (
           <div className="fq-shell-conda">
-            <span>
-              {cn
-                ? "在空白命令行插入，按回车执行"
-                : "Insert at an empty prompt, then press Enter"}
-            </span>
             {["conda env list", "conda activate ", "conda deactivate"].map(
               (cmd) => (
                 <button

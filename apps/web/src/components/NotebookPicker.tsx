@@ -252,7 +252,6 @@ export function NotebookPicker({
             <span role="status">
               {matches.length} {matches.length === 1 ? "notebook" : "notebooks"}
             </span>
-            <span>↑ ↓ · Enter · Esc</span>
           </footer>
         </div>
       )}

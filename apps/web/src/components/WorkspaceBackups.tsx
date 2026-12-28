@@ -11,6 +11,7 @@ import {
 } from "../state/backup-import";
 import { workspaceBackup } from "../state/persistence";
 import { download } from "../state/exports";
+import { useLocale } from "./Locale";
 import { Modal } from "./Modal";
 import { CloseButton } from "./CloseButton";
 import { CodeExample } from "./CodeExample";
@@ -24,6 +25,8 @@ export function WorkspaceBackups({
   state: WorkspaceState;
   dispatch: React.Dispatch<WorkspaceAction>;
 }) {
+  const { chinese: cn } = useLocale();
+  const t = (en: string, zh: string) => (cn ? zh : en);
   const [loading, setLoading] = useState(false);
   const [drafts, setDrafts] = useState<Model[]>([]),
     [chosen, setChosen] = useState<number[]>([]);
@@ -45,6 +48,23 @@ export function WorkspaceBackups({
   const selected = drafts.filter((_, index) => chosen.includes(index));
   const merged = mergeBackupDrafts(state.models, selected);
   const added = merged.length - state.models.length;
+  const [exportWarning, setExportWarning] = useState("");
+  const exportFile = () => {
+    const content = workspaceBackup(state);
+    try {
+      backupDrafts(content);
+      setExportWarning("");
+    } catch {
+      setExportWarning(
+        t(
+          "This snapshot exceeds recovery limits or contains unsupported drafts. Save a raw copy for manual recovery.",
+          "快照超出恢复限制或包含无法导入的草稿。可下载原始副本以便手动恢复。",
+        ),
+      );
+      return;
+    }
+    download("flagquantum-workspace-backup.json", content, "application/json");
+  };
   const read = async (file: File) => {
     const request = ++version.current;
     setLoading(true);
@@ -68,7 +88,11 @@ export function WorkspaceBackups({
     } catch (problem) {
       if (request === version.current)
         setError(
-          problem instanceof Error ? problem.message : "Cannot read backup.",
+          cn
+            ? "无法读取备份。请检查 JSON 格式、版本、文件大小和草稿数量。"
+            : problem instanceof Error
+              ? problem.message
+              : "Cannot read backup.",
         );
     } finally {
       if (request === version.current) setLoading(false);
@@ -77,34 +101,41 @@ export function WorkspaceBackups({
   return (
     <Modal
       className="fq-attachment-preview fq-backup-dialog"
-      label="Workspace backups"
+      label={t("Workspace backups", "备份与恢复")}
       onClose={close}
     >
       <header>
-        <h2>Workspace backups</h2>
-        <CloseButton label="Close workspace backups" onClick={close} />
+        <h2>{t("Workspace backups", "备份与恢复")}</h2>
+        <CloseButton
+          label={t("Close workspace backups", "关闭备份与恢复")}
+          onClick={close}
+        />
       </header>
-      <p>
-        Download the current workspace, or recover code drafts from a saved
-        backup.
-      </p>
-      <button
-        onClick={() =>
-          download(
-            "flagquantum-workspace-backup.json",
-            workspaceBackup(state),
-            "application/json",
-          )
-        }
-      >
-        Download workspace backup
+      <button onClick={exportFile}>
+        {t("Download workspace backup", "下载工作区备份")}
       </button>
+      {exportWarning && (
+        <div role="alert">
+          {exportWarning}{" "}
+          <button
+            onClick={() =>
+              download(
+                "flagquantum-raw-snapshot.json",
+                workspaceBackup(state),
+                "application/json",
+              )
+            }
+          >
+            {t("Download raw snapshot", "下载原始快照")}
+          </button>
+        </div>
+      )}
       <label className="fq-backup-file">
-        Choose workspace backup (.json)
+        {t("Choose workspace backup (.json)", "选择备份文件 (.json)")}
         <input
           type="file"
           accept=".json,application/json"
-          aria-label="Choose workspace backup"
+          aria-label={t("Choose workspace backup", "选择备份文件")}
           disabled={loading}
           onChange={(event) => {
             const file = event.target.files?.[0];
@@ -113,21 +144,25 @@ export function WorkspaceBackups({
           }}
         />
       </label>
-      <p className="fq-result-note">
-        Recovery adds independent models. Your current code, project files and
-        Agent session stay in place. File links, execution history and
-        experiment archives are not restored. Import experiments separately as
-        .fqx.
-      </p>
       {error && <p role="alert">{error}</p>}
-      {filename && <small>Selected backup: {filename}</small>}
+      {filename && (
+        <small>
+          {t("Selected backup: ", "已选择 ")}
+          {filename}
+        </small>
+      )}
       <p role="status">
         {loading
-          ? "Reading backup…"
+          ? t("Reading backup…", "正在读取备份…")
           : message ||
             (drafts.length
-              ? `${drafts.length} drafts found · ${added} new ${added === 1 ? "model" : "models"} selected`
-              : "Choose a backup to preview its drafts.")}
+              ? cn
+                ? `发现 ${drafts.length} 份草稿，已选择 ${added} 个新模型`
+                : `${drafts.length} drafts found · ${added} new ${added === 1 ? "model" : "models"} selected`
+              : t(
+                  "Choose a backup to preview its drafts.",
+                  "选择备份后可预览草稿。",
+                ))}
       </p>
       {!!drafts.length && (
         <>
@@ -148,13 +183,14 @@ export function WorkspaceBackups({
                   />
                   {draft.name}
                   <small>
-                    {draft.language} · {draft.source.length} characters
+                    {draft.language} · {draft.source.length}{" "}
+                    {t("characters", "个字符")}
                     {state.models.some(
                       (model) =>
                         model.source === draft.source &&
                         (model.language || "qasm") === draft.language,
                     )
-                      ? " · Already in Models"
+                      ? t(" · Already in Models", " · 模型库中已有")
                       : (() => {
                           const name = merged.find(
                             (model) =>
@@ -162,16 +198,20 @@ export function WorkspaceBackups({
                               model.language === draft.language,
                           )?.name;
                           return name && name !== draft.name
-                            ? ` · Recover as ${name}`
+                            ? cn
+                              ? ` · 恢复为 ${name}`
+                              : ` · Recover as ${name}`
                             : "";
                         })()}
                   </small>
                 </label>
                 <button
-                  aria-label={`Preview backup draft ${i + 1}`}
+                  aria-label={
+                    cn ? `预览草稿 ${i + 1}` : `Preview backup draft ${i + 1}`
+                  }
                   onClick={() => setPreview(i)}
                 >
-                  Preview
+                  {t("Preview", "预览")}
                 </button>
               </div>
             ))}
@@ -179,14 +219,16 @@ export function WorkspaceBackups({
           {preview !== null && drafts[preview] && (
             <>
               <CodeExample
-                title="Backup draft preview"
+                title={t("Backup draft preview", "草稿预览")}
                 language={drafts[preview].language || "qasm"}
                 code={drafts[preview].source.slice(0, 20000)}
               />
               {drafts[preview].source.length > 20000 && (
                 <small>
-                  Preview limited to 20,000 characters. Recovery keeps the full
-                  source.
+                  {t(
+                    "Preview limited to 20,000 characters. Recovery keeps the full source.",
+                    "只预览前 20,000 个字符，恢复时将保留完整代码。",
+                  )}
                 </small>
               )}
             </>
@@ -200,14 +242,16 @@ export function WorkspaceBackups({
                   models: selected,
                 });
                 setMessage(
-                  `${added} ${added === 1 ? "draft" : "drafts"} recovered. Find them under Models. Existing names receive a Restored suffix.`,
+                  cn
+                    ? `已恢复 ${added} 份草稿，可在模型库中查看。重名模型已自动改名。`
+                    : `${added} ${added === 1 ? "draft" : "drafts"} recovered. Find them under Models. Existing names receive a Restored suffix.`,
                 );
                 setDrafts([]);
                 setChosen([]);
                 setPreview(null);
               }}
             >
-              Recover selected drafts
+              {t("Recover selected drafts", "恢复选中的草稿")}
             </button>
           </footer>
         </>

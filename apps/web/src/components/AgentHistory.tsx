@@ -189,7 +189,6 @@ export function AgentHistory({
               <option key={g} value={g} />
             ))}
           </datalist>
-          <small>Pins and groups are saved in this browser.</small>
         </div>
       )}
       {(history.error || agent.error) && (

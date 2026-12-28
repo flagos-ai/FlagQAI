@@ -97,11 +97,6 @@ export function FlagQuantumExample({
               title="Hide result"
             />
           </header>
-          <p className="fq-result-note">
-            Precomputed from the exact example above. Before is the prepared
-            input immediately before {name.toUpperCase()}, not the initial zero
-            state. No live computation is started.
-          </p>
           {result.kind === "counts" && (
             <small>
               {result.shots} shots · seed {result.seed} · computational basis
@@ -189,22 +184,6 @@ export function FlagQuantumExample({
                 })}
             </tbody>
           </table>
-          <small>
-            q0 is the leftmost bit. States negligible on both sides are omitted;
-            displayed values are rounded.
-          </small>
-          {result.kind === "statevector" ? (
-            <p className="fq-result-note">
-              Amplitude changes are highlighted. A phase change can leave
-              probabilities unchanged.
-            </p>
-          ) : (
-            <p className="fq-result-note">
-              After shows repeated measurement outcomes, not a statevector of
-              one collapsed shot. A fresh execution can produce different
-              counts.
-            </p>
-          )}
           <footer>
             Verified with FlagQuantum {saved.sdkVersion} · PyTorch{" "}
             {saved.torchVersion} · CPU

@@ -275,13 +275,6 @@ export function SSHChat(props: Props) {
             {!chat.messages.length && (
               <div className="fq-agent-welcome">
                 <h2>{t("How can I help?", "想在远程项目中做什么？")}</h2>
-                <p>
-                  {t(
-                    "I can find and read project files. Review edits and commands before they run on",
-                    "我可以查找并读取项目文件。修改和命令经你确认后在此节点执行",
-                  )}{" "}
-                  <b>{props.project.name}</b>
-                </p>
                 <div className="fq-agent-suggestions">
                   {[
                     t("Explain this project", "介绍项目结构"),
@@ -361,14 +354,9 @@ export function SSHChat(props: Props) {
       </div>
       {!history && (
         <div className="fq-agent-composer">
-          <small>
-            {t(
-              "The selected model receives file contents read by Agent and command output.",
-              "Agent 读取的文件内容和命令输出会发给所选模型。",
-            )}
-          </small>
           <div className="fq-agent-input">
             <textarea
+              aria-description={t("The model receives files read by Agent and command output.", "Agent 读取的文件和命令输出会发给模型。")}
               aria-label={t("SSH message", "远程消息")}
               placeholder={t(
                 "Ask FlagQAI about your remote project…",

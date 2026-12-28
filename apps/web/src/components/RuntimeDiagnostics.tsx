@@ -1,3 +1,4 @@
+import { useDecision } from "./DecisionDialog";
 import { useEffect, useState } from "react";
 import { harnessClient } from "../api/harness";
 import { Modal } from "./Modal";
@@ -14,22 +15,27 @@ export function RuntimeDiagnostics({
   close,
   open,
   reconnect,
+  backendId,
 }: {
+  backendId: string;
   close: () => void;
   open: (target: "agent" | "compute") => void;
   reconnect?: () => void;
 }) {
   const { chinese: cn } = useLocale();
+  const { ask, decision } = useDecision();
   const t = (en: string, zh: string) => (cn ? zh : en);
   const [install, setInstall] = useState<"busy" | "failed" | "done">();
   async function setup(revision: number) {
     if (
-      !window.confirm(
-        t(
+      !(await ask({
+        title: t("Install local runtime", "安装本地运行环境"),
+        action: t("Install", "安装"),
+        message: t(
           "Download Python 3.12 and CPU PyTorch 2.13.0 using uv, install the host SDK in a new workspace environment, and run an 8-shot test? This may use several GB. Success switches future runs to local compute. Existing environments are kept.",
           "使用 uv 下载 Python 3.12 和 CPU 版 PyTorch 2.13.0，在新的工作区环境中安装本机提供的 SDK，并运行 8 次采样测试？这可能占用数 GB 空间。成功后新任务将切换到本地运行，原环境会保留。",
         ),
-      )
+      }))
     )
       return;
     setInstall("busy");
@@ -45,6 +51,7 @@ export function RuntimeDiagnostics({
   }
   const [revision, refresh] = useState(0);
   const [report, setReport] = useState<Report | null>();
+  const [installed, setInstalled] = useState<boolean>();
   const [provider, setProvider] = useState<boolean | null>();
   useEffect(() => {
     const controller = new AbortController();
@@ -53,6 +60,7 @@ export function RuntimeDiagnostics({
     let live = true;
     setReport(undefined);
     setProvider(undefined);
+    setInstalled(undefined);
     async function check() {
       try {
         const data = await runtimeReport(signal);
@@ -60,8 +68,17 @@ export function RuntimeDiagnostics({
         setReport(data);
         if (data.agent === "ready") {
           try {
-            const state = await harnessClient.listProviders({ signal });
-            if (live) setProvider(state.available && state.ready);
+            const backends = await harnessClient.listBackends({ signal });
+            if (!live) return;
+            const backend = backends.find(item => item.id === backendId);
+            setInstalled(!!backend?.detection.installed);
+            if (!backend?.detection.installed) return;
+            if (backend.detection.auth === "ok") {
+              setProvider(true);
+              return;
+            }
+            const state = await harnessClient.listProviders({ backendId, signal });
+            if (live) setProvider(state.available ? state.ready : null);
           } catch {
             if (live) setProvider(null);
           }
@@ -78,7 +95,7 @@ export function RuntimeDiagnostics({
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [revision]);
+  }, [revision, backendId]);
 
   const title = t("Runtime diagnostics", "运行环境诊断");
   const row = (label: string, detail: string, ok?: boolean) => (
@@ -141,6 +158,7 @@ export function RuntimeDiagnostics({
       onClose={close}
       layout="flush"
     >
+      {decision}
       <header>
         <h2>{title}</h2>
         <CloseButton label={t("Close", "关闭")} onClick={close} />
@@ -156,10 +174,12 @@ export function RuntimeDiagnostics({
             )
           ) : (
             <>
-              {row("Agent · DSH", agentDetail(report), ready)}
+              {row(t("Agent service", "Agent 服务"), agentDetail(report), ready)}
               {row(
-                t("DSH model", "DSH 模型"),
-                !ready
+                backendId === "dsh" ? "DSH" : backendId,
+                installed === false
+                  ? t("Backend unavailable", "后端不可用")
+                  : !ready
                   ? t("Waiting for Agent", "等待 Agent 连接")
                   : provider === undefined
                     ? checking
@@ -171,7 +191,7 @@ export function RuntimeDiagnostics({
                             "Choose a provider and model",
                             "请选择供应商和模型",
                           ),
-                provider ?? undefined,
+                installed === false ? false : provider ?? undefined,
               )}
               {row(
                 t("Compute", "计算环境"),
@@ -216,12 +236,6 @@ export function RuntimeDiagnostics({
             </>
           )}
         </div>
-        <p>
-          {t(
-            "Checks do not send prompts, run circuits or test API keys.",
-            "检查不会发送提示词、运行电路或验证 API 密钥。",
-          )}
-        </p>
         <div role="status">
           {install === "busy" && (
             <p>
@@ -276,7 +290,7 @@ export function RuntimeDiagnostics({
           >
             {t("Check again", "重新检查")}
           </button>
-          {ready && reconnect && (
+          {ready && installed && provider !== false && reconnect && (
             <button onClick={reconnect}>
               {t("Connect Agent", "连接 Agent")}
             </button>

@@ -20,7 +20,6 @@ import { relatedCode } from "../state/project-index";
 import { modelFilename } from "../state/model-filename";
 import type { ProjectInfo } from "../state/project-workspace";
 import { projectsAPI } from "../api/projects";
-import { jobReference } from "../state/agent-attachments";
 import { OptimizationControls } from "./OptimizationControls";
 import { invalid } from "../../../../packages/workspace-service/adaptive.mts";
 import { ResultsStudio } from "./ResultsStudio";
@@ -32,6 +31,7 @@ import {
 import { qaoaTaskPrompt } from "../tasks/qaoa-maxcut.mjs";
 import { AgentModelSelect } from "./AgentModelSelect";
 import { UIIcon } from "./UIIcon";
+import { startupMessages } from "../state/agent-startup";
 import { agentRunStatus } from "../state/agent-run-status";
 import {
   agentFollowUp,
@@ -40,6 +40,8 @@ import {
 import type { PlatformBridge } from "../hooks/usePlatformBridge";
 import type { QuantumJob } from "../contracts/quantum-workspace";
 import {
+  editorSnapshot,
+  jobReference,
   attachmentMessage,
   platformMessage,
   consumeAttachments,
@@ -141,6 +143,7 @@ export function AgentPanel({
   onShowProgress,
   sourceIndex,
   editorVisible,
+  editorIssues,
   runFailure,
   layoutTools,
   name,
@@ -169,6 +172,7 @@ export function AgentPanel({
   onShowProgress?: () => void;
   sourceIndex: import("../hooks/useProjectIndex").SourceIndex;
   editorVisible?: boolean;
+  editorIssues?: import("../contracts/quantum-workspace").Diagnostic[];
   runFailure?: import("../state/python-failure").PythonFailure | null;
   layoutTools?: React.ReactNode;
   name: string;
@@ -603,7 +607,7 @@ export function AgentPanel({
   const selectionRef = references.find((r) => r.id === "selection");
   const contextItem =
     editorVisible && !experiment.enabled && source.trim()
-      ? attachmentSnapshot({
+      ? editorSnapshot({
           ...(selectionRef ?? {
             id: "current",
             name: modelFilename(name, language),
@@ -611,18 +615,8 @@ export function AgentPanel({
             language,
             kind: "model" as const,
           }),
-          ...(runFailure
-            ? {
-                failure: {
-                  runId: runFailure.runId,
-                  summary: runFailure.summary,
-                  line: runFailure.line,
-                  logs: "",
-                  logsTruncated: !!runFailure.logs,
-                },
-              }
-            : {}),
-        })
+          workspaceFile: editorFile,
+        }, editorIssues ?? [], runFailure)
       : undefined;
   const contextOn = !!contextSession && contextSession === agent.session?.id;
   const includeContext =
@@ -647,6 +641,7 @@ export function AgentPanel({
           sourceIndex.activeId,
           pinned,
           excluded,
+          includeContext ? contextItem : undefined,
         )
       : [];
   const submit = async () => {
@@ -713,11 +708,31 @@ export function AgentPanel({
   const runStatus = agentRunStatus(agent);
   const statusLabel = tr(runStatus);
   const activeBackend = agent.session?.backendId ?? agent.backend;
-  const startChat =
-    !agent.session &&
-    agent.phase === "ready" &&
-    ["dsh", "codex", "claude"].includes(agent.backend) &&
-    !localCommand;
+  const issue = agent.startupIssue;
+  const configure = issue === "provider";
+  const startChat = !localCommand && !running &&
+    (!!issue || (!agent.session && agent.phase === "ready"));
+  const start = () => {
+    if (configure) setSettingsTab("providers");
+    else if (issue === "missing" || issue === "unavailable") void agent.refresh();
+    else void agent.connect();
+  };
+  const startupStatus = issue && (
+    <div className="fq-agent-startup" role="status">
+      <strong>{startupMessages[issue][githubChinese ? 1 : 0]}</strong>
+      {!configure && (
+        <button type="button" className="link" onClick={onDiagnostics}>
+          {githubChinese ? "运行环境诊断" : "Check setup"}
+        </button>
+      )}
+      {agent.error && (
+        <details>
+          <summary>{githubChinese ? "技术详情" : "Technical details"}</summary>
+          <span>{agent.error}</span>
+        </details>
+      )}
+    </div>
+  );
   const followUp = useMemo(() => agentFollowUp(agent.view), [agent.view]);
   const followUpKey = `${agent.session?.id}:${followUp?.key}`;
   const suggestedPrompt =
@@ -828,7 +843,7 @@ export function AgentPanel({
           onClick={() =>
             agent.phase === "connected"
               ? setDetails(!details)
-              : void agent.connect()
+              : start()
           }
         >
           <span role="status" aria-label={statusLabel}>
@@ -860,7 +875,7 @@ export function AgentPanel({
           aria-label={tr("New chat")}
           title={tr("New chat") + " · /new"}
           disabled={!agent.cwd || agent.busy || running || !!pending}
-          onClick={() => void agent.choose()}
+          onClick={() => !agent.session && issue ? start() : void agent.choose()}
         >
           <UIIcon name="plus" size={14} />
           <span className="fq-new-chat-label">{tr("New chat")}</span>
@@ -909,17 +924,11 @@ export function AgentPanel({
           {target && <span title={target.name}>{target.name}</span>}
         </div>
       )}
-      {!["Connected", "Working", "Not connected"].includes(runStatus) && (
+      {!issue && !["Connected", "Working", "Not connected"].includes(runStatus) && (
         <div className="fq-agent-state-note">{statusLabel}</div>
       )}
-      {!agent.busy && ["offline", "reconnecting"].includes(agent.phase) && (
-        <div className="fq-agent-state-note">
-          <button type="button" onClick={onDiagnostics}>
-            {githubChinese ? "Agent 未连接 · 检查运行环境" : "Agent offline · Check setup"}
-          </button>
-        </div>
-      )}
-      {agent.error && (
+      {hasThread && startupStatus}
+      {!issue && agent.error && (
         <div className="fq-agent-error" role="alert">
           <span>{agent.error}</span>
           <button aria-label={tr("Dismiss Agent error")} onClick={agent.clearError}>
@@ -947,6 +956,10 @@ export function AgentPanel({
             input.current?.focus();
           }}
         />
+      ) : issue ? (
+        <div className="fq-agent-body" role="log" aria-label="Agent conversation">
+          <div className="fq-agent-empty-thread">{startupStatus}</div>
+        </div>
       ) : (
         <div
           className="fq-agent-body"
@@ -985,11 +998,6 @@ export function AgentPanel({
                   ? tr("Restoring your conversation…")
                   : tr("How can I help?")}
               </h2>
-              <p>
-                {["connecting", "reconnecting"].includes(agent.phase)
-                  ? "Waiting for native session history. An existing task may still be running; no message is being resent."
-                  : tr("Ask about your code or start an experiment.")}
-              </p>
             </div>
             {!["connecting", "reconnecting"].includes(agent.phase) && (
               <div
@@ -1014,7 +1022,6 @@ export function AgentPanel({
                     </span>
                     <span>
                       <b>{tr(task.title)}</b>
-                      <small>{tr(task.detail)}</small>
                     </span>
                     <span className="fq-agent-task-arrow" aria-hidden="true">
                       ↗
@@ -1033,16 +1040,15 @@ export function AgentPanel({
           onClose={() => setPreview(null)}
         >
           <header>
-            <h2>{preview.name}</h2>
+            <h2 title={preview.workspaceFile}>{preview.name}</h2>
             <CloseButton
               label="Close attachment preview"
               onClick={() => setPreview(null)}
             />
           </header>
-          <p>
-            Snapshot attached to your next message
-            {preview.truncated ? " · Source truncated" : ""}
-          </p>
+          {preview.workspaceFile && preview.workspaceFile !== preview.name && (
+            <bdi>{preview.workspaceFile}</bdi>
+          )}
           {preview.references?.map((r) => (
             <div key={r.path + ":" + r.line}>
               {r.role} · {r.path}:{r.line}
@@ -1057,6 +1063,11 @@ export function AgentPanel({
                 : preview.language || "qasm"
             }
           />
+          {preview.diagnostics?.map((d, i) => (
+            <div className={"fq-diagnostic " + d.severity} key={i}>
+              {d.line}:{d.column} · {d.message}
+            </div>
+          ))}
           {preview.failure && (
             <>
               <p>
@@ -1219,16 +1230,12 @@ export function AgentPanel({
                   </button>
                   <button
                     aria-pressed={experiment.research}
+                    title="Runs restricted Python and sends results to the Agent"
                     onClick={() => experiment.setResearch(true)}
                   >
                     {tr("Research")}
                   </button>
                 </div>
-                {!experiment.research && experiment.python && (
-                  <small>
-                    QAOA Max-Cut or Ising VQE · 2–12 qubits · p = 1–4
-                  </small>
-                )}
                 {!experiment.research && experiment.python && (
                   <label className="fq-auto-iterate">
                     <input
@@ -1276,15 +1283,10 @@ export function AgentPanel({
                         experiment.setLimits({ ...experiment.limits, optimize })
                       }
                     />
-                    <small>
-                      Next message · Auto-run restricted Python on the selected
-                      runner. Results go to the Agent. Token estimate covers
-                      research prompts and replies, checked between turns.
-                    </small>
                   </section>
                 ) : (
                   <small>
-                    {bridge.experimentShots} shots · Run next message only
+                    {bridge.experimentShots} shots
                   </small>
                 )}
               </>
@@ -1409,8 +1411,8 @@ export function AgentPanel({
               onChanges?.();
             }}
           >
-            Changes · {agent.changes.turns.length}{" "}
-            {agent.changes.turns.length === 1 ? "turn" : "turns"} →
+            {githubChinese ? "更改" : "Changes"} · {agent.changes.turns.length}{" "}
+            {githubChinese ? "轮" : agent.changes.turns.length === 1 ? "turn" : "turns"} →
           </button>
         )}
         <label className="fq-sr-only" htmlFor="fq-agent-request">
@@ -1601,13 +1603,14 @@ export function AgentPanel({
                 aria-label="Auto context"
                 aria-pressed={contextOn}
                 disabled={!agent.session?.id}
-                title="Include the current selection or file and matching error summary with chat messages in this session"
+                title={githubChinese ? "附上当前选区或文件、路径和相关诊断" :
+                  "Include selection or file, path and matching diagnostics for this session"}
                 onClick={() =>
                   setContextSession(contextOn ? undefined : agent.session?.id)
                 }
               >
                 <UIIcon name="file" size={13} />{" "}
-                {contextOn ? "Included" : "Include"}
+                {contextOn ? (githubChinese ? "已附上" : "Included") : (githubChinese ? "附上" : "Include")}
               </button>
               <button
                 className="fq-context-source"
@@ -1616,7 +1619,9 @@ export function AgentPanel({
               >
                 {contextOn && !includeContext ? "Skipped · " : ""}
                 {contextItem.name}
-                {runFailure ? " · Error" : ""}
+                {contextItem.failure ? " · Error" : ""}
+                {contextItem.diagnostics?.length ? " · " + contextItem.diagnostics.length +
+                  (githubChinese ? " 个问题" : contextItem.diagnostics.length === 1 ? " issue" : " issues") : ""}
                 {contextItem.truncated ? " · Truncated" : ""}
               </button>
             </div>
@@ -1861,7 +1866,7 @@ export function AgentPanel({
                     ? "Claude"
                     : activeBackend === "codex"
                       ? "Codex"
-                      : (agent.session?.backendId ?? "Agent")}
+                      : (agent.backends.find(b => b.id === activeBackend)?.label || activeBackend)}
               </span>
               <UIIcon name="chevron" size={12} />
               <select
@@ -1885,13 +1890,7 @@ export function AgentPanel({
                     {tr("Choose Agent")}
                   </option>
                 )}
-                {agent.backends
-                  .filter(
-                    (b) =>
-                      ["codex", "dsh", "claude"].includes(b.id) ||
-                      b.id === agent.session?.backendId,
-                  )
-                  .map((b) => (
+                {agent.backends.map((b) => (
                     <option
                       key={b.id}
                       disabled={!b.detection.installed}
@@ -1951,9 +1950,11 @@ export function AgentPanel({
                 type="button"
                 className="primary fq-chat-start"
                 disabled={agent.busy}
-                onClick={() => void agent.connect()}
+                onClick={start}
               >
-                {tr("Start chat")}
+                {agent.busy ? tr("Connecting…") : configure
+                  ? (githubChinese ? "配置模型" : "Set up model")
+                  : issue ? tr("Retry") : tr("Start chat")}
               </button>
             ) : running ? (
               <button
@@ -2108,15 +2109,6 @@ export function AgentPanel({
                 <span>{tr("Workspace")}</span>
                 <p>{agent.cwd || "Workspace configuration unavailable"}</p>
               </div>
-              <details className="fq-agent-connection-technical">
-                <summary>Connection details</summary>
-                <code>flagqai serve --port 4096</code>
-                <p>
-                  Sessions, tools and permissions are managed by the native
-                  Harness.
-                </p>
-              </details>
-              <small>Enter to send · Shift+Enter for a new line</small>
             </div>
             <footer>
               <button

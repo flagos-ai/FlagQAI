@@ -336,14 +336,9 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  justify-content: space-between;
+  justify-content: flex-end;
   padding: 12px 18px;
   border-top: 1px solid var(--pane-line);
-}
-.fq-queue .queue-submit small {
-  color: var(--rc-muted);
-  margin: 0;
-  font-size: 12px;
 }
 .fq-workspace .fq-queue .queue-submit button {
   flex: none;

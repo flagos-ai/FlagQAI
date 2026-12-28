@@ -24,6 +24,7 @@ export function JobsLibrary({
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [selection, setSelection] = useState<string[]>([]);
+  const canCompare = state.jobs.filter((job) => job.experiment?.has_result).length >= 2;
   const selected = selection.filter((id) =>
     state.jobs.some((job) => job.id === id && job.experiment?.has_result),
   );
@@ -120,7 +121,7 @@ export function JobsLibrary({
                       : "")
                   }
                 >
-                  {job.experiment?.has_result && (
+                  {canCompare && job.experiment?.has_result && (
                     <input
                       type="checkbox"
                       aria-label={`Compare ${job.name}`}
@@ -145,7 +146,7 @@ export function JobsLibrary({
                         ? "Results appear when execution finishes"
                         : job.status === "failed"
                           ? "Open to inspect the error"
-                          : `${job.name} · ${tr(jobStatus(job))}${job.experiment ? " · " + new Date(job.experiment.imported_at).toLocaleString() : ""}`
+                          : `${job.name} · ${tr(jobStatus(job))}${job.result ? ` · ${job.result.qubits} qubits · ${job.result.shots.toLocaleString()} shots` : ""}${job.experiment ? " · " + new Date(job.experiment.imported_at).toLocaleString() : ""}`
                     }
                     aria-current={
                       !state.selectedResearchRunId &&
@@ -195,14 +196,6 @@ export function JobsLibrary({
                             : "Variant"}
                         </small>
                       )}
-                      {job.result && (
-                        <small>
-                          {job.status === "completed" ? "" : "· "}
-                          {job.result.qubits} qubits
-                          {!job.experiment &&
-                            ` · ${job.result.shots.toLocaleString()} shots`}
-                        </small>
-                      )}
                       {!job.result &&
                         !jobActive(job) &&
                         job.status !== "failed" && (
@@ -220,11 +213,9 @@ export function JobsLibrary({
           selectedId={state.selectedResearchRunId}
           dispatch={dispatch}
           empty={
-            !groups.length && (
+            !groups.length && !!(state.jobs.length || query.trim() || status !== "all") && (
               <p className="fq-jobs-no-match">
-                {state.jobs.length || query.trim() || status !== "all"
-                  ? tr("No matching jobs. Try another search or status.")
-                  : tr("Your runs and saved results will appear here.")}
+                {tr("No matching jobs. Try another search or status.")}
                 {(query.trim() || status !== "all") && (
                   <button
                     className="link"
@@ -242,26 +233,32 @@ export function JobsLibrary({
           }
         />
       </div>
-      <div className="fq-jobs-compare-action">
-        <button
-          title={tr("Select two saved results using the checkboxes to compare them")}
-          disabled={selected.length !== 2}
-          onClick={() =>
-            dispatch({
-              type: "compare-experiments",
-              left: selected[0],
-              right: selected[1],
-            })
-          }
-        >
-          {selected.length ? tr("Compare") + " " + selected.length + " / 2" : tr("Compare two experiments")}
-        </button>
-        {selected.length > 0 ? (
-          <button className="link" onClick={() => setSelection([])}>
-            {tr("Clear selection")}
+      {canCompare && (
+        <div className="fq-jobs-compare-action">
+          <button
+            title={tr(
+              "Select two saved results using the checkboxes to compare them",
+            )}
+            disabled={selected.length !== 2}
+            onClick={() =>
+              dispatch({
+                type: "compare-experiments",
+                left: selected[0],
+                right: selected[1],
+              })
+            }
+          >
+            {selected.length
+              ? tr("Compare") + " " + selected.length + " / 2"
+              : tr("Compare two experiments")}
           </button>
-        ) : null}
-      </div>
+          {selected.length > 0 ? (
+            <button className="link" onClick={() => setSelection([])}>
+              {tr("Clear selection")}
+            </button>
+          ) : null}
+        </div>
+      )}
     </>
   );
 }
