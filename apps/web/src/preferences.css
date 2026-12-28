@@ -157,3 +157,21 @@
   background: var(--tint);
   color: var(--mark);
 }
+.fq-runtime-row {
+  display: grid;
+  grid-template-columns: 32% 1fr;
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--rule);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.fq-runtime-row .needs-action { font-weight: 600; }
+.fq-runtime p { color: var(--quiet); font-size: 12px; }
+.fq-runtime-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.fq-workspace.fq-ui-controls .fq-runtime-actions button {
+  background: var(--wash);
+  color: var(--mark);
+  padding: 8px 10px;
+}

@@ -40,7 +40,12 @@ pnpm web
 
 Open http://127.0.0.1:4187. `FQ_PORT=4188 pnpm web` selects another loopback port.
 `pnpm web` checks prerequisites, reuses a healthy native Agent service on 4096 or
-starts the existing CLI's `flagqai serve`, then starts the workspace host. Ctrl-C
+starts `flagqai serve` alongside the workspace host. A built source CLI takes
+priority. If it is missing, the launcher checks an installed npm-linked
+`@flagqai/cli` on the absolute PATH for the expected entry point, compiled
+files and matching SDK protocol. This checks transport compatibility only.
+A busy default port falls back to a free loopback port. Explicit `FQ_PORT`
+and `FQ_HARNESS_PORT` selections remain strict. Use the printed Web URL. Ctrl-C
 stops only processes started by this launcher. Existing services are never killed
 or replaced. This entry sends no model prompt and installs no dependency.
 If Codex or Claude Code is installed, the launcher starts the external Agent
@@ -51,9 +56,38 @@ to skip starting all Agent services.
 `pnpm web:doctor` checks assets, Node/Python, Agent readiness and the local `.fqx`
 reader without starting services. `pnpm web:doctor --probe` additionally checks
 configured SSH access and imports FlagQuantum/PyTorch remotely; it runs no circuit,
-does not modify SSH trust and installs no package. WARN means editing is available
-but a capability needs configuration; ERROR prevents startup. Provider readiness
+does not modify SSH trust and installs no package. Doctor exits nonzero on errors. In normal mode missing Node or CLI dependencies
+allow editing with a warning. Missing Web assets and conflicting explicit
+ports block startup. Provider readiness
 is still checked by the native Harness when connecting or sending a task.
+
+### Runtime diagnostics and recovery
+
+Open **Workspace settings → Runtime diagnostics**, **Quick start → Check
+your setup**, or **Check setup** in a disconnected Agent panel. The report
+shows current native service health, saved DSH model configuration, startup
+SDK detection and free disk space. Checking does not call a model, submit
+a circuit or verify credentials. Use **Compute environment** for a live
+interpreter check. A low-space warning appears below 1 GiB.
+
+The launcher retries an exited native child up to three times after 1, 2
+and 4 seconds. It leaves an existing service alone, stops retrying if the
+port is occupied and keeps editing available after retry exhaustion.
+The Agent panel retries discovery before the first chat and reattaches a
+saved session when possible. Connecting never resends a prompt.
+External services are optional and are not automatically restarted.
+
+For an opt-in **Install local environment** action, install `uv` and set
+`FQ_COMPUTE_SDK_ROOT` on the host to a trusted checkout containing
+`flagquantum/__init__.py`. Allow at least 3 GiB of free space and more
+for downloads and caches. After confirmation, the host uses Python 3.12,
+the CPU PyTorch 2.13.0 package index and the same SDK bundle as SSH setup.
+It creates a separate environment beside the workspace database. An
+eight-shot circuit and archive round trip must pass before switching
+future runs to local compute. A changed environment revision prevents
+activation. Previous environments stay on disk. To upgrade, supply an
+updated trusted SDK checkout and repeat setup. There is no automatic
+download of SDK source or unattended upgrade of the CLI.
 
 Computation requires either existing SSH access to a FlagQuantum environment or an
 explicit local runtime:

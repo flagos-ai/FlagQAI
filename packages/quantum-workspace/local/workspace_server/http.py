@@ -8,6 +8,8 @@ import socket
 from urllib.parse import unquote, urlsplit, parse_qs
 
 from quantum_workspace_protocol import LIMITS
+from .runtime import diagnostics
+from . import local_setup
 from .service import QuantumWorkspaceService, QueueFullError
 from .compute_environments import ComputeEnvironments
 from .remote_files import RemoteFiles
@@ -398,6 +400,17 @@ def create_server(settings, service):
                     return self.reply({'error': 'Shared model was removed. Your browser draft is retained.'}, 404)
                 except (OSError, ValueError, UnicodeError):
                     return self.reply({'error': 'Cannot read shared model. Only regular UTF-8 .qasm or .py files up to 32 KiB are supported.'}, 400)
+            if self.path == '/api/runtime':
+                report = diagnostics(environments.snapshot() if environments else settings)
+                if environments:
+                    report['revision'] = environments.describe()['revision']
+                    if report['revision']:
+                        report['localSdkAtStartup'] = None
+                    try:
+                        report['install'] = local_setup.availability(settings.database_path.parent)
+                    except OSError:
+                        report['install'] = 'unavailable'
+                return self.reply(report)
             if self.path == '/api/agent':
                 return self.reply({'cwd': str(Path(settings.agent_cwd or settings.web_root.parent).resolve())})
             if self.path.startswith('/v1/'):
@@ -465,6 +478,26 @@ def create_server(settings, service):
                 except Exception:
                     # Native provider messages may include sensitive details.
                     return self.reply({'error': 'System storage unavailable'}, 503)
+                return self.reply(result)
+            if self.path == '/api/runtime/local-setup':
+                if (not environments or self.headers.get('Origin') != 'http://' + self.headers['Host']
+                        or self.headers.get('X-FlagQAI-Workspace') != 'local-setup'
+                        or self.headers.get_content_type() != 'application/json'):
+                    return self.reply({'error': 'Forbidden'}, 403)
+                try:
+                    length = int(self.headers.get('Content-Length', '0'))
+                    if not 0 < length <= 256:
+                        raise ValueError()
+                    data = json.loads(self.rfile.read(length))
+                    if (not isinstance(data, dict) or set(data) != {'confirmed', 'revision'}
+                            or data['confirmed'] is not True or type(data['revision']) is not int):
+                        raise ValueError()
+                except ValueError:
+                    return self.reply({'error': 'Confirm local installation first.'}, 400)
+                try:
+                    result = local_setup.provision(environments, python_runs, data['revision'])
+                except Exception:
+                    return self.reply({'error': 'Local environment setup failed. Check disk space, SDK source and network access.'}, 409)
                 return self.reply(result)
             if self.path == '/api/agent/provider-latency':
                 if not probes.acquire(blocking=False):

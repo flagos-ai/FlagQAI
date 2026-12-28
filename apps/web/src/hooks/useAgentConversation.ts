@@ -17,7 +17,7 @@ import type {
   SessionCatalogResource,
   SessionResource,
 } from "../../../../packages/sdk/index.d.ts";
-import { FlagQaiApiError } from "../../../../packages/sdk/index.mjs";
+import { FlagQaiApiError, FLAGQAI_SDK_PROTOCOL_VERSION } from "../../../../packages/sdk/index.mjs";
 import { harnessClient, workspaceAgentConfig } from "../api/harness";
 import { applyAgentRecord, emptyAgentView } from "../state/agent-view";
 import {
@@ -74,7 +74,7 @@ function stored(project?: string): Reference | null {
 }
 const message = (error: unknown) =>
   error instanceof Error ? error.message : "Agent request failed.";
-export function useAgentConversation(project?: string) {
+export function useAgentConversation(project?: string, panelOpen = false) {
   const deliveryKey = projectAgentKey(DELIVERY_KEY, project);
   const [owner, setOwner] = useState(project);
   const [view, setView] = useState(emptyAgentView),
@@ -275,8 +275,11 @@ export function useAgentConversation(project?: string) {
       if (!quiet) setError("");
       try {
         const config = await workspaceAgentConfig();
-        const [health, available, sessions] = await Promise.all([
-          harnessClient.health(),
+        const health = await harnessClient.health();
+        if (health.product !== "FlagQAI" || health.protocolVersion !== FLAGQAI_SDK_PROTOCOL_VERSION) {
+          throw new Error("Incompatible Agent service. Check runtime diagnostics.");
+        }
+        const [available, sessions] = await Promise.all([
           harnessClient.listBackends(),
           harnessClient.listSessions(),
         ]);
@@ -307,7 +310,10 @@ export function useAgentConversation(project?: string) {
             cwd: config.cwd,
           });
           if (mounted.current && ticket === generation.current) attach(opened);
-        } else setPhase("ready");
+        } else {
+          setPhase("ready");
+          setError("");
+        }
       } catch (problem) {
         if (mounted.current && ticket === generation.current) {
           const blocked =
@@ -364,7 +370,7 @@ export function useAgentConversation(project?: string) {
   useEffect(() => {
     if (
       !["offline", "reconnecting"].includes(phase) ||
-      !stored(project) ||
+      (!stored(project) && !panelOpen) ||
       (stream.current && !stream.current.signal.aborted)
     )
       return;
@@ -382,7 +388,7 @@ export function useAgentConversation(project?: string) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [phase, connect]);
+  }, [phase, connect, project, panelOpen]);
   useEffect(() => {
     if (
       !pendingDelivery ||

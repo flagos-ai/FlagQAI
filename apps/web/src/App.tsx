@@ -41,6 +41,7 @@ import type { AgentAttachment } from "./state/agent-attachments";
 import { useEditorSync } from "./hooks/useEditorSync";
 import { useAgentConversation } from "./hooks/useAgentConversation";
 import { LocaleProvider, useLocale } from "./components/Locale";
+import { RuntimeDiagnostics } from "./components/RuntimeDiagnostics";
 import { WorkspaceSettings, Welcome, QuickStart } from "./components/WorkspaceSettings";
 import { AgentSettings } from "./components/AgentSettings";
 import { AgentHistory } from "./components/AgentHistory";
@@ -80,6 +81,7 @@ export default function App() {
 function Workspace({ theme }: { theme: "light" | "dark" }) {
   const { t: tr, chinese: cn } = useLocale();
   const [workspaceDialog, setWorkspaceDialog] = useState<"research" | "backups">();
+  const [diagnostics, setDiagnostics] = useState(false);
   const [settings, setSettings] = useState(false);
   const [remoteNode, setRemoteNode] = useState<string>();
   const [connected, setConnected] = useState(false);
@@ -122,10 +124,12 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     dismissWelcome();
     setGuide(true);
   };
-  const openDestination = (target: "agent" | "compute" | "guide" | "model" | "experiments") => {
+  const openDestination = (target: "diagnostics" | "agent" | "compute" | "guide" | "model" | "experiments") => {
+    setDiagnostics(false);
     setSettings(false);
     setGuide(false);
     switch (target) {
+      case "diagnostics": setDiagnostics(true); break;
       case "agent":
         dispatch({type:"agent", open:true});
         setAgentDialog("providers");
@@ -162,7 +166,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     [sidebarWidth, setSidebarWidth] = usePanelSize("sidebar", 280, 170, 480),
     [guide, setGuide] = useState(false),
     [uploadError, setUploadError] = useState("");
-  const agent = useAgentConversation(state.project?.id);
+  const agent = useAgentConversation(state.project?.id, state.agentOpen);
   const agentProject = useRef(state.project?.id);
   const changingProject = agentProject.current !== state.project?.id;
   useEffect(() => {
@@ -471,6 +475,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
   const sourceIndex = useProjectIndex(state);
   const agentPane = () => (
     <AgentPanel
+      onDiagnostics={() => setDiagnostics(true)}
       key={state.project?.id ?? "workspace"}
       target={activeNotebook ? undefined : agentTarget(state,
         state.page === "synthesis" ? synthesisSelection(state, studio, python).current : undefined)}
@@ -1303,6 +1308,12 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
           initialNode={remoteNode} close={() => openRemote(undefined)}
           setup={() => {openRemote(undefined); setComputeOpen(true);}} />
       )}
+      {diagnostics && <RuntimeDiagnostics close={() => setDiagnostics(false)} open={openDestination}
+        reconnect={agent.busy || agent.phase === "connected" || agent.phase === "connecting" ? undefined : () => {
+          setDiagnostics(false);
+          dispatch({type:"agent", open:true});
+          void agent.connect();
+        }} />}
       {settings && (
         <WorkspaceSettings slim={slim} left={left} monaco={monaco} collapsed={panelCollapsed}
           setSlim={setSlim} setLeft={v => {setExpanded(false); setLeft(v);}} setMonaco={setMonaco}

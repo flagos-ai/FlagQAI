@@ -133,6 +133,7 @@ function TaskIcon({ name }: { name: string }) {
   );
 }
 export function AgentPanel({
+  onDiagnostics,
   target,
   onChanges,
   onProjectTask,
@@ -160,6 +161,7 @@ export function AgentPanel({
   onRepairConsumed,
   onAttachmentConsumed,
 }: {
+  onDiagnostics: () => void;
   target?: ReturnType<typeof import("../state/agent-target").agentTarget>;
   onChanges?: () => void;
   onProjectTask?: (goal: string, tests?: boolean) => void;
@@ -909,6 +911,13 @@ export function AgentPanel({
       )}
       {!["Connected", "Working", "Not connected"].includes(runStatus) && (
         <div className="fq-agent-state-note">{statusLabel}</div>
+      )}
+      {!agent.busy && ["offline", "reconnecting"].includes(agent.phase) && (
+        <div className="fq-agent-state-note">
+          <button type="button" onClick={onDiagnostics}>
+            {githubChinese ? "Agent 未连接 · 检查运行环境" : "Agent offline · Check setup"}
+          </button>
+        </div>
       )}
       {agent.error && (
         <div className="fq-agent-error" role="alert">

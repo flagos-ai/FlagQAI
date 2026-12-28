@@ -6,7 +6,7 @@ import { WorkspaceTheme } from "./WorkspaceTheme";
 import { UIIcon } from "./UIIcon";
 import { useLocale } from "./Locale";
 
-type Action = "agent" | "compute" | "guide";
+type Action = "diagnostics" | "agent" | "compute" | "guide";
 function Choice({
   label,
   options,
@@ -126,6 +126,7 @@ export function WorkspaceSettings({
           choose={collapse}
         />
         <h3>{cn ? "配置与帮助" : "Setup & help"}</h3>
+        {link("diagnostics", <UIIcon name="workspace" />, cn ? "运行环境诊断" : "Runtime diagnostics")}
         <button className="fq-pref-link" onClick={() => showCredentials(true)}>
           <UIIcon name="lock" />
           <span>{cn ? "凭证管理" : "Credentials"}</span>
@@ -188,10 +189,15 @@ export function QuickStart({
   open,
 }: {
   close: () => void;
-  open: (destination: "model" | "agent" | "compute" | "experiments") => void;
+  open: (destination: "diagnostics" | "model" | "agent" | "compute" | "experiments") => void;
 }) {
   const { chinese: cn } = useLocale();
   const steps = [
+    [
+      "diagnostics",
+      cn ? "检查运行环境" : "Check your setup",
+      cn ? "查看 Agent、模型、计算环境和可用空间。" : "Check the Agent, model configuration, compute environment and disk space.",
+    ],
     [
       "model",
       cn ? "打开模型编辑器" : "Open the model editor",
