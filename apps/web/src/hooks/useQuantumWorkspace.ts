@@ -7,6 +7,7 @@ import { quantumAPI } from "../api/quantum-workspace";
 import { workspaceReducer } from "../state/reducer";
 import {
   persistWorkspace,
+  workspaceRevision,
   restoreWorkspace,
   type BackupStatus,
 } from "../state/persistence";
@@ -36,6 +37,7 @@ export function useQuantumWorkspace() {
   ) => {
     actionContext.current = value;
   };
+  const [revision] = useState(() => workspaceRevision(workspaceStorage));
   const [state, dispatch] = useReducer(workspaceReducer, undefined, () =>
     restoreWorkspace(workspaceStorage, location.hash.slice(1)),
   );
@@ -66,12 +68,12 @@ export function useQuantumWorkspace() {
     saved: true,
   });
   const retryBackup = () => {
-    const next = persistWorkspace(workspaceStorage, state);
+    const next = persistWorkspace(workspaceStorage, state, revision);
     setBackupStatus(next);
   };
   useEffect(() => {
-    setBackupStatus(persistWorkspace(workspaceStorage, state));
-  }, [state]);
+    setBackupStatus(persistWorkspace(workspaceStorage, state, revision));
+  }, [state, revision]);
   useEffect(() => {
     if (backupStatus.saved) return;
     const protectDraft = (event: BeforeUnloadEvent) => {

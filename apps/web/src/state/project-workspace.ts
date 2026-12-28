@@ -1,5 +1,5 @@
 import { switchProject } from "./project-session.ts";
-import { activateLibrary, checkpointLibrary, openTabs } from "./editor-tabs.ts";
+import { activateLibrary, checkpointLibrary, groupTabs, openTabs } from "./editor-tabs.ts";
 import type {
   WorkspaceState,
   WorkspaceAction,
@@ -11,6 +11,8 @@ export type ProjectInfo = {
   name: string;
   path: string;
   root: string;
+  folders?: string[];
+  documents?: {path:string; size:number; kind:"document"; revision?:never}[];
   files?: {
     path: string;
     size: number;
@@ -47,6 +49,7 @@ export type ProjectDraft = Pick<
   "name" | "source" | "language" | "undo" | "editorLink" | "pythonRunId"
 >;
 export type ProjectAction =
+  | { type: "project-layout"; layout: import("./editor-layout").EditorLayout }
   | { type: "project-select"; project: ProjectInfo; refresh?: boolean }
   | { type: "project-pin"; id: string }
   | {
@@ -170,6 +173,8 @@ export function projectTransition(
     case "project-select":
       if (action.refresh && action.project.id !== state.project?.id) return state;
       return switchProject(state, action.project);
+    case "project-layout":
+      return { ...state, editorLayout: { ...state.editorLayout, ...action.layout } };
     case "project-pin":
       return state;
     case "project-reorder":
@@ -181,11 +186,13 @@ export function projectTransition(
         tab.id === action.id ? { ...tab, closed: true } : tab,
       );
       const libraryTabs = state.libraryTabs
-        ?.filter((t) => t.id !== action.id || t.source !== t.base)
+        ?.filter(t => !t.closed || t.source !== t.base ||
+          state.editorLayout?.closed?.slice(0, 15).some(c => c.id === t.id))
         .map((t) => (t.id === action.id ? { ...t, closed: true } : t));
       const next = { ...state, projectTabs: tabs, libraryTabs };
-      const index = openTabs(state).findIndex((t) => t.id === action.id);
-      const remaining = openTabs(next);
+      const index = groupTabs(state).findIndex(t => t.id === action.id);
+      const group = groupTabs(next);
+      const remaining = group.length ? group : openTabs(next);
       return (state.activeLibraryTab ?? state.activeProjectTab) === action.id
         ? activate(next, (remaining[index] ?? remaining[index - 1])?.id)
         : next;
@@ -211,7 +218,7 @@ export function projectTransition(
           },
         };
       const name = action.file.path.replace(/\.(py|qasm)$/, "");
-      const { files: _, ...project } = action.project;
+      const { files: _, folders: _folders, documents: _documents, ...project } = action.project;
       const tab: ProjectTab = existing
         ? receive(existing, action.file)
         : {

@@ -3,10 +3,11 @@ import { fonts, type EditorOptions } from "../state/editor-assist";
 import { useRef, useLayoutEffect, useContext } from "react";
 import { WorkspaceTheme } from "./WorkspaceTheme";
 import type { Diagnostic } from "../contracts/quantum-workspace";
+import type { EditorPosition } from "../state/workspace-continuity";
 type API = typeof import("../monaco-entry");
 export type EditorHandle = {
   find: () => void;
-  locate: (offset: number, length: number) => void;
+  locate: (offset: number, length: number, view?: EditorPosition) => void;
 };
 const path = "/assets/monaco.mjs";
 export function MonacoSource(props: {
@@ -20,14 +21,22 @@ export function MonacoSource(props: {
   changed: number[];
   heat?: { line: number; level: number; label: string }[];
   inspectHeat?: (line: number) => void;
+  languageService?: import("../state/project-python").ProjectPython;
+  definition?: (offset: number) => void;
   onSourceLine?: (line: number) => void;
   reviewing: boolean;
   readOnly?: boolean;
+  documentMode?: boolean;
+  passive?:boolean;
   source: string;
   language: string;
   issues: Diagnostic[];
   change: (source: string) => void;
   initialOffset?: number;
+  position?: {
+    read: (length: number) => EditorPosition;
+    remember: (view: EditorPosition) => void;
+  };
   remotePython?: PythonLink;
   select: (start: number, end: number) => void;
   save: () => void;
@@ -73,10 +82,14 @@ export function MonacoSource(props: {
           fixedOverflowWidgets: true,
         });
         const model = instance.getModel()!;
+        const value = () => model.getValue(undefined, !!props.documentMode);
+        api.projectServices.set(model, () => latest.current.languageService);
         const python=props.remotePython?remotePython(api,instance,()=>latest.current.remotePython!):undefined;
         const hover = api.languages.registerHoverProvider(props.language, {
           provideHover(m, position) {
             if (m !== model) return;
+            const symbol = latest.current.languageService?.at(m.getOffsetAt(position));
+            if (symbol) return { contents: [{ value: "    " + symbol.signature }] };
             const word = m.getWordAtPosition(position)?.word;
             const sym = latest.current.symbols.find(
               (s) => s.name === word && s.definition,
@@ -144,13 +157,21 @@ export function MonacoSource(props: {
           python?.dispose();
           tab.dispose();
           hover.dispose();
+          api.projectServices.delete(model);
           instance.dispose();
           model.dispose();
         };
         instance.onDidChangeModelContent(() => {
-          if (model.getValue() !== latest.current.source)
-            latest.current.change(model.getValue());
+          if (value() !== latest.current.source)
+            latest.current.change(value());
         });
+        if (props.definition) {
+          instance.onMouseUp(({ event, target }) => {
+            if ((event.metaKey || event.ctrlKey) && !event.shiftKey && event.browserEvent.button === 0 &&
+                target.type === api.editor.MouseTargetType.CONTENT_TEXT && target.position)
+              latest.current.definition?.(model.getOffsetAt(target.position));
+          });
+        }
         if (props.onSourceLine) {
           instance.onMouseDown(({target}) => {
             if (target.position && target.element?.closest(".fq-line-cost")) {
@@ -192,13 +213,15 @@ export function MonacoSource(props: {
         );
         props.handle.current = {
           find: () => instance.trigger("keyboard", "actions.find", null),
-          locate: (start, length) => {
+          locate: (start, length, view) => {
             const range = api.Range.fromPositions(
               model.getPositionAt(start),
               model.getPositionAt(start + length),
             );
-            instance.setSelection(range);
-            instance.revealRangeInCenter(range);
+            instance.setSelection(view?.direction === "backward"
+              ? api.Selection.fromPositions(range.getEndPosition(), range.getStartPosition()) : range);
+            if (view) instance.setScrollPosition({scrollTop:view.top, scrollLeft:view.left});
+            else instance.revealRangeInCenter(range);
             instance.focus();
           },
         };
@@ -228,7 +251,7 @@ export function MonacoSource(props: {
             });
             model.updateOptions({ tabSize: o.indent, insertSpaces: true });
           }
-          if (model.getValue() !== p.source) {
+          if (value() !== p.source) {
             const view = p.initialOffset !== undefined ? instance.saveViewState() : null;
             model.setValue(p.source);
             if (view) instance.restoreViewState(view);
@@ -290,6 +313,30 @@ export function MonacoSource(props: {
           instance.setPosition(position);
           instance.revealPositionInCenter(position);
         }
+        if (props.position) {
+          const view = props.position.read(model.getValueLength());
+          const start = model.getPositionAt(view.start);
+          const end = model.getPositionAt(view.end);
+          instance.setSelection(view.direction === "backward"
+            ? api.Selection.fromPositions(end, start)
+            : api.Selection.fromPositions(start, end));
+          instance.setScrollPosition({ scrollTop: view.top, scrollLeft: view.left });
+          latest.current.select(view.start, view.end);
+          const remember = () => {
+            const selection = instance.getSelection();
+            if (!selection || disposed) return;
+            latest.current.position?.remember({
+              start: model.getOffsetAt(selection.getStartPosition()),
+              end: model.getOffsetAt(selection.getEndPosition()),
+              direction: selection.getDirection() === api.SelectionDirection.RTL ? "backward" : "forward",
+              top: instance.getScrollTop(),
+              left: instance.getScrollLeft(),
+            });
+          };
+          instance.onDidChangeCursorSelection(remember);
+          instance.onDidScrollChange(remember);
+        }
+        if (props.documentMode && !props.passive && !document.querySelector("dialog[open]")) instance.focus();
         python?.ready();
       })
       .catch(() => {

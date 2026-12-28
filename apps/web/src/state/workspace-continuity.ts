@@ -65,9 +65,10 @@ export function rememberPosition(
 }
 export function readFolders(
   storage: Pick<Storage, "getItem">,
+  key = "fq-project-folders-v1",
 ): Record<string, string[]> {
   try {
-    const value = JSON.parse(storage.getItem("fq-project-folders-v1") || "{}");
+    const value = JSON.parse(storage.getItem(key) || "{}");
     if (!value || typeof value !== "object" || Array.isArray(value)) return {};
     return Object.fromEntries(
       Object.entries(value)
@@ -115,18 +116,29 @@ export function findProjectFiles<T extends { path: string }>(
   files: T[],
   query: string,
   activePath?: string,
+  recent: string[] = [],
 ): T[] {
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const rank = (path: string) => {
-    if (!terms.length) return path === activePath ? -1 : 0;
-    const name = path.split("/").at(-1)!.toLowerCase();
-    return name === terms.join(" ") ? 0 : name.startsWith(terms[0]) ? 1 : 2;
+    if (!terms.length) return path === activePath ? -1 : recent.includes(path) ? recent.indexOf(path) : recent.length;
+    const full = path.toLowerCase(), name = full.split("/").at(-1)!;
+    if (query.endsWith("/") && !full.startsWith(query.toLowerCase())) return Infinity;
+    let score = name === terms.join(" ") ? 0 : name.startsWith(terms[0]) ? 1 : 2;
+    for (const term of terms) {
+      if (full.includes(term)) continue;
+      let cursor = 0, first = -1;
+      for (const letter of term) {
+        const at = full.indexOf(letter, cursor);
+        if (at < 0) return Infinity;
+        if (first < 0) first = at;
+        cursor = at + 1;
+      }
+      score += 10 + cursor - first - term.length;
+    }
+    return score;
   };
-  return files
-    .filter((file) =>
-      terms.every((term) => file.path.toLowerCase().includes(term)),
-    )
-    .sort(
-      (a, b) => rank(a.path) - rank(b.path) || a.path.localeCompare(b.path),
-    );
+  return files.map(file => ({ file, score: rank(file.path) }))
+    .filter(item => Number.isFinite(item.score))
+    .sort((a, b) => a.score - b.score || a.file.path.localeCompare(b.file.path))
+    .map(item => item.file);
 }

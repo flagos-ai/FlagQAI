@@ -1,3 +1,4 @@
+import { readLayout } from "./editor-layout.ts";
 import { splitLegacyTabs, storedSessions } from "./project-session.ts";
 import { validPoints } from "./checkpoints.ts";
 import { normalizeModelFolder } from "./model-folders.ts";
@@ -18,7 +19,7 @@ import { basicExamples, examples } from "./templates.ts";
 type WorkspaceStorage = Pick<Storage, "getItem" | "setItem">;
 export type BackupStatus =
   | { saved: true }
-  | { saved: false; reason: "quota" | "unavailable" };
+  | { saved: false; reason: "quota" | "unavailable" | "conflict" };
 
 function readText(storage: Pick<Storage, "getItem">, key: string) {
   try {
@@ -200,6 +201,7 @@ export function restoreWorkspace(
       : [],
     activeLibraryTab: saved.activeLibraryTab,
     previewTab: saved.previewTab,
+    editorLayout: readLayout(saved.editorLayout),
     tabOrder: Array.isArray(saved.tabOrder) ? saved.tabOrder : [],
     activeProjectTab: saved.activeProjectTab,
     projectScratch: saved.projectScratch,
@@ -308,6 +310,7 @@ export function workspaceBackup(state: WorkspaceState) {
     libraryTabs: state.libraryTabs?.map((t) => ({ ...t, undo: [] })),
     activeLibraryTab: state.activeLibraryTab,
     previewTab: state.previewTab,
+    editorLayout: state.editorLayout,
     tabOrder: state.tabOrder,
     projectTabs: projectTabs?.map((tab) => ({ ...tab, undo: [] })),
     activeProjectTab,
@@ -341,17 +344,48 @@ export function workspaceBackup(state: WorkspaceState) {
   });
 }
 
+const workspaceKey = "fq-react-workspace-v1";
+
+// Capture the same revision used for initial hydration. Reading the hash later
+// must never silently advance this tab's write baseline.
+export function workspaceRevision(storage: WorkspaceStorage) {
+  return { snapshot: readText(storage, workspaceKey) };
+}
+
+function draftIdentity(raw: string | null) {
+  if (!raw) return raw;
+  try {
+    const { source, name, language, languageDrafts, agentDraft, project,
+      projectTabs, libraryTabs, projectSessions, projectScratch, models,
+      modelFolders, checkpoints, editorLink } = JSON.parse(raw);
+    return JSON.stringify([source, name, language, languageDrafts, agentDraft,
+      project?.id, projectTabs, libraryTabs, projectSessions, projectScratch,
+      models, modelFolders, checkpoints, editorLink]);
+  } catch {
+    return raw;
+  }
+}
+
 export function persistWorkspace(
   storage: WorkspaceStorage,
   state: WorkspaceState,
+  revision?: ReturnType<typeof workspaceRevision>,
 ): BackupStatus {
   try {
     // This single write is authoritative. A failure must keep the previous
     // snapshot intact; never clear storage to make room for a new draft.
     const snapshot = workspaceBackup(state);
-    if (readText(storage, "fq-react-workspace-v1") === snapshot)
+    const previous = revision ? storage.getItem(workspaceKey) : readText(storage, workspaceKey);
+    if (previous === snapshot) {
+      if (revision) revision.snapshot = previous;
       return { saved: true };
-    storage.setItem("fq-react-workspace-v1", snapshot);
+    }
+    if (revision && previous !== revision.snapshot &&
+        draftIdentity(previous) !== draftIdentity(revision.snapshot) &&
+        draftIdentity(previous) !== draftIdentity(snapshot))
+      return { saved: false, reason: "conflict" };
+    storage.setItem(workspaceKey, snapshot);
+    if (revision) revision.snapshot = snapshot;
   } catch (error) {
     return {
       saved: false,

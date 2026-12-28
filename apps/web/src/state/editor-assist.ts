@@ -1,3 +1,4 @@
+import { localCompletions, pythonMemberContext } from "./local-completions.ts";
 import { validModel } from "./ai-tab.ts";
 export const defaults = {
   font: "System mono",
@@ -131,11 +132,12 @@ const gates = [
   ["swap", "swap(0, 1)", "swap(first, second)", "Exchange two qubits."],
   ["ccx", "ccx(0, 1, 2)", "ccx(control1, control2, target)", "Toffoli gate."],
 ];
-export function suggestions(before: string, language: string) {
+export function suggestions(before: string, language: string, manual = false) {
   const line = before.slice(before.lastIndexOf("\n") + 1);
-  if (language !== "python" || /#|["']/.test(line)) return;
+  if (language !== "python") return localCompletions(before, language, manual);
   const m = /(?:^|[^.\w])(\w+(?:\.algorithms)?)\.(\w*)$/.exec(line);
-  if (!m) return;
+  if (!m) return localCompletions(before, language, manual);
+  if (!pythonMemberContext(before)) return;
   const alias =
     /^\s*import\s+flagquantum\s+as\s+(\w+)/m.exec(before)?.[1] ?? "fq";
   const module = m[1] === alias || m[1] === "flagquantum";
@@ -171,6 +173,7 @@ export function suggestions(before: string, language: string) {
     .filter(([name]) => name.toLowerCase().startsWith(m[2].toLowerCase()))
     .map(([name, text, signature, help]) => ({
       name,
+      local: false,
       text: text.replace("fq.", m[1] + "."),
       signature,
       help,

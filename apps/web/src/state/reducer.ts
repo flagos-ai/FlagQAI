@@ -144,6 +144,7 @@ function reduceWorkspace(
       };
     case "project-select":
     case "project-open-file":
+    case "project-layout":
     case "project-pin":
     case "project-reorder":
     case "project-tab":

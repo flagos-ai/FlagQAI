@@ -1,8 +1,20 @@
 import { suggestions } from "./state/editor-assist";
 import "monaco-editor/esm/vs/editor/editor.all.js";
 import "monaco-editor/esm/vs/basic-languages/python/python.contribution.js";
+import "monaco-editor/esm/vs/basic-languages/typescript/typescript.contribution.js";
+import "monaco-editor/esm/vs/basic-languages/javascript/javascript.contribution.js";
+import "monaco-editor/esm/vs/basic-languages/css/css.contribution.js";
+import "monaco-editor/esm/vs/basic-languages/html/html.contribution.js";
+import "monaco-editor/esm/vs/basic-languages/markdown/markdown.contribution.js";
+import "monaco-editor/esm/vs/basic-languages/go/go.contribution.js";
+import "monaco-editor/esm/vs/basic-languages/rust/rust.contribution.js";
+import "monaco-editor/esm/vs/basic-languages/cpp/cpp.contribution.js";
 import * as api from "monaco-editor/esm/vs/editor/editor.api.js";
 export * from "monaco-editor/esm/vs/editor/editor.api.js";
+// A model can outlive a render. Read its current project only when requested.
+export const projectServices = new WeakMap<
+  api.editor.ITextModel, () => import("./state/project-python").ProjectPython
+>();
 Object.assign(globalThis, {
   MonacoEnvironment: {
     getWorker: () => new Worker("/assets/editor.worker.js"),
@@ -90,7 +102,7 @@ for (const [id, words] of Object.entries({
 })) {
   api.languages.registerCompletionItemProvider(id, {
     triggerCharacters: ["."],
-    provideCompletionItems(model, pos) {
+    provideCompletionItems(model, pos, context) {
       const word = model.getWordUntilPosition(pos);
       const prefix = model
         .getLineContent(pos.lineNumber)
@@ -101,17 +113,17 @@ for (const [id, words] of Object.entries({
         pos.lineNumber,
         pos.column,
       );
-      const match = suggestions(
-        model.getValueInRange(new api.Range(1, 1, pos.lineNumber, pos.column)),
-        id,
-      );
+      const before = model.getValueInRange(new api.Range(1, 1, pos.lineNumber, pos.column));
+      const manual = context.triggerKind === api.languages.CompletionTriggerKind.Invoke && !word.word;
+      const match = projectServices.get(model)?.()?.complete(before, manual) ??
+        suggestions(before, id, manual);
       if (match)
         return {
           suggestions: match.items.map((item) => ({
             label: item.name,
             detail: item.signature,
             documentation: item.help,
-            kind: api.languages.CompletionItemKind.Function,
+            kind: item.local ? api.languages.CompletionItemKind.Variable : api.languages.CompletionItemKind.Function,
             insertText:
               model.getLineContent(pos.lineNumber)[pos.column - 1] === "("
                 ? item.name
