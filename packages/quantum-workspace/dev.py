@@ -11,12 +11,12 @@ import subprocess
 import sys
 import tempfile
 import time
-from urllib.error import HTTPError, URLError
-from urllib.request import urlopen
+from dataclasses import replace
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).parent / 'local'))
 from workspace_server.config import WorkspaceSettings
+from workspace_server.runtime import agent_status, native_cli
 
 
 def port(value):
@@ -26,21 +26,72 @@ def port(value):
     return result
 
 
-def agent_status(number):
-    try:
-        with urlopen('http://127.0.0.1:%s/v1/health' % number, timeout=2) as response:
-            health = json.load(response)
-        if not isinstance(health, dict) or health.get('product') != 'FlagQAI' or type(health.get('backendCount')) is not int:
-            return 'invalid'
-        return 'ready' if health['backendCount'] else 'no-backend'
-    except HTTPError:
-        return 'invalid'
-    except (ValueError, TypeError):
-        return 'invalid'
-    except (URLError, OSError):
-        # Refuse to replace an unrelated or unresponsive listener.
-        with socket.socket() as probe:
-            return 'invalid' if probe.connect_ex(('127.0.0.1', number)) == 0 else 'offline'
+def available_port(excluded):
+    for _ in range(10):
+        with socket.socket() as sock:
+            sock.bind(('127.0.0.1', 0))
+            number = sock.getsockname()[1]
+            if number not in excluded:
+                return number
+    raise RuntimeError('No free loopback port available.')
+
+
+def session_view(package):
+    if 'FQ_AGENT_SESSION_VIEW' in os.environ:
+        return ROOT / os.environ['FQ_AGENT_SESSION_VIEW']
+    return (package or ROOT / 'apps/cli') / 'lib/types/dsh-adapter/web-session-view.js'
+
+
+class NativeAgent:
+    """Supervise only our own process. Never replay a conversation or a request."""
+    def __init__(self, package, number, children):
+        self.command = [shutil.which('node'), str(package / 'bin/flagqai.js'), 'serve', '--port', str(number)]
+        self.number = number
+        self.children = children
+        self.child = None
+        self.retries = 0
+        self.deadline = None
+        self.next_start = 0
+        self.disabled = False
+
+    def tick(self):
+        now = time.monotonic()
+        if self.disabled:
+            return
+        if self.child is not None:
+            if self.child.poll() is None:
+                if self.deadline is None:
+                    return
+                if agent_status(self.number) == 'ready':
+                    self.deadline = None
+                    print('[OK] Native Agent ready.', flush=True)
+                    return
+                if now < self.deadline:
+                    return
+                stop_owned([self.child])
+            self.children.remove(self.child)
+            self.child = None
+            if self.retries >= 3:
+                self.disabled = True
+                print('[WARN] Agent restart limit reached. Editing remains available.', flush=True)
+                return
+            self.next_start = now + 2 ** self.retries
+            self.retries += 1
+            print('[WARN] Agent stopped. Retrying %s/3.' % self.retries, flush=True)
+        if now < self.next_start:
+            return
+        if agent_status(self.number) != 'offline':
+            self.disabled = True
+            print('[WARN] Agent port occupied. No process was replaced.', flush=True)
+            return
+        try:
+            self.child = subprocess.Popen(self.command, cwd=ROOT, start_new_session=(os.name == 'posix'))
+        except OSError as error:
+            self.disabled = True
+            print('[WARN] Cannot start native Agent: %s' % error, flush=True)
+            return
+        self.children.append(self.child)
+        self.deadline = now + 30
 
 
 def sdk_status(command, remote_python=None):
@@ -79,6 +130,7 @@ def start_external(settings, binaries, children):
             command = [shutil.which('node'), str(ROOT / 'packages/agent-runtimes/serve.mjs'),
                        '--ready-dir', folder]
             env = dict(os.environ, **binaries, FQ_EXTERNAL_AGENT_PORT=str(fixed or 0))
+            env['FQ_AGENT_SESSION_VIEW'] = str(session_view(native_cli(ROOT)[0]))
             child = subprocess.Popen(command, env=env, cwd=ROOT, start_new_session=(os.name == 'posix'))
             owned.append(child)
             deadline = time.monotonic() + 10
@@ -102,9 +154,23 @@ def start_external(settings, binaries, children):
         stop_owned(owned)
 
 
-def preflight(settings, *, no_agent=False, probe=False, binaries=None):
+def preflight(settings, *, no_agent=False, probe=False, binaries=None, runtime=None):
     checks = []
-    def add(level, text): checks.append((level, text))
+    try:
+        free = shutil.disk_usage(ROOT).free // (1024 ** 2)
+        if free < 1024:
+            checks.append(('WARN', 'Low disk space (%s MiB free). Free space before installing dependencies.' % free))
+    except OSError:
+        pass
+    if runtime is None:
+        runtime = {}
+    def add(level, text):
+        checks.append((level, text))
+        if level == 'ERROR':
+            runtime['fatal'] = True
+    def dependency_error(text):
+        checks.append(('ERROR', text))
+        runtime['missing'] = True
     if sys.version_info < (3, 9): add('ERROR', 'Python 3.9+ is required.')
     else: add('OK', 'Python %s' % sys.version.split()[0])
     built = settings.web_root / 'assets/app.mjs'
@@ -113,6 +179,7 @@ def preflight(settings, *, no_agent=False, probe=False, binaries=None):
     if no_agent:
         add('INFO', 'Agent startup disabled; workbench editing and compute remain available.')
     else:
+        package, source = native_cli(ROOT)
         if binaries is not None:
             found = ', '.join(label for key, label in (
                 ('FQ_CODEX_EXECUTABLE', 'Codex'), ('FQ_CLAUDE_EXECUTABLE', 'Claude Code'))
@@ -120,28 +187,28 @@ def preflight(settings, *, no_agent=False, probe=False, binaries=None):
             if found or settings.external_agent_port:
                 add('INFO', 'External Agent executables: %s. Service port: %s.' %
                     (found or 'none', settings.external_agent_port or 'automatic'))
-                view = Path(os.environ.get('FQ_AGENT_SESSION_VIEW',
-                            ROOT / 'apps/cli/lib/types/dsh-adapter/web-session-view.js'))
-                if not (ROOT / view).is_file():
+                if not session_view(package).is_file():
                     add('WARN', 'External Agent session adapter missing. Run pnpm cli:install && pnpm cli:build.')
             else:
                 add('INFO', 'No Codex or Claude Code executable found. Using DSH only.')
         node = shutil.which('node')
-        if not node: add('ERROR', 'Node.js 24+ is required for the native Agent service.')
+        if not node: dependency_error('Node.js 24+ is required for the native Agent service.')
         else:
             try:
                 version = subprocess.check_output([node, '--version'], text=True, timeout=3)
                 if int(version.strip().lstrip('v').split('.')[0]) < 24:
-                    add('ERROR', 'Node.js 24+ is required for this Web development entry.')
+                    dependency_error('Node.js 24+ is required for this Web development entry.')
                 else: add('OK', 'Node.js ' + version.strip())
             except (OSError, ValueError, subprocess.SubprocessError):
-                add('ERROR', 'Cannot determine Node.js version.')
+                dependency_error('Cannot determine Node.js version.')
         status = agent_status(settings.harness_port)
         if status == 'ready': add('OK', 'Native Agent service available on loopback port %s.' % settings.harness_port)
         elif status == 'offline':
-            if not (ROOT / 'apps/cli/lib/types/index.js').is_file():
-                add('ERROR', 'Native CLI build missing. Run pnpm cli:install && pnpm cli:build.')
-            else: add('INFO', 'Native Agent service will start on port %s; no model prompt is sent.' % settings.harness_port)
+            if not package:
+                dependency_error('Native CLI unavailable (%s). Run pnpm cli:install && pnpm cli:build.' % source)
+            else: add('INFO', 'Native Agent will use the %s CLI on port %s; no model prompt is sent.' % (source, settings.harness_port))
+        elif status == 'incompatible':
+            add('ERROR', 'Incompatible Agent protocol. Update the CLI or choose FQ_HARNESS_PORT.')
         else: add('ERROR', 'Agent port %s is occupied by an incompatible service or has no backend. Inspect it; it will not be replaced.' % settings.harness_port)
     if settings.compute_transport == 'ssh':
         if not shutil.which('ssh'): add('WARN', 'SSH executable missing; remote compute is unavailable.')
@@ -156,6 +223,7 @@ def preflight(settings, *, no_agent=False, probe=False, binaries=None):
         else: add('INFO', 'SSH configured. pnpm web:doctor --probe checks access and the SDK without running a circuit.')
     elif settings.compute_transport == 'local':
         status = sdk_status([settings.local_python or sys.executable, '-c'])
+        runtime['local'] = bool(status)
         add('OK' if status else 'WARN', 'Local compute: ' + (status or 'FlagQuantum/PyTorch unavailable; set FQ_LOCAL_PYTHON.'))
     else: add('ERROR', 'FQ_COMPUTE_TRANSPORT must be local or ssh.')
     reader = sdk_status([settings.experiment_python or settings.local_python or sys.executable, '-c'])
@@ -199,18 +267,31 @@ def main():
     except (OSError, ValueError, TypeError) as error:
         parser.error(str(error))
     binaries = None if args.no_agent or args.no_external_agent else discover_agents()
-    checks = preflight(settings, no_agent=args.no_agent, probe=args.probe, binaries=binaries)
-    for level, message in checks: print('[%s] %s' % (level, message), flush=True)
-    if any(level == 'ERROR' for level, _ in checks): return 1
-    if args.check: return 0
+    if not args.no_agent and 'FQ_HARNESS_PORT' not in os.environ and agent_status(settings.harness_port) not in ('ready', 'offline'):
+        settings = replace(settings, harness_port=available_port({settings.port, settings.external_agent_port}))
+        print('[WARN] Default Agent port unavailable. Using %s.' % settings.harness_port)
+    runtime = {}
+    checks = preflight(settings, no_agent=args.no_agent, probe=args.probe, binaries=binaries, runtime=runtime)
+    for level, message in checks:
+        if not args.check and runtime.get('missing') and not runtime.get('fatal') and level == 'ERROR':
+            level = 'WARN'
+        print('[%s] %s' % (level, message), flush=True)
+    if runtime.get('fatal'):
+        return 1
+    if args.check:
+        return int(bool(runtime.get('missing')))
+    if runtime.get('missing'):
+        print('[WARN] Starting the editor without launching Agent services.', flush=True)
+        binaries = None
     with socket.socket() as check:
-        # Match HTTPServer's reuse policy so a just-stopped workbench can
-        # restart while closed connections remain in TIME_WAIT.
         check.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try: check.bind(('127.0.0.1', settings.port))
         except OSError:
-            print('Web port %s is in use. Reuse that host or choose FQ_PORT; no existing process was stopped.' % settings.port)
-            return 1
+            if 'FQ_PORT' in os.environ:
+                print('Web port %s is in use. Choose another FQ_PORT.' % settings.port)
+                return 1
+            settings = replace(settings, port=available_port({settings.harness_port, settings.external_agent_port}))
+            print('[WARN] Default Web port unavailable. Using %s.' % settings.port)
     children = []
     stopping = False
     def interrupted(_signal, _frame):
@@ -221,14 +302,20 @@ def main():
             raise KeyboardInterrupt
     for name in ('SIGINT', 'SIGTERM'): signal.signal(getattr(signal, name), interrupted)
     try:
+        manager = None
+        mode = 'disabled' if args.no_agent else 'existing'
         if not args.no_agent and agent_status(settings.harness_port) == 'offline':
-            children.append(subprocess.Popen([shutil.which('node'), str(ROOT / 'apps/cli/bin/flagqai.js'), 'serve', '--port', str(settings.harness_port)], cwd=ROOT, start_new_session=(os.name == 'posix')))
-            deadline = time.monotonic() + 30
-            while agent_status(settings.harness_port) != 'ready':
-                if children[0].poll() is not None or time.monotonic() >= deadline:
-                    raise RuntimeError('Native Agent did not become ready. Check its output; no fallback backend was started.')
-                time.sleep(.2)
-        web_env = os.environ.copy()
+            package, mode = native_cli(ROOT)
+            if runtime.get('missing') and package:
+                mode = 'node'
+            elif package:
+                manager = NativeAgent(package, settings.harness_port, children)
+                manager.tick()
+        web_env = dict(os.environ, FQ_PORT=str(settings.port), FQ_HARNESS_PORT=str(settings.harness_port),
+                       FQ_RUNTIME_MODE=mode)
+        web_env.pop('FQ_RUNTIME_LOCAL_SDK', None)
+        if 'local' in runtime:
+            web_env['FQ_RUNTIME_LOCAL_SDK'] = 'yes' if runtime['local'] else 'no'
         web_env.pop('FQ_EXTERNAL_AGENT_PORT', None)
         if binaries is not None:
             external = start_external(settings, binaries, children)
@@ -237,8 +324,12 @@ def main():
         children.append(subprocess.Popen([sys.executable, str(Path(__file__).with_name('serve.py'))],
                                          cwd=ROOT, env=web_env, start_new_session=(os.name == 'posix')))
         print('Open http://127.0.0.1:%s. Ctrl-C stops only services started by this launcher.' % settings.port, flush=True)
-        while all(child.poll() is None for child in children): time.sleep(.2)
-        return next((child.returncode for child in children if child.returncode), 0)
+        web = children[-1]
+        while web.poll() is None:
+            if manager:
+                manager.tick()
+            time.sleep(.5)
+        return web.returncode
     except KeyboardInterrupt:
         return 0
     except (OSError, RuntimeError) as error:

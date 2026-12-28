@@ -19,6 +19,14 @@ await build({
 });
 await cp(root + "public", root + "dist", { recursive: true });
 await cp(root + "index.html", root + "dist/index.html");
+await build({
+  entryPoints: [root + "src/search-worker.ts"],
+  outfile: root + "dist/assets/search.worker.mjs",
+  target: "es2022",
+  format: "esm",
+  bundle: true,
+  minify: true,
+});
 // Keep the advanced editor and its worker off the initial workbench load.
 await build({
   entryPoints: { terminal: root + "src/terminal-entry.ts", monaco: root + "src/monaco-entry.ts" },

@@ -34,7 +34,17 @@ self.onmessage = async ({
         const { row: line, column } = d.start_location;
         const start = starts[line - 1] + column - 1;
         const end = starts[d.end_location.row - 1] + d.end_location.column - 1;
+        const kind = d.code === "F401" ? "import" : d.code === "F541" ? "fstring" : undefined;
+        const fix = kind && d.fix?.edits.length ? {
+          kind,
+          edits: d.fix.edits.map(({ location, end_location, content }) => ({
+            start: (starts[location.row - 1] ?? source.length) + location.column - 1,
+            end: (starts[end_location.row - 1] ?? source.length) + end_location.column - 1,
+            text: content ?? "",
+          })),
+        } : undefined;
         return {
+          fix,
           line,
           column,
           start,

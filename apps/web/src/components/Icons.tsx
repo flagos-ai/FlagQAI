@@ -50,17 +50,6 @@ export function Icon({ name }: { name: string }) {
         <path d="m6.5 14 2.2 2.2 4.8-4.8" />
       </>
     ),
-    guide: (
-      <>
-        <path d="M12 5.5C8.5 3 5.5 3 2.5 4.5v15C6 18 9 18.5 12 21c3-2.5 6-3 9.5-1.5v-15C18.5 3 15.5 3 12 5.5Zm0 0V21M6 8h2m8 0h2M6 12h2m8 0h2" />
-      </>
-    ),
-    workspace: (
-      <>
-        <path d="M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
-        <path d="M3 11h18M9 11v10" />
-      </>
-    ),
   };
   return (
     <svg

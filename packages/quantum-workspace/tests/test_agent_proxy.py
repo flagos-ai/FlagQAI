@@ -53,6 +53,15 @@ class AgentProxyTests(unittest.TestCase):
         if origin: headers['Origin']=origin
         conn.request('POST' if body is not None else 'GET',path,None if body is None else json.dumps(body),headers)
         response=conn.getresponse();data=response.read();conn.close();return response.status,json.loads(data)
+    def test_runtime_report_does_not_disclose_paths_or_trigger_model_calls(self):
+        status, report = self.request('/api/runtime')
+        self.assertEqual(status, 200)
+        self.assertEqual(report['agent'], 'invalid')
+        self.assertNotIn(self.cwd, json.dumps(report))
+        self.assertEqual(self.calls, [('GET', '/v1/health', None)])
+        self.assertEqual(self.request('/api/runtime', origin='https://example.invalid')[0], 403)
+        self.assertEqual(self.request('/api/runtime/local-setup', {'confirmed':True})[0], 403)
+
     def test_latency_only_for_saved_selection(self):
         url = '/api/agent/provider-latency'
         data = dict(agent='dsh',route='baai',model='flash')

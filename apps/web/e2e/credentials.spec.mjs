@@ -45,11 +45,13 @@ test("custom credential templates omit secrets and closing settings locks the va
   await button("Replace").click();
   await expect(label("Value *")).toBeEnabled();
   await button("Cancel").click();
-  page.once("dialog", (dialog) => dialog.accept());
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Delete", exact: true })
     .first()
+    .click();
+  await page
+    .getByRole("button", { name: "Delete credential", exact: true })
     .click();
   await expect(page.getByText("Test account", { exact: true })).toHaveCount(0);
 });

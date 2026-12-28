@@ -55,6 +55,161 @@ class ControlTest(TestCase):
         self.assertEqual(self.a.read_text(),'newer')
         self.assertEqual(self.git('diff','--cached'),'')
 
+    def test_line_stage_and_unstage_preserve_disk_and_other_edits(self):
+        self.git('init', '-q')
+        self.a.write_bytes(b'first\nold\nlast')
+        self.git('add', '--', self.a.name)
+        self.git('-c', 'user.email=test@example.invalid', '-c', 'user.name=Test',
+                 '-c', 'commit.gpgsign=false', 'commit', '-qm', 'base')
+        self.a.write_bytes(b'first\nnew\nextra\nlast')
+        def update(action, lines):
+            self.run_control(action, token=self.run_control()['git']['token'],
+                             paths=[self.a.name], lines=lines)
+        for invalid in ([], [1], [2, 2], [True], [-99]):
+            with self.assertRaises(ValueError):
+                update('stage', invalid)
+        stale = self.run_control()['git']['token']
+        update('stage', [-2, 2])
+        self.assertEqual(self.git('show', ':a file.py'), 'first\nnew\nlast')
+        with self.assertRaises(ProjectConflict):
+            self.run_control('stage', token=stale, paths=[self.a.name], lines=[3])
+        update('stage', [3])
+        update('unstage', [3])
+        self.assertEqual(self.git('show', ':a file.py'), 'first\nnew\nlast')
+        update('unstage', [-2, 2])
+        self.assertEqual(self.git('diff', '--cached'), '')
+        self.assertEqual(self.a.read_bytes(), b'first\nnew\nextra\nlast')
+
+    def test_git_only_sources_are_scoped_and_binary_blobs_are_excluded(self):
+        self.git('init', '-q')
+        name = '源 code.tsx'
+        (self.root / name).write_text('unchanged\n')
+        (self.root / 'binary.ts').write_bytes(b'\0data')
+        (self.root / 'big.css').write_bytes(b'a'*(2 * 1024 * 1024 + 1))
+        self.git('add', '--', name, 'binary.ts', 'big.css')
+        (self.root / name).write_text('unchanged\nnew\n')
+        (self.root / 'binary.ts').write_text('plain')
+        (self.root / 'big.css').write_text('small')
+        (self.root / 'link.md').symlink_to(self.a)
+        git = self.run_control()['git']
+        paths = {row['path'] for row in git['changes']}
+        self.assertEqual(paths, {name, self.a.name, self.b.name})
+        self.run_control('stage', token=git['token'], paths=[name], lines=[2])
+        self.assertEqual(self.git('show', ':'+name), 'unchanged\nnew')
+        self.assertNotIn(name, self.projects.tree(self.id, sources=True)['sources'])
+        with self.assertRaises(ValueError):
+            self.projects.read(self.id, name)
+
+    def test_large_git_review_is_lazy_and_revision_checked(self):
+        self.git('init', '-q')
+        file = self.root / 'large file.tsx'
+        prefix = '// 重复\n' * 40000
+        base = prefix + 'old\nend\n'
+        file.write_text(base)
+        self.git('add', '--', file.name)
+        self.git('-c', 'user.email=test@example.invalid', '-c', 'user.name=Test',
+                 '-c', 'commit.gpgsign=false', 'commit', '-qm', 'initial')
+        file.write_text(prefix + 'new\nend\nextra\n')
+        def current(area):
+            status = self.run_control()['git']
+            row = next(r for r in status['changes'] if r['path'] == file.name and r['area'] == area)
+            self.assertEqual((row['before'], row['after']), ('', ''))
+            fetch = dict(path=file.name, area=area, revision=row['deferred'])
+            return status['token'], fetch, self.run_control('diff', **fetch)
+        token, request, detail = current('Changes')
+        self.assertEqual(detail['before'], base)
+        self.assertEqual(detail['ranges'], [[40000,40001,40000,40001],[40002,40002,40002,40003]])
+        self.run_control('stage', paths=[file.name], token=token, lines=[-40001,40001])
+        staged, _, detail = current('Staged')
+        self.assertEqual(detail['after'], prefix + 'new\nend\n')
+        with self.assertRaises(ProjectConflict):
+            self.run_control('diff', **request)
+        self.run_control('unstage', paths=[file.name], token=staged, lines=[-40001,40001])
+        self.assertEqual(self.git('diff','--cached'), '')
+        self.assertEqual(file.read_text(), prefix + 'new\nend\nextra\n')
+        file.write_text(prefix + 'external\n')
+        with self.assertRaises(ProjectConflict):
+            self.run_control('stage', paths=[file.name], token=token, lines=[40001])
+        with self.assertRaises(ValueError):
+            self.run_control('diff', **{**request, 'path':'../bad.tsx'})
+
+    def test_large_intent_to_add_has_no_index_preimage(self):
+        self.git('init', '-q')
+        file = self.root / 'intent.ts'
+        file.write_text('// new\n' * 8000)
+        self.git('add', '--intent-to-add', '--', file.name)
+        git = self.run_control()['git']
+        row = next(r for r in git['changes'] if r['path'] == file.name)
+        self.assertEqual(row['area'], 'Changes')
+        detail = self.run_control('diff', path=file.name, area='Changes', revision=row['deferred'])
+        self.assertIsNone(detail['before'])
+        self.assertEqual(detail['after'], file.read_text())
+        self.run_control('stage', token=git['token'], paths=[file.name])
+        self.assertEqual(self.git('show', ':intent.ts'), file.read_text().strip())
+
+    def test_large_python_review_does_not_enlarge_execution_snapshot(self):
+        self.git('init', '-q')
+        self.a.write_bytes(b'x' * (2 * 1024 * 1024))
+        self.b.write_bytes(b'x' * (2 * 1024 * 1024 + 1))
+        status = self.run_control()['git']
+        self.assertEqual(status['skipped'], 1)
+        row, = status['changes']
+        self.assertNotIn('reviewOnly', row)
+        self.assertEqual(row['after'], '')
+        detail = self.run_control('diff', path=self.a.name, area='Changes', revision=row['deferred'])
+        self.assertEqual(len(detail['after']), 2 * 1024 * 1024)
+        self.run_control('stage', token=status['token'], paths=[self.a.name])
+        status = self.run_control()['git']
+        self.assertTrue(status['changes'][0]['deferred'])
+        self.run_control('unstage', token=status['token'], paths=[self.a.name])
+        self.assertEqual(self.git('ls-files'), '')
+        with self.assertRaises(ValueError):
+            self.projects.snapshot(self.id, self.a.name)
+
+    def test_line_endings_and_stale_disk(self):
+        self.git('init', '-q')
+        self.git('config', 'core.autocrlf', 'false')
+        self.a.write_bytes(b'old\r\nlast\r\n')
+        self.git('add', '--', self.a.name)
+        self.a.write_bytes(b'new\r\nlast\r\n')
+        stale = self.run_control()['git']['token']
+        self.a.write_bytes(b'newer\r\nlast\r\n')
+        with self.assertRaises(ProjectConflict):
+            self.run_control('stage', token=stale, paths=[self.a.name], lines=[-1, 1])
+        self.run_control('stage', token=self.run_control()['git']['token'],
+                         paths=[self.a.name], lines=[-1, 1])
+        def index():
+            return subprocess.check_output(['git','-C',str(self.root),'show',':a file.py'])
+        self.assertEqual(index(), b'newer\r\nlast\r\n')
+        self.a.write_bytes(b'newer\r\nlast')
+        self.run_control('stage', token=self.run_control()['git']['token'],
+                         paths=[self.a.name], lines=[-2, 2])
+        self.assertEqual(index(), b'newer\r\nlast')
+        self.a.write_bytes(b'')
+        self.run_control('stage', token=self.run_control()['git']['token'],
+                         paths=[self.a.name], lines=[-1, -2])
+        self.assertEqual(index(), b'')
+
+    def test_git_line_in_nested_large_project(self):
+        self.git('init', '-q')
+        folder = self.root / 'nested'
+        folder.mkdir()
+        project = self.projects.open('demo/nested')
+        name = 'z-last.py'
+        target = folder / name
+        target.write_text('')
+        self.git('add', '--', 'nested/' + name)
+        target.write_text('a\nb\n')
+        for i in range(140):
+            (folder / f'{i}.py').write_text('unchanged')
+        (folder / '.gitignore').write_text('[0-9]*.py\n')
+        status = self.control.handle(project['id'], {'action': 'status'})
+        self.assertTrue(status['incomplete'])
+        self.control.handle(project['id'], dict(action='stage', token=status['git']['token'],
+                                                paths=[name], lines=[2]))
+        self.assertEqual(self.git('show', ':nested/' + name), 'b')
+        self.assertEqual(target.read_text(), 'a\nb\n')
+
     def test_rollback(self):
         self.run_control('save',hash=self.run_control()['hash'],label='base')
         self.a.write_text('new')

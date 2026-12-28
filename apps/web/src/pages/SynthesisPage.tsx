@@ -262,13 +262,6 @@ export function SynthesisPage({
                 " · " + run.elapsed_seconds.toFixed(2) + " s"}
             </span>
           )}
-          {python && (!fresh || pending) && (
-            <span>
-              {cn
-                ? "执行当前文件的全部代码，包括其中的仿真。"
-                : "Executes the entire file, including any simulation calls."}
-            </span>
-          )}
         </div>
         {error && !python && !compiling && (
           <p className="fq-diagnostic error" role="alert">
@@ -292,7 +285,7 @@ export function SynthesisPage({
           !run.experiments?.length &&
           !run.artifact && (
             <p className="fq-synthesis-hint">
-              {tr("No circuit was saved. Use fq.save(\"circuit.fqx\", program.execution) for a synthesized program.")}
+              {tr("No circuit was saved.")}
             </p>
           )}
         {run && current && !fresh && (

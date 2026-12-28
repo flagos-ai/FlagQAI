@@ -8,6 +8,8 @@ import socket
 from urllib.parse import unquote, urlsplit, parse_qs
 
 from quantum_workspace_protocol import LIMITS
+from .runtime import diagnostics
+from . import local_setup
 from .service import QuantumWorkspaceService, QueueFullError
 from .compute_environments import ComputeEnvironments
 from .remote_files import RemoteFiles
@@ -35,7 +37,7 @@ from .research_execution import decide_candidate
 from .reproduction import Reproductions
 from .notebooks import create_notebook_project, notebook_bundle
 from .notebook_environment import check_environment
-from .projects import ProjectConflict
+from .projects import DOCUMENT_LIMIT, ProjectConflict
 from .github_identity import GitHub, Refused
 from .quafu_execution import QuafuExecution, QuafuError
 from .notebook_sessions import NotebookSessions
@@ -263,12 +265,28 @@ def create_server(settings, service):
                 try:
                     path = urlsplit(self.path).path
                     if path == '/api/projects': return self.reply(python_runs.projects.list())
-                    match = re.fullmatch(r'/api/projects/([a-f0-9]{32})(/file)?', path)
+                    if path == '/api/projects/folders':
+                        folder = parse_qs(urlsplit(self.path).query).get('path', ['.'])[0]
+                        return self.reply({**python_runs.projects.folders(folder),
+                                           'nativePicker': python_runs.projects.native_picker})
+                    browse = re.fullmatch(r'/api/projects/([a-f0-9]{32})/browse', path)
+                    if browse:
+                        params = parse_qs(urlsplit(self.path).query)
+                        return self.reply(python_runs.projects.browse(
+                            browse.group(1), folder=params.get('folder', [''])[0],
+                            query=params.get('q', [''])[0], limit=params.get('limit', ['100'])[0],
+                            version=params.get('version', [''])[0], names=params.get('names', [''])[0]))
+                    match = re.fullmatch(r'/api/projects/([a-f0-9]{32})(/file|/document)?', path)
                     if not match: return self.reply({'error': 'Project route not found.'}, 404)
                     if match.group(2):
-                        name = parse_qs(urlsplit(self.path).query).get('path', [''])[0]
-                        return self.reply(python_runs.projects.read(match.group(1), name))
-                    return self.reply(python_runs.projects.tree(match.group(1)))
+                        params = parse_qs(urlsplit(self.path).query)
+                        name = params.get('path', [''])[0]
+                        if match.group(2) == '/document':
+                            return self.reply(python_runs.projects.read(match.group(1), name, document=True,
+                                                                       revision=params.get('revision', [None])[0]))
+                        editor = params.get('editor') == ['1'] and name.lower().endswith(('.py', '.qasm'))
+                        return self.reply(python_runs.projects.read(match.group(1), name, document=editor))
+                    return self.reply(python_runs.projects.tree(match.group(1), observe=True))
                 except ProjectConflict as error: return self.reply({'error': str(error)}, 409)
                 except (ValueError, OSError) as error: return self.reply({'error': str(error)}, 400)
             verification = re.fullmatch(r'/api/reproduction/(verify-[a-f0-9]{32})', self.path)
@@ -398,6 +416,17 @@ def create_server(settings, service):
                     return self.reply({'error': 'Shared model was removed. Your browser draft is retained.'}, 404)
                 except (OSError, ValueError, UnicodeError):
                     return self.reply({'error': 'Cannot read shared model. Only regular UTF-8 .qasm or .py files up to 32 KiB are supported.'}, 400)
+            if self.path == '/api/runtime':
+                report = diagnostics(environments.snapshot() if environments else settings)
+                if environments:
+                    report['revision'] = environments.describe()['revision']
+                    if report['revision']:
+                        report['localSdkAtStartup'] = None
+                    try:
+                        report['install'] = local_setup.availability(settings.database_path.parent)
+                    except OSError:
+                        report['install'] = 'unavailable'
+                return self.reply(report)
             if self.path == '/api/agent':
                 return self.reply({'cwd': str(Path(settings.agent_cwd or settings.web_root.parent).resolve())})
             if self.path.startswith('/v1/'):
@@ -465,6 +494,26 @@ def create_server(settings, service):
                 except Exception:
                     # Native provider messages may include sensitive details.
                     return self.reply({'error': 'System storage unavailable'}, 503)
+                return self.reply(result)
+            if self.path == '/api/runtime/local-setup':
+                if (not environments or self.headers.get('Origin') != 'http://' + self.headers['Host']
+                        or self.headers.get('X-FlagQAI-Workspace') != 'local-setup'
+                        or self.headers.get_content_type() != 'application/json'):
+                    return self.reply({'error': 'Forbidden'}, 403)
+                try:
+                    length = int(self.headers.get('Content-Length', '0'))
+                    if not 0 < length <= 256:
+                        raise ValueError()
+                    data = json.loads(self.rfile.read(length))
+                    if (not isinstance(data, dict) or set(data) != {'confirmed', 'revision'}
+                            or data['confirmed'] is not True or type(data['revision']) is not int):
+                        raise ValueError()
+                except ValueError:
+                    return self.reply({'error': 'Confirm local installation first.'}, 400)
+                try:
+                    result = local_setup.provision(environments, python_runs, data['revision'])
+                except Exception:
+                    return self.reply({'error': 'Local environment setup failed. Check disk space, SDK source and network access.'}, 409)
                 return self.reply(result)
             if self.path == '/api/agent/provider-latency':
                 if not probes.acquire(blocking=False):
@@ -632,9 +681,16 @@ def create_server(settings, service):
                 try:
                     length = int(self.headers.get('Content-Length', '0'))
                     limit = 6 * 1024 * 1024 if self.path.endswith('/source-control') else 128 * 1024
+                    if re.fullmatch(r'/api/projects/[a-f0-9]{32}/document', self.path):
+                        # JSON can escape each byte as a six-character Unicode sequence.
+                        limit = 6 * DOCUMENT_LIMIT + 4096
                     if self.headers.get('Content-Type', '').split(';')[0] != 'application/json' or not 0 < length <= limit:
                         raise ValueError('Use a bounded JSON project request.')
                     data = json.loads(self.rfile.read(length))
+                    if self.path == '/api/projects/pick-folder':
+                        if self.headers.get('Origin') != 'http://' + self.headers['Host']:
+                            return self.reply({'error': 'Local browser required.'}, 403)
+                        return self.reply(python_runs.projects.pick_folder(data.get('path')))
                     task_match = re.fullmatch(r'/api/projects/([a-f0-9]{32})/task', self.path)
                     if task_match:
                         return self.reply(tasks.handle(task_match.group(1), data, self.server.server_port))
@@ -648,12 +704,29 @@ def create_server(settings, service):
                     if self.path == '/api/projects/notebook':
                         return self.reply(create_notebook_project(python_runs.projects, settings.web_root, data.get('id'), data.get('request_id')))
                     if self.path == '/api/projects':
-                        project = python_runs.projects.open(data.get('path'),data.get('create') is True)
+                        project = python_runs.projects.open(data.get('path'), data.get('create') is True,
+                                                            exclusive=data.get('exclusive') is True)
                         reviews.watch(project=project['id'])
                         return self.reply(project)
-                    match = re.fullmatch(r'/api/projects/([a-f0-9]{32})/(file|run|artifact)', self.path)
+                    match = re.fullmatch(r'/api/projects/([a-f0-9]{32})/(file|file-action|run|artifact|search-files|document)', self.path)
                     if not match: return self.reply({'error': 'Project route not found.'}, 404)
                     identity, operation = match.groups()
+                    if operation == 'document':
+                        return self.reply(python_runs.projects.write(identity, data.get('path'), data.get('source'),
+                                                                     data.get('expected_revision'), document=True))
+                    if operation == 'search-files':
+                        paths = data.get('paths')
+                        if not isinstance(paths, list) or len(paths) > 32 or not all(isinstance(p, str) for p in paths):
+                            raise ValueError('Expected up to 32 source paths.')
+                        files, skipped = [], []
+                        for filename in paths:
+                            try:
+                                files.append(python_runs.projects.read(identity, filename))
+                            except (ValueError, OSError, ProjectConflict):
+                                skipped.append(filename)
+                        return self.reply(dict(files=files, skipped=skipped))
+                    if operation == 'file-action':
+                        return self.reply(python_runs.projects.file_action(identity, data))
                     if operation == 'file':
                         return self.reply(reviews.save(identity,data))
                     if operation == 'run': return self.reply(python_runs.submit_project({**data, 'project_id': identity}), 202)

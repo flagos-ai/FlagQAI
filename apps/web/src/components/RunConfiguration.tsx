@@ -197,19 +197,10 @@ export function RunConfiguration({
                 <summary>
                   {chinese ? "查看电路源码" : "View circuit source"}
                 </summary>
-                <p>
-                  {hardware
-                    ? "Review uses this saved circuit, independent of the editor draft."
-                    : "Run creates a new job from this circuit’s OpenQASM with the current backend and run settings."}
-                </p>
                 {synthesis && (
                   <>
                     <p>
                       {synthesis.label} · {synthesis.report.resources.basis}
-                    </p>
-                    <p>
-                      To change synthesis constraints, synthesize again from the
-                      original Python source.
                     </p>
                   </>
                 )}
@@ -221,8 +212,8 @@ export function RunConfiguration({
             <p className="fq-run-guidance" role="status">
               {pythonMode
                 ? chinese
-                  ? "点击编辑器工具栏中的“运行 Python”。设备和采样次数由代码指定。"
-                  : "Use Run Python in the editor toolbar. Your script controls the device and shots."
+                  ? "“运行 Python”使用脚本指定的设备和采样次数。"
+                  : "Run Python uses the device and shots set in your script."
                 : hardware && !state.pendingCircuitId
                   ? chinese
                     ? "切换到 OpenQASM 或选择已保存的电路。"
@@ -345,9 +336,6 @@ export function RunConfiguration({
                     }}
                   />
                 </label>
-                <p>
-                  Use the same seed and settings to reproduce a sampled run.
-                </p>
               </div>
             </details>
             {!valid && (

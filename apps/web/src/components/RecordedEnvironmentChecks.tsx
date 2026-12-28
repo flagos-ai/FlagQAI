@@ -52,10 +52,6 @@ export function RecordedEnvironmentChecks({
       >
         {pending ? "Checking recorded inputs…" : "Recheck environment"}
       </button>
-      <p>
-        Checks frozen inputs in the selected environment. Does not run research
-        code, install dependencies, or replace results.
-      </p>
       {error && <p role="alert">{error}</p>}
       {!error && !history && (
         <p role="status">Loading environment check history…</p>

@@ -62,11 +62,6 @@ export function ResearchPackages({
               }}
             />
           </header>
-          <p>
-            Import a research ZIP to restore its objective, versions, original
-            archives and adoption note. Your editor draft is retained. Importing
-            never runs bundled Python.
-          </p>
           <label className="fq-research-upload">
             Import research ZIP
             <input

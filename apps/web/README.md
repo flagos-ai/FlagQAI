@@ -40,7 +40,12 @@ pnpm web
 
 Open http://127.0.0.1:4187. `FQ_PORT=4188 pnpm web` selects another loopback port.
 `pnpm web` checks prerequisites, reuses a healthy native Agent service on 4096 or
-starts the existing CLI's `flagqai serve`, then starts the workspace host. Ctrl-C
+starts `flagqai serve` alongside the workspace host. A built source CLI takes
+priority. If it is missing, the launcher checks an installed npm-linked
+`@flagqai/cli` on the absolute PATH for the expected entry point, compiled
+files and matching SDK protocol. This checks transport compatibility only.
+A busy default port falls back to a free loopback port. Explicit `FQ_PORT`
+and `FQ_HARNESS_PORT` selections remain strict. Use the printed Web URL. Ctrl-C
 stops only processes started by this launcher. Existing services are never killed
 or replaced. This entry sends no model prompt and installs no dependency.
 If Codex or Claude Code is installed, the launcher starts the external Agent
@@ -51,9 +56,45 @@ to skip starting all Agent services.
 `pnpm web:doctor` checks assets, Node/Python, Agent readiness and the local `.fqx`
 reader without starting services. `pnpm web:doctor --probe` additionally checks
 configured SSH access and imports FlagQuantum/PyTorch remotely; it runs no circuit,
-does not modify SSH trust and installs no package. WARN means editing is available
-but a capability needs configuration; ERROR prevents startup. Provider readiness
+does not modify SSH trust and installs no package. Doctor exits nonzero on errors. In normal mode missing Node or CLI dependencies
+allow editing with a warning. Missing Web assets and conflicting explicit
+ports block startup. Provider readiness
 is still checked by the native Harness when connecting or sending a task.
+
+### Runtime diagnostics and recovery
+
+The Agent panel checks the local workspace, service protocol, installed
+backends and model setup before starting a chat. The check has an eight-second
+budget. **Set up model** opens provider settings. **Retry** checks an unavailable
+backend again or retries the failed chat. If the available backend has changed,
+review the new selection and press **Start chat**. These actions keep the
+composer draft and never send it. History loads separately when opened.
+
+Open **Workspace settings → Runtime diagnostics**, **Quick start → Check
+your setup**, or **Check setup** in a disconnected Agent panel. The report
+shows current native service health, selected backend and model readiness, startup
+SDK detection and free disk space. Checking does not call a model, submit
+a circuit or verify credentials. Use **Compute environment** for a live
+interpreter check. A low-space warning appears below 1 GiB.
+
+The launcher retries an exited native child up to three times after 1, 2
+and 4 seconds. It leaves an existing service alone, stops retrying if the
+port is occupied and keeps editing available after retry exhaustion.
+The Agent panel retries discovery before the first chat and reattaches a
+saved session when possible. Connecting never resends a prompt.
+External services are optional and are not automatically restarted.
+
+For an opt-in **Install local environment** action, install `uv` and set
+`FQ_COMPUTE_SDK_ROOT` on the host to a trusted checkout containing
+`flagquantum/__init__.py`. Allow at least 3 GiB of free space and more
+for downloads and caches. After confirmation, the host uses Python 3.12,
+the CPU PyTorch 2.13.0 package index and the same SDK bundle as SSH setup.
+It creates a separate environment beside the workspace database. An
+eight-shot circuit and archive round trip must pass before switching
+future runs to local compute. A changed environment revision prevents
+activation. Previous environments stay on disk. To upgrade, supply an
+updated trusted SDK checkout and repeat setup. There is no automatic
+download of SDK source or unattended upgrade of the CLI.
 
 Computation requires either existing SSH access to a FlagQuantum environment or an
 explicit local runtime:
@@ -67,10 +108,127 @@ explicit local runtime:
 
 ### Switch local projects
 
-Use **Project → Open project** to open a folder. The folder menu beside the
+Use **Project → Open project** to browse one folder at a time within the
+configured local workspace. Click to select a folder, double-click to enter
+it, or paste a path. **Browse…** opens the macOS folder chooser when available
+and otherwise uses the built-in browser. Use ↑/↓ to select, → to browse,
+Alt+↑ for the parent, Enter to open and Esc to cancel. Relative paths start
+at the displayed folder. Hover over **Open folder** to see the destination. **Create new** refuses existing names. Hidden folders, dependency
+trees and linked directories are excluded. Large listings show up to 256 folders
+from the first 4,096 entries and still accept direct paths.
+
+Use **⌘P / Ctrl+P** for recent files or type part of a path, including
+nonconsecutive letters. In a project file, click a folder in the status bar
+to search within it or click a Python class or function to jump to its declaration.
+Use **Ctrl+−** and **Ctrl+Shift+−** on macOS or **Alt+Left / Alt+Right**
+elsewhere to move through visited files and definition jumps.
+
+Drag a tab over the left or right half of the editor, or choose **Split right**
+or **Split left** from its context menu. Each group has its own tabs. Drag a
+tab across the divider to move it between groups. Closing other tabs affects
+only that group. Click a pane or press **⌘/Ctrl+1** or **⌘/Ctrl+2** to focus
+a group. Selection, scroll position and undo follow the file. The active
+pane owns Save and Run. Drag the separator to resize, double-click to reset it,
+or choose **Join editors** to return to a single pane. Each project remembers
+the split, pins and recent paths. **Pin tab** protects files when closing other
+tabs or tabs to the right. Use **Reopen closed tab** or **⌘/Ctrl+Shift+T**
+where the browser passes the shortcut through.
+
+When the initial manifest reaches its 1,024-entry or 128-file limit, the
+explorer loads folders on expansion in batches of 100. Visible folders poll
+for changes about once per second in the foreground. The server reuses
+unchanged listings and source revisions. File filtering and Quick Open
+search supported paths across collapsed folders. In large projects, semantic
+indexing covers open drafts, and moving Python files skips import rewrites.
+Copy, paste, rename and undo remain available. Execution still requires a
+complete snapshot of up to 64 source files and 512 KiB.
+
+**⌘/Ctrl+Shift+F** opens text search in the editor sidebar. Open drafts
+take precedence over disk. Filter with comma-separated project-relative
+globs such as `**/*.py, *.qasm` and exclude `**/tests/**`. Use JavaScript
+regular expressions and capture substitutions (`$1`, `$<name>`, `$&`).
+Cancel stops the search worker. Refresh to rescan collapsed folders after
+external changes. Search stops at 20,000 matches or 16 million matched
+source characters. Skipped files are counted separately.
+
+Choose **Replace** to preview one hit, one file or the full result set.
+Applying changes uses the existing 32-project-tab budget and 32 KiB per
+source limit. Narrow the scope if needed. **Undo replacement** restores
+the checkpoint if drafts are unchanged. Saving to disk remains explicit.
+
+**Git** in the project header or **⌘/Ctrl+Shift+G** opens Source control
+in the main work area. Use Changes to compare the index with disk and
+Staged to compare HEAD with the index. Choose a file to view its diff.
+Select individual red or green lines on a modified tracked file, then
+stage or unstage the selection. Select both sides of a replacement to
+move the full edit. Selecting files switches back to whole-file actions.
+Refresh after external changes. Escape returns to the previous view.
+
+Git review is local, including in large projects. It checks up to 256
+changed paths (up to 2 MiB per UTF-8 file). Comparisons over 32 KiB load
+on selection and show 500 rows per page. Line selections persist across
+pages of the same comparison. Alongside Python and OpenQASM, the Git view
+supports TypeScript, JavaScript, CSS, HTML, Markdown, Rust, Go, C and C++
+sources as plain text. **Open in editor** opens the working file with syntax
+highlighting, independently of the selected Git revision. Python and
+OpenQASM files above 32 KiB open in the text editor up to 2 MiB.
+New, deleted and Git-converted files use whole-file operations. Staging
+does not save editor drafts, commit, push or rewrite working files.
+
+**New folder** creates an empty directory on disk. Right-click a folder to
+create a file or subfolder there. With the tree focused, use **⌘/Ctrl+C** and
+**⌘/Ctrl+V** to copy Python or OpenQASM files within the project. Open files
+use their drafts at copy time. Closed files must still match the copied
+revision. Name collisions use `_copy`, then `_copy_2`, and so on.
+**⌘/Ctrl+Z** in the tree, or **Undo last file operation** in the command
+palette, reverses the last move, rename, deletion or paste in this session.
+The editor keeps its own undo history. Folder creation is outside file undo.
+
+Use the arrow keys to navigate the local project tree. Press F2 to rename a
+source file in place, Enter to apply, or Escape to cancel. Drag a file onto a
+folder or choose **Move…** from its context menu to review the destination
+before applying. Keep the original extension. Delete or Command+Backspace
+opens the trash confirmation.
+Use Command/Ctrl-click to toggle source files, Shift-click for a range, or
+Command/Ctrl+A to select visible sources. Escape clears the selection. The
+context menu opens, moves or trashes the selection. Enter a folder relative to
+the project root (or `.` for the root) when moving several files. A batch without import edits stops
+at the first failed operation. Completed files remain marked in the dialog and
+retrying skips them.
+
+Save drafts and review pending edits first. Moves require hard links on the
+same filesystem. For Python moves with recognized import changes, review the
+paths and diffs in **Changes**. **Move and update imports** writes to disk.
+If a move fails, the browser attempts to reverse confirmed operations using
+their revisions. Keep the browser open until it finishes. **Undo move and
+imports** reverses the last such move in the current session while the
+project snapshot still matches.
+
+In the Python editor, use **Shift+F12** on a module-level definition or a
+resolved reference to list uses, including explicit aliases. **F2** previews
+a project rename in **Changes**. Apply it to drafts, then save when ready.
+Before saving, **Editor tools → Checkpoints → Restore drafts** restores the
+group if all affected drafts are still open and unchanged. Analysis uses
+project-relative module names and static imports. Check dynamic imports,
+re-exports, custom search paths and string references manually.
+
+Deletion retains a source copy
+in a local SQLite database next to the job database. **Deleted files** restores
+it to its original path without overwriting another file.
+
+If another browser tab has saved different drafts, automatic workspace saves
+pause. Download the current drafts before reloading. Backup import recovers
+code drafts only (up to 1,024 distinct drafts and 16 MiB). A raw snapshot
+may exceed import limits and require manual recovery.
+
+The folder menu beside the
 FlagQuantum logo switches between recent local projects. Each folder keeps
 its open files, unsaved drafts, synthesis recipes, selected circuit and job,
-shots, seed and job name in this browser. Switching closes Run setup.
+shots, seed and job name in this browser. Press **⌘K** or **Ctrl+K** and
+search for a recent project by name, or choose **Open project** to browse.
+The editor restores selections and scroll offsets in both basic and Monaco
+modes. Sidebar and bottom panel visibility, panel sizes, configuration and
+Agent visibility follow the local project. Switching closes Run setup.
 Save files explicitly to write drafts to disk.
 
 The Project panel lists matching recent circuits and jobs. Circuits and Jobs
@@ -98,7 +256,7 @@ confirming. Routing does not switch the global gh account or Git author.
 The main navigation has five destinations. **Editor** (`#model`) is for authoring,
 **Synthesis** (`#synthesis`) for building and optimizing circuits, **Circuits**
 (`#program`) for inspecting saved circuits, and **Jobs** (`#jobs`) for run history.
-**Experiments** opens studies and the research queue over your current page.
+**Experiments** and **Changes** open in the main workspace. Select the active view again or press Esc to return.
 The command palette also recognizes the earlier Model and Quantum names.
 
 Opening Synthesis from Editor follows your current source. Select a recipe in
@@ -359,6 +517,24 @@ The Web starts no automatic compaction loop. DSH's mounted compaction service ow
 its configured automatic policy (the current native default enables automatic
 pressure checks before steps, with a 0.8 threshold ratio subject to output reserves
 and headroom). Manual summarization can consume model tokens.
+
+### Editor context and turn review
+
+**Auto context** is off by default. Enable it for the current conversation
+to send the selected lines or active file with its linked path, up to five
+matching diagnostics and a matching run failure summary. Preview the snapshot
+from the composer. **Related files** is a separate opt-in. With both enabled,
+a request such as "fix this" can follow a selected call to its definition
+and tests. Inspect or exclude those snippets before sending.
+
+Open **Changes → Agent changes** or the turn link in chat. File decisions
+cover every block in the selected file and can be adjusted block by block.
+Decisions remain in memory while switching between turns in the same session.
+Applying keeps undecided blocks. **Restore turn** asks for confirmation inline
+and removes files created during that turn. The checkpoint compares project
+sources before and after a turn, so it also includes concurrent disk edits
+during that interval. Review the diff before restoring. Unsaved drafts in
+affected files block the operation, as do subsequent changes to disk contents.
 
 ### Transcript navigation
 
@@ -818,10 +994,10 @@ labels indicate when the current editor has changed since that execution.
 ### Required real-SDK and browser acceptance
 
 The Web CI job checks out FlagQuantum revision
-`4ed3b8252200900d25350aaac6ddc9abbf8bc1e6` (the merged save/load SDK), runs Python
-3.11 with CPU PyTorch 2.13.0, and installs Playwright 1.64.1 with its matching
+`0c88d5af9cd1f9dd0d39dca8d54309199c81c086` (the merged save/load SDK), runs Python
+3.12 with CPU PyTorch 2.13.0, and installs Playwright 1.64.1 with its matching
 Chromium. The SDK is imported from that source checkout; this lane does not
-install a separately resolved PyPI SDK package or build/test the native extension.
+install a separately resolved PyPI SDK package and builds a separate Studio extension for browser tests.
 It exercises actual SDK execution and archive save/load on CPU.
 
 `packages/quantum-workspace/tests/sdk_acceptance.py` checks the required SDK APIs
@@ -840,16 +1016,17 @@ PYTHONPATH=/path/to/pinned/FlagQuantum \
   --report apps/web/sdk-results/acceptance.json
 pnpm --dir apps/web exec playwright install chromium
 PYTHONPATH=/path/to/pinned/FlagQuantum FQ_LOCAL_PYTHON=/path/to/python \
-  pnpm --dir apps/web test:e2e
+  FQ_STUDIO_SDK=/path/to/studio FQ_SCIENTIFIC_GRID_SDK=compatible \
+  FQ_SYNTHESIS_REPORT_SDK=compatible CI=1 pnpm --dir apps/web test:e2e
 ```
 
-The eight browser cases cover all four built-in Python examples, actual circuit
+The browser cases cover all four built-in Python examples, actual circuit
 and measurement display, selected historical results after refresh, dirty drafts,
 missing archives, real syntax/dependency/SDK errors, partial multi-file recovery,
 and a scripted Agent repair with a lost receipt, refresh, tool history and draft
 review. The Agent uses the actual protocol server and command adapter; generation
 is scripted and no provider credentials or model calls are needed. Browser tests
-run serially in independent browser contexts against random loopback ports and a
+run in independent browser contexts against random loopback ports and a
 temporary database; they never reuse the user's 4188 or native Agent service.
 
 Preview outages are injected only by `scripts/sdk-acceptance-host.py`, selected by
@@ -868,6 +1045,29 @@ supported. The native Agent keeps its existing workspace and permission system.
 The explorer opens `.py` and `.qasm` files in separate tabs; `.fqx` files are
 imported read-only into Circuits. Recent outputs link to their recorded circuit.
 
+Open existing TypeScript/TSX, JavaScript/JSX, CSS, HTML, Markdown, Rust, Go,
+C or C++ files from the project tree, Quick Open or Git. Monaco provides
+syntax highlighting, local find and undo. Use **⌘/Ctrl+S** to save the
+current UTF-8 document (up to 2 MiB, measured in bytes). Only unsaved text
+and tab metadata are cached in local browser storage, subject to the browser quota.
+Drag tabs to reorder them or use the tab menu to move, pin or split files.
+The workspace restores the split, its width, cursor and scroll position
+when reopened in the same browser profile.
+
+**Save all** (⌘/Ctrl+Shift+S) saves open project drafts across languages.
+Each write checks the disk revision. A conflict stops the batch and leaves
+earlier successful saves in place. Auto Save is off by default. Use the
+command palette to enable it for this project. It saves edits after a
+short pause. Restored drafts require an edit or an explicit save.
+Clean tabs reload their contents from disk on activation. Reopening a dirty tab or
+refreshing the window preserves its draft when storage is available.
+If the disk and draft diverge, compare them and choose **Keep draft**
+or **Use disk version**. Keeping a draft does not write it to disk.
+
+These documents have separate revision-checked read and save routes.
+They are not added to quantum run snapshots, Agent project context,
+project checkpoints or Python/OpenQASM search and replace.
+
 Each tab retains its draft and selected Python run. Closing a tab retains its
 cached draft; reopening and refreshing restore it. **Save** and **Save all** write
 with a disk revision check. Agent edits update clean tabs; dirty tabs retain their
@@ -885,16 +1085,23 @@ The Agent uses `project.inspect --project-id ID` and
 existing workbench bridge and idempotent request ledger. File edits use native
 file tools, not a second Web Agent loop.
 
-This version supports bounded text projects: 32 KiB per text file, 64 source files
-and 512 KiB per run. Hidden files, symlinks and dependency/build directories are
+Existing Python and OpenQASM files support editing up to 2 MiB. Saving
+a larger draft with **Save** switches to the text editor once it exceeds
+32 KiB. After reducing a file to 32 KiB or less, save, close and reopen
+it to return to the quantum editor. Compilation and project execution
+still require each source to fit within 32 KiB. Run snapshots are
+limited to 64 source files and 512 KiB in total. Hidden files, symlinks and dependency/build directories are
 excluded; paths outside the configured root are rejected. It does not introduce
 package installation or a persistent notebook kernel. Python retains the existing
 execution permissions and limits; the frozen directory is not an OS sandbox.
 
 
-Project UX keeps the file tree visible after opening: folder entry, recent projects
-and workspace paths live in a focused chooser; file search and New file remain
-beside the tree. The environment panel starts collapsed and remembers the user's
+Use the title bar to open your first project or switch between recent projects.
+Choose **Open another project…** to browse from any local view. Canceling or
+failing to open a folder leaves the current project and page in place. Select
+the current project to return to its files without reopening it. Inside an open project, **Git** opens
+source control and the trash icon opens **Deleted files**. The environment
+selector includes **Remote development**. The environment panel starts collapsed and remembers the user's
 choice. File status distinguishes Saved, Unsaved changes and incoming Agent edits.
 Path and disconnect actions live in the file-actions menu, and execution metadata
 remains available under Run details.
@@ -923,6 +1130,30 @@ fabricated percentage and respect reduced-motion preferences.
 
 
 ### Workspace continuity and keyboard navigation
+
+In the local editor, press F12 or Command/Ctrl-click a symbol to look up its
+definition. After jumping, use Control+Minus and Control+Shift+Minus on macOS
+or Alt+Left and Alt+Right elsewhere to go back and forward. Navigation history
+is limited to the current project and skips closed tabs.
+
+For local completions, type a prefix or press Ctrl+Space. Suggestions include
+earlier Python bindings and OpenQASM register names in the current file.
+For indexed local Python projects, both editors complete module paths and
+members, including top-level aliases and relative imports. Hover shows a
+signature or a simple inferred type from annotations and literal expressions.
+F12 follows resolved imports even when several files define the same name.
+**Problems** links to missing exports in known project modules, including
+unopened callers. Open drafts override the corresponding disk sources.
+This static analysis does not execute Python, resolve installed packages or
+provide full type checking. Dynamic exports can limit diagnostics.
+
+F8 and Shift+F8 move between diagnostics in the active file. Ctrl/Command+period focuses an
+available local fix on the current line. Press Enter to apply it to the draft.
+Supported actions include removing an unused import or redundant f-string
+prefix and inserting a missing Python block colon or final OpenQASM semicolon.
+Review the change before saving, especially for imports with side effects.
+Use **Editor tools → Checkpoints** to restore an earlier draft. Local fixes
+do not send code to an Agent.
 
 Each file remembers its caret/selection (including direction) and vertical and
 horizontal scroll position. Tab switches, page navigation and reload restore
@@ -1072,11 +1303,11 @@ The local workspace service manages one active study across Web and Desktop. Clo
 
 Research executes a restricted numerical Python subset on the selected Python runner. The runner must have FlagQuantum and PyTorch. The wrapper permits up to 10 qubits, 512 gates per circuit, 80 simulations and 80 emitted points per attempt. It checks the syntax tree and restricts calls. These checks do not provide OS-level process isolation. Use an isolated runner for untrusted workloads. Agent permissions remain those of the selected session. The Agent receives measurements and short failure diagnostics. The cut helper models independent classical readout flips after ideal simulation. Generated metrics and conclusions still require scientific review.
 
-Select Workspace to see project files, the editor, the Agent and the Research bar. On narrow windows toggle the Agent to reveal the editor. In **Jobs → Python**, search by the eight-character study ID for saved Python runs. Reproduce is available for successful snapshots matching the current wrapper. Replays use the currently selected environment. The service stores the goal, supplied context, code, measurements and report data in the workspace studies database. The browser renders the HTML report from those records. The task picker lists the latest 100 studies.
+Choose **Workspace** from the command palette to see project files, the editor, the Agent and the Research bar. On narrow windows toggle the Agent to reveal the editor. In **Jobs → Python**, search by the eight-character study ID for saved Python runs. Reproduce is available for successful snapshots matching the current wrapper. Replays use the currently selected environment. The service stores the goal, supplied context, code, measurements and report data in the workspace studies database. The browser renders the HTML report from those records. The task picker lists the latest 100 studies.
 
 ## Review disk changes
 
-Open a project or share a model, then select **Changes** in the header. The service observes existing UTF-8 Python and OpenQASM files up to 32 KiB in the current project tree and the linked shared model. It compares the last reviewed version with disk, including edits from other programs. The first observed version is the baseline. New files start with their first observed contents. This view does not track deletions or renames.
+Open a project or share a model, then select **Changes** in the activity bar. The service observes existing UTF-8 Python and OpenQASM files up to 32 KiB in the current project tree and the linked shared model. It compares the last reviewed version with disk, including edits from other programs. The first observed version is the baseline. New files start with their first observed contents. This view does not track deletions or renames.
 
 Choose Accept or Reject for every changed block, then Apply choices. Accept file keeps the disk contents. Reject file writes the review base back to disk. Accept all and Reject all cover the pending files listed in the dialog. Concurrent changes invalidate the selection. A batch checks every revision before writing and attempts to revert completed writes on failure. Review is retrospective. External file tools can already have written the code before you open Changes.
 

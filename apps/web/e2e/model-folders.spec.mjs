@@ -35,7 +35,16 @@ test("organizes saved models without changing the active draft or submitting wor
   });
   await move.focus();
   await page.keyboard.press("Enter");
-  await path.fill("Research/Arithmetic");
+  await expect(
+    models.getByRole("button", { name: "Move", exact: true }),
+  ).toBeDisabled();
+  await path.press("Escape");
+  await expect(move).toBeFocused();
+  await move.click();
+  await models
+    .getByRole("button", { name: "Research/Arithmetic", exact: true })
+    .click();
+  await expect(path).toHaveValue("Research/Arithmetic");
   await models.getByRole("button", { name: "Move", exact: true }).click();
   await expect(editor).toHaveValue(draft);
   await expect(folder).toHaveAccessibleName("Research 1");

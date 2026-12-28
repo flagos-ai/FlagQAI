@@ -1,3 +1,4 @@
+import { useDecision } from "./DecisionDialog";
 import { GitHubAccounts } from "./GitHubAccounts";
 import { useState, useEffect, useMemo } from "react";
 import { Modal } from "./Modal";
@@ -35,6 +36,7 @@ if (typeof window !== "undefined")
 type Props = { github?: boolean; back: () => void; close: () => void };
 export function Credentials({ back, close, github }: Props) {
   const { chinese: cn } = useLocale();
+  const { ask, decision } = useDecision();
   const t = (en: string, zh: string) => (cn ? zh : en);
   const categories: Record<string, string> = {
     cloud: t("Cloud services", "云服务"),
@@ -192,7 +194,7 @@ export function Credentials({ back, close, github }: Props) {
       "请使用大写环境变量名，例如 QUAFU_TOKEN。",
     ),
   };
-  function save(a: Account) {
+  async function save(a: Account) {
     const account = { ...a, name: a.name.trim(), platform: a.platform.trim() };
     if (
       account.auth === "GitHub PAT" &&
@@ -219,7 +221,15 @@ export function Credentials({ back, close, github }: Props) {
       vault!.templates.some(
         (b) => b.platform.toLowerCase() === account.platform.toLowerCase(),
       ) &&
-      !confirm(t("Replace this platform template?", "替换这个平台的已有模板？"))
+      !(await ask({
+        title: t("Replace template", "替换模板"),
+        action: t("Replace template", "替换模板"),
+        danger: true,
+        message: t(
+          "Replace this platform template?",
+          "替换这个平台的已有模板？",
+        ),
+      }))
     )
       return;
     void commit(saveAccount(vault!, account, remember));
@@ -237,6 +247,7 @@ export function Credentials({ back, close, github }: Props) {
       onClose={close}
       layout="flush"
     >
+      {decision}
       <header>
         <h2>
           <UIIcon name="lock" size={17} /> {title}
@@ -257,6 +268,11 @@ export function Credentials({ back, close, github }: Props) {
               {(Object.keys(sources) as Source[]).map((id) => (
                 <button
                   key={id}
+                  title={id === "system"
+                    ? t("OS keychain · required for PRs", "系统钥匙串 · 创建 PR 时需要")
+                    : id === "browser"
+                      ? t("Encrypted in this browser", "加密保存在当前浏览器")
+                      : t("Cleared on reload or close", "刷新或关闭后清除")}
                   aria-pressed={id === source}
                   onClick={() => {
                     if (id !== source) {
@@ -403,14 +419,6 @@ export function Credentials({ back, close, github }: Props) {
               <p>
                 {t("Storage", "存储位置")} · {sources[source]}
               </p>
-              {draft.auth === "GitHub PAT" && (
-                <p>
-                  {t(
-                    "Only system keychain accounts can create PRs. Fine-grained and classic PATs are supported. Prefer a repository-scoped token.",
-                    "仅系统钥匙串中的账号可用于创建 PR。支持细粒度和经典 PAT，建议限定仓库。",
-                  )}
-                </p>
-              )}
               {quick ? (
                 <>
                   <label>
@@ -528,16 +536,19 @@ export function Credentials({ back, close, github }: Props) {
                       {t("Authentication", "认证方式")}
                       <select
                         value={draft.auth}
-                        onChange={(e) => {
+                        onChange={async (e) => {
                           const auth = e.target.value;
                           if (
                             draft.fields.some((f) => f.value || f.saved) &&
-                            !confirm(
-                              t(
+                            !(await ask({
+                              title: t("Reset fields", "重置字段"),
+                              action: t("Reset fields", "重置字段"),
+                              danger: true,
+                              message: t(
                                 "Replace all fields with empty defaults?",
                                 "将所有字段替换为空白默认字段？",
                               ),
-                            )
+                            }))
                           )
                             return;
                           patch({ auth, fields: methods[auth]() });
@@ -559,14 +570,6 @@ export function Credentials({ back, close, github }: Props) {
                       onChange={(e) => patch({ endpoint: e.target.value })}
                     />
                   </label>
-                  {system && (
-                    <p>
-                      {t(
-                        "For an environment reference, leave the value blank and enter the variable name. Only a local Python caller resolves it.",
-                        "如需引用环境变量，请留空字段值并填写变量名。仅在本地 Python 调用时读取。",
-                      )}
-                    </p>
-                  )}
                   {draft.fields.map((f, i) => {
                     const kept =
                       f.saved ||
@@ -768,26 +771,11 @@ export function Credentials({ back, close, github }: Props) {
                   + {t("Add credential", "添加凭证")}
                 </button>
               </div>
-              <p>
-                {system
-                  ? native === undefined
-                    ? t("Checking system storage…", "正在检查系统存储…")
-                    : native === null
-                      ? unavailable
-                      : t(
-                          "Encrypted locally with a key held by the OS. Saving does not connect to providers.",
-                          "本地加密保存，密钥由系统钥匙串管理。保存不会连接平台。",
-                        )
-                  : browser
-                    ? t(
-                        "Encrypted in this browser. Lock before sharing this device.",
-                        "加密保存在当前浏览器中。",
-                      )
-                    : t(
-                        "Kept in memory until you reload or close this tab.",
-                        "仅保存在内存中，刷新或关闭标签页后清除。",
-                      )}
-              </p>
+              {system && !native && (
+                <p role="status">
+                  {native === undefined ? t("Checking system storage…", "正在检查系统存储…") : unavailable}
+                </p>
+              )}
               {system && (!filter || filter === "git") && (
                 <GitHubAccounts
                   initiallyOpen={github}
@@ -834,11 +822,17 @@ export function Credentials({ back, close, github }: Props) {
                       </button>
                     )}
                     <button
-                      onClick={() => {
+                      onClick={async () => {
                         if (
-                          confirm(
-                            t("Delete credential ", "删除凭证 ") + a.name + "?",
-                          )
+                          await ask({
+                            title: t("Delete credential", "删除凭证"),
+                            action: t("Delete credential", "删除凭证"),
+                            danger: true,
+                            message:
+                              t("Delete credential ", "删除凭证 ") +
+                              a.name +
+                              "?",
+                          })
                         )
                           void commit({
                             ...vault!,
@@ -899,8 +893,15 @@ export function Credentials({ back, close, github }: Props) {
                     <div className="bar" key={a.id}>
                       {a.platform}
                       <button
-                        onClick={() => {
-                          if (confirm(t("Delete template?", "删除此模板？")))
+                        onClick={async () => {
+                          if (
+                            await ask({
+                              title: t("Delete template", "删除模板"),
+                              action: t("Delete template", "删除模板"),
+                              danger: true,
+                              message: t("Delete template?", "删除此模板？"),
+                            })
+                          )
                             void commit({
                               ...vault!,
                               templates: vault!.templates.filter(
@@ -921,12 +922,15 @@ export function Credentials({ back, close, github }: Props) {
                   <button
                     onClick={async () => {
                       if (
-                        !confirm(
-                          t(
+                        !(await ask({
+                          title: t("Remove vault", "移除凭证库"),
+                          action: t("Remove vault", "移除凭证库"),
+                          danger: true,
+                          message: t(
                             "Remove the empty vault and its password?",
                             "移除空凭证库及密码？",
                           ),
-                        )
+                        }))
                       )
                         return;
                       setBusy(true);

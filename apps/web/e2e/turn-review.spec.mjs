@@ -32,6 +32,7 @@ for (const backendId of ["dsh", "codex"])
       join(repo, "test_cost.py"),
       "import solver as q\nassert q.solve_qaoa(1)\n",
     );
+    await writeFile(join(repo, "context.py"), "print(outside_selection)\nprint(inside_selection)\n");
     const port = "4197";
     const child = spawn(
       "python3",
@@ -255,6 +256,24 @@ for (const backendId of ["dsh", "codex"])
         task.getByRole("button", { name: "Start and test" }),
       ).toBeVisible();
       await button("Close project task").click();
+      const editor = page.getByLabel("Quantum model code editor", { exact: true });
+      await button("Open context.py").click();
+      await expect(editor).toHaveValue(/inside_selection/);
+      await editor.focus();
+      await editor.evaluate((field) => field.setSelectionRange(
+        field.value.indexOf("\n") + 1, field.value.length - 2,
+      ));
+      await editor.press("Shift+ArrowRight");
+      const context = page.locator(".fq-context-source");
+      await expect(context).toContainText("L2", { timeout: 2500 });
+      await expect(context).toContainText("1 issue", { timeout: 5000 });
+      await context.click();
+      const preview = page.getByRole("dialog", { name: "Attachment preview" });
+      await expect(preview).toContainText("F821");
+      await expect(preview).toContainText("code/context.py");
+      await expect(preview).not.toContainText("outside_selection");
+      await button("Close attachment preview").click();
+      if (backendId === "dsh") await button("Auto context").click();
       await button("Related files · Off").click();
       await expect(page.locator(".fq-project-links")).toContainText(
         "test_cost.py:2",
@@ -263,6 +282,15 @@ for (const backendId of ["dsh", "codex"])
       await button("Send message").click();
       await page.getByRole("button", { name: /Changes · 1 turn/ }).click();
       const panel = page.locator(".turn-review");
+      expect(sent[0].text).not.toContain("outside_selection");
+      if (backendId === "dsh") {
+        expect(sent[0].text).toContain("inside_selection");
+        expect(sent[0].text).toContain("code/context.py");
+        expect(sent[0].text).toContain("F821");
+      } else {
+        expect(sent[0].text).not.toContain("inside_selection");
+        expect(sent[0].text).not.toContain("F821");
+      }
       expect(sent[0].text).toContain("test_cost.py");
       expect(sent[0].text).toContain("print(build(1))");
       expect(sent[0].text).toContain("code/solver.py");
@@ -273,17 +301,57 @@ for (const backendId of ["dsh", "codex"])
         "test_cost.py:2",
       );
       await expect(panel.getByText("New · more.qasm")).toBeVisible();
+      await expect(button("Changes")).toHaveAttribute("aria-current", "page");
+      await expect(editor).toBeHidden();
+      await button("Accept file").click();
+      await expect(panel.locator(".turn-progress")).toHaveText("2/2");
       await panel
         .getByRole("button", { name: "Reject", exact: true })
         .first()
         .click();
+      await button("solver.py").click();
+      await button("Reject file").click();
+      await button("Editor").click();
+      await expect(editor).toBeVisible();
+      await button("Changes").click();
+      await button("Agent changes").click();
+      await expect(button("Reject file")).toHaveAttribute("aria-pressed", "true");
       await button("Apply decisions").click();
       await expect(panel.getByText(/Reviewed ·/)).toBeVisible();
       expect(await readFile(join(repo, "a.py"), "utf8")).toEqual(
         "x = 0\n# keep\ny = 2\n",
       );
-      page.once("dialog", (d) => d.accept());
+      expect(await readFile(join(repo, "solver.py"), "utf8")).toBe(
+        "def solve_qaoa(x):\n    return x\n",
+      );
+      await panel.getByRole("button", { name: "Close", exact: true }).click();
+      await button("Open a.py").click();
+      const reviewed = "x = 0\n# keep\ny = 2\n";
+      await expect(editor).toHaveValue(reviewed);
+      await editor.fill(reviewed + "# unsaved draft");
+      await page.getByRole("button", { name: /Changes · 1 turn/ }).click();
+      await expect(button("Restore turn")).toBeDisabled();
+      await panel.getByRole("button", { name: "Close", exact: true }).click();
+      await expect(editor).toHaveValue(reviewed + "# unsaved draft");
+      await editor.fill(reviewed);
+      await page.getByRole("button", { name: /Changes · 1 turn/ }).click();
       await button("Restore turn").click();
+      await panel.getByRole("button", { name: "Cancel" }).click();
+      await expect(button("Restore files")).toHaveCount(0);
+      if (backendId === "codex") {
+        const original = await readFile(join(repo, "solver.py"), "utf8");
+        await writeFile(join(repo, "solver.py"), "# later edit\n");
+        await button("Restore turn").click();
+        await button("Restore files").click();
+        await expect(panel.getByRole("alert")).toContainText("Later edits detected");
+        expect(await readFile(join(repo, "solver.py"), "utf8")).toBe("# later edit\n");
+        expect(await readFile(join(repo, "a.py"), "utf8")).toContain("y = 2");
+        await writeFile(join(repo, "solver.py"), original);
+      }
+      await button("Restore turn").click();
+      await page
+        .getByRole("button", { name: "Restore files", exact: true })
+        .click();
       await expect(panel.getByText(/Restored ·/)).toBeVisible();
       expect(await readFile(join(repo, "a.py"), "utf8")).toEqual(
         "x = 0\n# keep\ny = 1\n",

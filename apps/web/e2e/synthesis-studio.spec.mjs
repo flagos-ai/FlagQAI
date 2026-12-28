@@ -1,3 +1,4 @@
+import { useDarkTheme } from "./workspace-actions.mjs";
 import { test, expect } from "@playwright/test";
 test("synthesis studio saves SDK plans and preserves the editor", async ({
   page,
@@ -114,7 +115,7 @@ test("synthesis studio saves SDK plans and preserves the editor", async ({
     path: info.outputPath("resources.png"),
     animations: "disabled",
   });
-  await btn("Switch to dark theme").click();
+  await useDarkTheme(page);
   await expect(banner).toHaveCSS("background-image", /gradient/);
   await page.setViewportSize({ width: 1024, height: 720 });
   await page.screenshot({

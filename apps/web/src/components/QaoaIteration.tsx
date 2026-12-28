@@ -164,11 +164,6 @@ export function QaoaIteration({
                   </dd>
                 </div>
               </dl>
-              <p>
-                Compute time includes search and replay; it is not a
-                circuit-only benchmark. Requested p is intent, not independent
-                verification of algorithm depth.
-              </p>
               {comparison.warning.map((w) => (
                 <p key={w} role="status">
                   {w}

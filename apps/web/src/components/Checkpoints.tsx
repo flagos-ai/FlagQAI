@@ -23,7 +23,6 @@ export function Checkpoints({
         <strong>Checkpoints</strong>
         <CloseButton label="Close checkpoints" onClick={close} />
       </header>
-      <p>Restore all drafts in a change together. Disk files stay untouched.</p>
       {point ? (
         <>
           <section>
@@ -68,9 +67,7 @@ export function Checkpoints({
             </button>
           </footer>
         </>
-      ) : (
-        <p>AI edits and updates to open linked files will appear here.</p>
-      )}
+      ) : null}
     </Modal>
   );
 }

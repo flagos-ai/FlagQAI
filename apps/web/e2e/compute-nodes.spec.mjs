@@ -27,8 +27,8 @@ test("SSH node CRUD is durable and does not switch execution", async ({
   await dialog.getByLabel("Node name").fill("Updated cluster");
   await button("Save node").click();
   await expect(button("Updated cluster")).toBeVisible();
-  page.once("dialog", (d) => d.accept());
   await button("Delete").click();
+  await page.getByRole("button", { name: "Remove node", exact: true }).click();
   await expect(button("Updated cluster")).toHaveCount(0);
   expect(await get()).toEqual(before);
 });

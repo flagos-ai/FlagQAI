@@ -60,10 +60,6 @@ export function ExportMenu({
       </button>
       {open && (
         <div id={id} role="group" aria-label="Export formats" ref={panel}>
-          <small className="fq-export-note">
-            JSON: complete saved job. CSV: current measurement and batch. Search
-            and pagination do not limit exports.
-          </small>
           <button
             onClick={() => {
               onJSON();

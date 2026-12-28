@@ -51,7 +51,7 @@ class Reviews:
         files = []
         with self.projects.lock, sqlite3.connect(self.path) as db:
             if project:
-                tree = self.projects.tree(project, sources=True)
+                tree = self.projects.tree(project, sources=True, observe=True)
                 for path, source in tree['sources'].items():
                     files.append(dict(id='project:'+project+':'+path, path=path,
                                       revision=digest(source.encode()), source=source))

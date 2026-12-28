@@ -428,3 +428,33 @@
     overflow-wrap: anywhere;
   }
 }
+
+.fq-workspace .fq-model-folder-form .fq-move-targets {
+  padding: 4px;
+  margin-bottom: 8px;
+  max-height: 156px;
+  overflow: auto;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--paper);
+  & button {
+    width: 100%;
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    padding: 5px 7px;
+    border: 0;
+    box-shadow: none;
+    background: transparent;
+    font-size: 12px;
+    text-align: left;
+    &:hover { background: var(--wash); }
+    &[aria-pressed="true"] { color: var(--mark); background: var(--tint); }
+  }
+  & span {
+    flex: 1;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+}

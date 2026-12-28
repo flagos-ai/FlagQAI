@@ -41,7 +41,9 @@ test("Jobs offers both the editor and the saved experiments", async ({
   await expect(page).toHaveURL(/#model$/);
   await page.goto("/#jobs");
   await panel.getByRole("button", { name: "Browse experiments" }).click();
-  await expect(page.getByRole("dialog")).toContainText("Studies");
+  const hub = page.getByRole("region", { name: "Experiments" });
+  await expect(hub.getByRole("button", { name: "Studies", exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("OpenQASM draft can be compiled directly from Quantum", async ({

@@ -1,3 +1,4 @@
+import { useDarkTheme } from "./workspace-actions.mjs";
 import { test, expect } from "@playwright/test";
 test("review a local job, group history and prepare a rerun without editing or submitting", async ({
   page,
@@ -53,9 +54,9 @@ test("review a local job, group history and prepare a rerun without editing or s
   await expect(button("Run simulation")).toBeEnabled();
   await expect(page.locator(".ex-snapshot-name")).toHaveAttribute("data-circuit-id", /^job-circuit:/);
   await expect(label("Shots")).toHaveValue("1024");
-  await button("Switch to dark theme").click();
+  await useDarkTheme(page);
   await page.setViewportSize({ width: 1120, height: 670 });
-  await expect(button("Switch to light theme")).toBeVisible();
+  await expect(page.locator(".fq-workspace")).toHaveAttribute("data-theme", "dark");
   await page.screenshot({ path: info.outputPath("rerun.png"), animations: "disabled" });
   await button("Close run configuration").click();
   await expect(page).toHaveURL(/#jobs$/);

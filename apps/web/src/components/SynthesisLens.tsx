@@ -208,17 +208,6 @@ export function SynthesisLens({
               ? `(|${"0".repeat(s.size)}⟩ + |${"1".repeat(s.size)}⟩) / √2`
               : `|k⟩ = |${k}⟩   ·   Δφ = 2π × ${k}/${n}`}
         </strong>
-        <p>
-          {arithmetic
-            ? "x → x² + y"
-            : ghz
-              ? cn
-                ? "两种测量结果各占 50%"
-                : "Two outcomes · 50% each"
-              : cn
-                ? "每个点表示一个输出基态的相位。"
-                : "Each point marks the phase of one output amplitude."}
-        </p>
         {!ghz &&
           slider(
             arithmetic ? "x" : cn ? "输入 k" : "Input k",

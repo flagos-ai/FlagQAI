@@ -128,3 +128,81 @@ class ExternalAgentTests(unittest.TestCase):
                 discover.assert_not_called()
                 self.assertEqual(start.call_count, 1)
                 self.assertNotIn('FQ_EXTERNAL_AGENT_PORT', start.call_args.kwargs['env'])
+
+class ManagedRuntimeTests(unittest.TestCase):
+    def test_source_wins_and_installed_package_must_match_protocol(self):
+        from workspace_server import runtime
+        self.assertTrue(runtime.PROTOCOL)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder) / 'checkout'
+            package = Path(folder) / 'global'
+            entry = package / 'bin/flagqai.js'
+            version = package / 'lib/flagqai-platform/sdk/index.mjs'
+            for path in (entry, version, package / 'lib/types/index.js'):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+            entry.chmod(0o755)
+            (package / 'package.json').write_text('{"name":"@flagqai/cli"}')
+            with patch.object(runtime.shutil, 'which', return_value=str(entry)):
+                self.assertEqual(runtime.native_cli(root), (None, 'incompatible'))
+                version.write_text('export const FLAGQAI_SDK_PROTOCOL_VERSION = "%s";' % runtime.PROTOCOL)
+                self.assertEqual(runtime.native_cli(root), (package.resolve(), 'installed'))
+                (package / 'package.json').write_text('{"name":"other"}')
+                self.assertEqual(runtime.native_cli(root), (None, 'invalid-install'))
+                for path in ('bin/flagqai.js', 'lib/types/index.js'):
+                    file = root / 'apps/cli' / path
+                    file.parent.mkdir(parents=True, exist_ok=True)
+                    file.touch()
+                self.assertEqual(runtime.native_cli(root), (root / 'apps/cli', 'source'))
+
+    def test_supervisor_retries_only_owned_process_and_stops_after_three(self):
+        children = []
+        manager = dev.NativeAgent(Path('/test'), 4096, children)
+        with patch.object(dev, 'agent_status', return_value='offline'), \
+             patch.object(dev.time, 'monotonic') as clock, \
+             patch.object(dev.subprocess, 'Popen') as start:
+            start.return_value.poll.return_value = 1
+            for tick in range(20):
+                clock.return_value = tick
+                manager.tick()
+            self.assertTrue(manager.disabled)
+            self.assertEqual(start.call_count, 4)
+            self.assertEqual(children, [])
+
+    def test_supervisor_does_not_take_over_a_reused_port(self):
+        manager = dev.NativeAgent(Path('/test'), 4096, [])
+        with patch.object(dev, 'agent_status', return_value='ready'), patch.object(dev.subprocess, 'Popen') as launch:
+            manager.tick()
+            launch.assert_not_called()
+
+    def test_health_rejects_mismatch_and_empty_backends(self):
+        from workspace_server import runtime
+        with patch.object(runtime, 'HTTPConnection') as client:
+            response = client.return_value.getresponse.return_value
+            response.status = 200
+            for protocol, count, expected in [('wrong', 1, 'incompatible'), (runtime.PROTOCOL, 0, 'no-backend'),
+                                               (runtime.PROTOCOL, True, 'invalid'), (runtime.PROTOCOL, 1, 'ready')]:
+                response.read.return_value = json.dumps(dict(product='FlagQAI', status='ready',
+                    protocolVersion=protocol, backendCount=count))
+                self.assertEqual(runtime.agent_status(4096), expected)
+
+    def test_missing_native_build_allows_editor_but_doctor_fails(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'assets').mkdir()
+            (root / 'assets/app.mjs').touch()
+            child = Mock(returncode=0)
+            child.poll.return_value = 0
+            with patch.dict(dev.os.environ, {'FQ_WEB_ROOT': str(root)}), \
+                 patch.object(dev, 'native_cli', return_value=(None, 'missing')), \
+                 patch.object(dev, 'agent_status', return_value='offline'), patch.object(dev, 'sdk_status', return_value=None), \
+                 patch.object(dev.signal, 'signal'), patch.object(dev, 'socket'), \
+                 patch.object(dev.subprocess, 'check_output', return_value='v24.0.0'), \
+                 patch.object(dev.subprocess, 'Popen', return_value=child) as start:
+                with patch.object(dev.sys, 'argv', ['dev.py', '--check']):
+                    self.assertEqual(dev.main(), 1)
+                    start.assert_not_called()
+                with patch.object(dev.sys, 'argv', ['dev.py']):
+                    self.assertEqual(dev.main(), 0)
+                    self.assertEqual(start.call_count, 1)
+                    self.assertEqual(start.call_args.kwargs['env']['FQ_RUNTIME_MODE'], 'missing')

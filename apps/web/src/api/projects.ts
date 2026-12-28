@@ -23,7 +23,51 @@ async function request<T>(
     );
   return value;
 }
+export type FileOperation = {
+  action: "move" | "trash" | "restore";
+  path: string;
+  target?: string;
+  expected_revision: string;
+  token?: string;
+};
+export type DirectoryPage = {
+  version: string;
+  files: (NonNullable<ProjectInfo["files"]>[number] | NonNullable<ProjectInfo["documents"]>[number])[];
+  folders: string[];
+  total: number;
+  errors: string[];
+};
 export const projectsAPI = {
+  browse: (id: string, folder: string, q: string, limit: number, version: string, signal: AbortSignal) =>
+    request<DirectoryPage | {version: string}>("/" + id + "/browse?" +
+      new URLSearchParams({folder, q, limit:String(limit), version}), undefined, signal),
+  names: (id: string, folder?: string, signal?: AbortSignal) =>
+    request<{paths: string[]; errors?: string[]}>("/" + id + "/browse?" +
+      new URLSearchParams({names: folder === undefined ? "1" : "local", folder:folder ?? ""}), undefined, signal),
+  document: (id: string, path: string, signal?: AbortSignal) =>
+    request<ProjectFile>("/" + encodeURIComponent(id) + "/document?path=" + encodeURIComponent(path), undefined, signal),
+  pollDocument: (id: string, path: string, revision: string, signal: AbortSignal) =>
+    request<ProjectFile | {revision: string}>("/" + encodeURIComponent(id) + "/document?" +
+      new URLSearchParams({path,revision}), undefined, signal),
+  saveDocument: (id: string, path: string, source: string, revision: string) =>
+    request<ProjectFile>("/" + encodeURIComponent(id) + "/document", {path, source, expected_revision:revision}),
+  searchFiles: (id: string, paths: string[], signal?: AbortSignal) =>
+    request<{ files: ProjectFile[]; skipped: string[] }>(
+      "/" + encodeURIComponent(id) + "/search-files", { paths }, signal,
+    ),
+  createFolder: (id: string, path: string) =>
+    request<{path: string}>("/" + encodeURIComponent(id) + "/file-action", { action: "mkdir", path }),
+  trash: (id: string, signal: AbortSignal) =>
+    request<{ files: { path: string; revision: string; token: string }[] }>(
+      "/" + encodeURIComponent(id) + "/file-action",
+      { action: "list" },
+      signal,
+    ),
+  changeFile: (id: string, data: FileOperation) =>
+    request<{ file?: ProjectFile; token?: string }>(
+      "/" + encodeURIComponent(id) + "/file-action",
+      data,
+    ),
   checkNotebook: (id: string, signal?: AbortSignal) =>
     request<NotebookEnvironment>("/notebook/check", { id }, signal),
   notebook: (id: string, requestId: string) =>
@@ -32,13 +76,33 @@ export const projectsAPI = {
       request_id: requestId,
     }),
   list: () => request<{ workspace_root: string; projects: ProjectInfo[] }>(""),
-  open: (path: string, create = false) =>
-    request<ProjectInfo>("", { path, create }),
+  pickFolder: (path: string, signal: AbortSignal) =>
+    request<{ path?: string | null; outside?: boolean }>(
+      "/pick-folder",
+      { path },
+      signal,
+    ),
+  folders: (path: string, signal: AbortSignal) =>
+    request<{ folders: string[]; truncated: boolean; nativePicker?: boolean }>(
+      "/folders?path=" + encodeURIComponent(path),
+      undefined,
+      signal,
+    ),
+  open: (path: string, create = false, signal?: AbortSignal) =>
+    request<ProjectInfo>(
+      "",
+      {
+        path,
+        create,
+        ...(create ? { exclusive: true } : {}),
+      },
+      signal,
+    ),
   tree: (id: string, signal?: AbortSignal) =>
     request<ProjectInfo>("/" + id, undefined, signal),
-  read: (id: string, path: string, signal?: AbortSignal) =>
+  read: (id: string, path: string, signal?: AbortSignal, editor = false) =>
     request<ProjectFile>(
-      "/" + id + "/file?path=" + encodeURIComponent(path),
+      "/" + id + "/file?path=" + encodeURIComponent(path) + (editor ? "&editor=1" : ""),
       undefined,
       signal,
     ),

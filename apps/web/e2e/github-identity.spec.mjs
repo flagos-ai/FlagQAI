@@ -258,7 +258,7 @@ test("toolbar manages accounts without a repository while the composer stays cle
   await expect(toolbar).toHaveText("GitHub accounts");
   await expect(toolbar).toBeInViewport({ ratio: 1 });
   await expect(
-    page.getByRole("button", { name: "Workspace actions" }),
+    page.getByRole("button", { name: "Workspace settings" }),
   ).toBeInViewport({ ratio: 1 });
   expect(
     await toolbar
@@ -421,7 +421,7 @@ test("GitHub stays next to the Agent title and outside the workspace header", as
           header.evaluate((root) => {
             const items = [
               ...root.querySelectorAll(
-                ":scope > a, .fq-header-tools button, .fq-header-tools summary, .fq-header-partners",
+                ":scope > a, .fq-project-switch summary, .fq-header-tools button, .fq-header-tools summary, .fq-flagos",
               ),
             ]
               .map((el) => el.getBoundingClientRect())

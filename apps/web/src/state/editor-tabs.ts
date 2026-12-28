@@ -24,6 +24,17 @@ export function openTabs(s: WorkspaceState) {
     (a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity),
   );
 }
+// Only store the inactive group. Newly opened files belong to the focused
+// group, and the document itself stays in the normal tab cache.
+export function groupTabs(s: WorkspaceState, inactive = false) {
+  const tabs = openTabs(s);
+  const split = s.editorLayout?.split;
+  if (!split) return inactive ? [] : tabs;
+  const active = s.activeProjectTab ?? s.activeLibraryTab;
+  const ids = new Set([split.id, ...(split.members ?? [])]);
+  return tabs.filter(t => inactive ? ids.has(t.id) : !ids.has(t.id) || active === t.id);
+}
+
 function snapshot(s: WorkspaceState): ProjectDraft {
   const { name, language, source, undo, editorLink, pythonRunId } = s;
   return { name, language, source, undo, editorLink, pythonRunId };
@@ -100,6 +111,38 @@ export function updateTabs(
   a: WorkspaceAction,
 ): WorkspaceState {
   const active = next.activeLibraryTab ?? next.activeProjectTab;
+  const previous = before.activeLibraryTab ?? before.activeProjectTab;
+  const closing = a.type === "project-close-tab" ? openTabs(before).find(t => t.id === a.id) : undefined;
+  if (closing || active !== previous || a.type === "project-open-file") {
+    const layout = { ...next.editorLayout };
+    if (closing) {
+      layout.pins = layout.pins?.filter(id => id !== closing.id);
+      layout.closed = [
+        { id: closing.id, path: "project" in closing ? closing.path : undefined },
+        ...(layout.closed ?? []).filter(c => c.id !== closing.id),
+      ].slice(0, 16);
+    }
+    if (active) {
+      layout.closed = layout.closed?.filter(c => c.id !== active);
+      const file = next.projectTabs?.find(t => t.id === active);
+      if (file) layout.recent = [file.path, ...(layout.recent ?? []).filter(p => p !== file.path)].slice(0, 64);
+    }
+    const split = layout.split;
+    if (split && before.project?.id === next.project?.id) {
+      const ids = new Set(openTabs(next).map(t => t.id));
+      const others = groupTabs(before, true).map(t => t.id).filter(id => ids.has(id));
+      const current = groupTabs(before).map(t => t.id).filter(id => ids.has(id) && id !== active);
+      if (!active || !others.length) layout.split = undefined;
+      else if (others.includes(active) && previous !== active) {
+        const id = previous && current.includes(previous) ? previous : current[0];
+        layout.split = id ? { id, left: !split.left, ratio: split.ratio,
+          ...(current.length > 1 ? {members: current} : {}) } : undefined;
+      } else if (closing && (closing.id === split.id || split.members?.includes(closing.id))) {
+        layout.split = { ...split, id: others.includes(split.id) ? split.id : others[0], members: others };
+      }
+    }
+    next = { ...next, editorLayout: layout };
+  }
   let preview = next.previewTab;
   const opened =
     (a.type === "model" && a.tab) ||

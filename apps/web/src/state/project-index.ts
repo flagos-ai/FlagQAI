@@ -249,6 +249,7 @@ export function relatedCode(
   activeId: string,
   existing: AgentAttachment[],
   excluded: Set<string>,
+  editor?: AgentAttachment,
 ) {
   const snippets: AgentAttachment[] = [];
   if (!query.trim() || existing.length >= 4 || !projectId) return snippets;
@@ -276,6 +277,18 @@ export function relatedCode(
       (words.has(l.callee.toLowerCase()) ||
         words.has(l.symbol.name.toLowerCase())),
   );
+  // When the prompt names no symbol, anchor related files to the selected
+  // call or failing line. Only use the editor snapshot explicitly included.
+  const focus = editor?.failure?.line ?? editor?.diagnostics?.[0]?.line ??
+    editor?.selection?.startLine;
+  const focusedCall = focus && links.find((link) =>
+    link.from.id === activeId && link.line === focus &&
+    !excluded.has(link.to.id) && !excluded.has(link.from.id));
+  const focused = focus && !excluded.has(activeId)
+    ? definitions.find((d) => focusedCall
+        ? d.symbol === focusedCall.symbol
+        : d.doc.id === activeId && d.symbol.line <= focus && d.symbol.end >= focus)
+    : undefined;
   const seed =
     exact.find((d) => query.includes(pathOf(d.doc))) ??
     exact.find((d) => d.doc.id === activeId) ??
@@ -284,6 +297,7 @@ export function relatedCode(
       : undefined) ??
     exact.find((d) => d.doc === first?.doc) ??
     exact[0] ??
+    focused ??
     definitions.find(
       (d) => d.doc === first?.doc && d.symbol.name === first.label,
     );

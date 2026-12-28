@@ -29,11 +29,6 @@ export function ScientificSynthesis({
     >
       <details>
         <summary>Harmonic potential · x² + y²</summary>
-        <p>
-          Synthesize reversible arithmetic for a quadratic potential on an
-          integer grid. Run each size in Editor to check all grid values against
-          the classical formula and record the compiled circuit.
-        </p>
         <div className="fq-science-grid-controls">
           <label>
             Grid per axis
@@ -114,15 +109,6 @@ export function ScientificSynthesis({
             Compare generated circuits
           </button>
         )}
-        <details className="fq-science-grid-scope">
-          <summary>Scientific scope</summary>
-          <p>
-            The example evaluates a dimensionless potential register on a
-            nonnegative integer grid. A larger grid expands the coordinate
-            domain. Oscillator time evolution and eigenstates are outside this
-            example.
-          </p>
-        </details>
       </details>
     </section>
   );

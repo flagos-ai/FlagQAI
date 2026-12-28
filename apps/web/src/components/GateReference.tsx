@@ -45,9 +45,6 @@ export function GateReference({
       <header>
         <div>
           <h2 id="fq-gate-reference-title">{tr("Gate reference")}</h2>
-          <small>
-            Supported workspace gates · symbols, parameters and examples
-          </small>
         </div>
         <CloseButton onClick={onClose} label="Close gate reference" />
       </header>
@@ -227,12 +224,11 @@ export function GateReference({
                   </g>
                 </svg>
               </div>
-              <div className="fq-reference-description">
+              <div className="fq-reference-description" role="group" aria-description={gate.description}>
                 <small style={{ color: gate.color }}>{gate.family}</small>
                 <h2>
                   {gate.name.toUpperCase()} · {gate.title}
                 </h2>
-                <p>{gate.description}</p>
                 <dl>
                   <div>
                     <dt>{tr("Qubits")}</dt>
@@ -253,28 +249,14 @@ export function GateReference({
               name={gate.name}
               code={flagQuantumExample(gate.name, gate.qubits, gate.parameters)}
             />
-            <small>
-              Python SDK · default execution settings.{" "}
-              {gate.name === "measure"
-                ? "Returns sampled counts."
-                : "Returns amplitudes so phase changes remain visible."}
-            </small>
             <CodeExample
               title="OpenQASM example"
               language="qasm"
               code={gate.example}
             />
-            <small>
-              Snippet for a declared q register
-              {gate.name === "measure" ? " and c classical register" : ""}.
-            </small>
             <details>
               <summary>Mathematical definition</summary>
               <pre>{gate.math}</pre>
-              <small>
-                Tensor expressions use operand order. Displayed qubit and bit
-                ordering follows the workspace.
-              </small>
             </details>
             <footer>
               References:{" "}
@@ -298,7 +280,6 @@ export function GateReference({
         ) : (
           <div className="fq-empty">
             <h3>No matching gates</h3>
-            <p>Try another name or choose All categories.</p>
             <button
               onClick={() => {
                 setQuery("");

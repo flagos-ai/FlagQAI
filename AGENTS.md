@@ -5,6 +5,17 @@ implementations to this repository without an explicit product decision.
 DeepSeek Harness remains authoritative for Agent execution, sessions, tools,
 permissions and persistence; the CLI and local service are adapters and clients.
 
+Apply [Occam's razor](CONTRIBUTING.md#occams-razor) to every product and
+engineering change. Before adding a control, step, option, abstraction,
+dependency or source of state, identify the concrete need and check whether
+removing, reusing or extending something already solves it. If the addition
+is necessary, explain why in the change summary. Verify the affected workflow,
+including accessibility, recovery and permission boundaries.
+
+For user-facing changes, apply the [FlagQAI product design principles](CONTRIBUTING.md#product-design-principles)
+adapted from Dieter Rams, Apple and Ben Shneiderman. Follow the
+[interaction review](CONTRIBUTING.md#interaction-review) before handoff.
+
 Preserve the imported dsh-TUI and dsh-std copyright and license notices. Do
 not import portrait/animation assets until redistribution rights are verified.
 Never commit credentials, generated `apps/cli/lib`, package archives or installed

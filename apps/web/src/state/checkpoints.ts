@@ -36,6 +36,7 @@ export function captureChanges(
   action: WorkspaceAction,
 ) {
   if (
+    (action.type === "disk-reviewed" && action.move) ||
     ![
       "edit-batch",
       "replace-drafts",

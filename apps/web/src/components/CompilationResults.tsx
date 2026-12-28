@@ -10,7 +10,6 @@ import {
   compilationResults,
 } from "../state/compilation-results";
 import { SynthesisEvidenceCard } from "./SynthesisEvidence";
-import { detectedPythonStyle } from "../state/python-style";
 
 export function EditorResultsTabs({
   value,
@@ -128,19 +127,6 @@ export function CompilationResults({
           {error.message}
         </p>
       )}
-      {!rows.length && (
-        <p className="fq-compilation-empty">
-          {collectionFailed
-            ? "Python execution and circuit collection have separate statuses. Review the collection errors in Output before deciding whether to run again."
-            : python
-              ? run?.status === "completed"
-                ? "Python completed without a collected circuit. Printed results remain in Output. Supported synthesis products are collected automatically; other circuits can be saved with fq.save."
-                : detectedPythonStyle(state.source) === "synthesis"
-                  ? "Run Python to collect synthesized circuits and their available results automatically. Edit synthesis constraints in this source."
-                  : "Run this Python source and save a circuit with fq.save to inspect its resources here."
-              : "Use Compile above to generate a circuit from this source."}
-        </p>
-      )}
       {rows.length > 0 && (
         <>
           <div className="fq-compilation-table">
@@ -229,16 +215,6 @@ export function CompilationResults({
               </tbody>
             </table>
           </div>
-          {rows.some((program) => !circuitMatchesSource(state, program)) && (
-            <p>
-              Saved resources belong to their recorded code versions. Run or
-              compile the edited source to produce a new version.
-            </p>
-          )}
-          <small className="fq-compilation-scope">
-            T/Tdg counts cover explicit gates; a Clifford+T decomposition is
-            required for total T cost.
-          </small>
           {rows.map((program) => (
             <SynthesisEvidenceCard key={program.id} program={program} />
           ))}

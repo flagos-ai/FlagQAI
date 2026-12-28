@@ -181,17 +181,6 @@ export function SynthesisCompare({
                 ? "综合第二个方案"
                 : "Synthesize a second plan"}
           </h3>
-          <p>
-            {!base
-              ? summary(settings, cn)
-              : current
-                ? cn
-                  ? "保持源码、输入和其他约束不变，仅切换拓扑。"
-                  : "Keep the same source, inputs and constraints. Change only the topology."
-                : cn
-                  ? "当前约束尚未综合，完成后将与基线对比。"
-                  : "Run the current constraints to compare against the baseline."}
-          </p>
           <button
             className="primary"
             disabled={!canRun}
@@ -369,11 +358,6 @@ export function SynthesisCompare({
               </table>
             </div>
           )}
-          <footer>
-            {cn
-              ? "基线 → 候选。模块深度独立计算，共享门可关联多个模块。"
-              : "Baseline → candidate. Depth is local to each module. Fused gates can appear in multiple modules."}
-          </footer>
         </>
       )}
     </div>

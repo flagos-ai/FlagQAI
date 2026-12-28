@@ -17,9 +17,7 @@ export function AgentCommandMenu({
   const { t: tr } = useLocale();
   return (
     <div className="fq-command-popover">
-      <div className="fq-command-heading">
-        {tr("Commands")} <span>↑↓ select · Enter open · Tab complete</span>
-      </div>
+      <div className="fq-command-heading">{tr("Commands")}</div>
       <div id={COMMAND_MENU_ID} role="listbox" aria-label="Agent commands">
         {commands.map((command, index) => (
           <button
@@ -39,19 +37,11 @@ export function AgentCommandMenu({
             }}
           >
             <strong>/{command.name}</strong>
-            <span>{command.description}</span>
             <small aria-hidden="true">↵</small>
           </button>
         ))}
-        {!commands.length && (
-          <p role="status">
-            No matching commands. Try /new, /resume, /model or /provider.
-          </p>
-        )}
+        {!commands.length && <p role="status">{tr("No matching commands")}</p>}
       </div>
-      <small className="fq-command-footnote">
-        Web commands · Esc closes · Shift+Enter adds a line
-      </small>
     </div>
   );
 }

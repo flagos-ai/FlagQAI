@@ -3,6 +3,13 @@ test("Model panel stays accessible beside Agent and remembers collapse without c
   page,
 }) => {
   await page.goto("/#model");
+  await expect(page.locator(".fq-python-logs")).toBeEmpty();
+  await expect(
+    page.getByRole("button", { name: "Copy Python output" }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Jump to latest Python output" }),
+  ).toHaveCount(0);
   const button = (name) =>
     page.getByRole("button", { name, exact: true }).first();
   if ((await button("FlagQAI Agent").getAttribute("aria-expanded")) !== "true")

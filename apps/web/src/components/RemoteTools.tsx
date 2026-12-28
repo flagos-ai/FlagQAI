@@ -231,8 +231,8 @@ export function RemoteTools({
               {dirty && (
                 <p>
                   {cn
-                    ? "请先保存草稿。Git 读取磁盘上的文件。"
-                    : "Save drafts first. Git uses files on disk."}
+                    ? "有未保存的更改"
+                    : "Unsaved changes"}
                 </p>
               )}
               <textarea
@@ -328,11 +328,6 @@ export function RemoteTools({
           )}
           {panel === "ports" && (
             <>
-              <p>
-                {cn
-                  ? "仅绑定本机 127.0.0.1，断开 SSH 时停止。"
-                  : "Bound to 127.0.0.1 only. Disconnect SSH to stop all forwards."}
-              </p>
               <div className="fq-dev-row">
                 <label>
                   {cn ? "远端" : "Remote port"}
@@ -358,6 +353,7 @@ export function RemoteTools({
               </div>
               <button
                 className="primary"
+                title={cn ? "仅绑定本机 127.0.0.1，断开 SSH 时停止" : "Loopback only. Disconnect SSH to stop forwarding."}
                 disabled={loading || !valid}
                 onClick={() =>
                   forward("start", { local: +local, remote: +remote })
@@ -385,8 +381,8 @@ export function RemoteTools({
               {stats && !stats.services.length && (
                 <small>
                   {cn
-                    ? "未识别到服务，可手动输入端口。"
-                    : "No services detected. Enter a port manually."}
+                    ? "未识别到服务"
+                    : "No services detected"}
                 </small>
               )}
               {stats?.services.map((s, i) => (

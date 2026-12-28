@@ -40,11 +40,6 @@ export function ExperimentDetails({ info }: { info: ExperimentInfo }) {
         <summary>Experiment identity and recorded configuration</summary>
         <p>Saved with FlagQuantum {info.producer_version}</p>
         <p>Imported {new Date(info.imported_at).toLocaleString()}</p>
-        <p>
-          {info.python_run
-            ? "This artifact is linked to the immutable Python source snapshot of its run. The original .fqx archive contains the circuit and result."
-            : "Original Python source is not included. Model shows an OpenQASM export of the saved circuit."}
-        </p>
         <pre>
           {JSON.stringify(
             {
@@ -87,10 +82,6 @@ export function RecordedValues({
           open={showReturnedValue && label === "Returned value"}
         >
           <summary>{String(label)}</summary>
-          <p>
-            Complex amplitudes use [real, imaginary]. Previews show up to 1024
-            elements; download the original file for complete data.
-          </p>
           <pre>{JSON.stringify(value, null, 2)}</pre>
         </details>
       ))}

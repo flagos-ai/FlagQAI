@@ -294,18 +294,6 @@ export function NotebookLibrary({
               <summary>Scope and environment</summary>
               <p>{selected.scope}</p>
               <p>Imports: {selected.imports.join(", ")}</p>
-              <p>
-                Upstream acceptance is historical evidence. Your selected
-                environment is checked separately for this workflow. Creating a
-                copy does not execute or install anything; review it, check the
-                compute environment, then run Python explicitly.
-              </p>
-              <p>
-                Runs use the existing 90-second limit. Longer workflows need a
-                local SDK checkout. The saved circuit is the last observed
-                execution; use the workflow output to identify the best
-                candidate.
-              </p>
               {selected.unavailableReason && (
                 <p>{selected.unavailableReason}</p>
               )}
@@ -333,8 +321,7 @@ export function NotebookLibrary({
                 )}
                 {!!cell.outputs?.length && (
                   <small>
-                    Stored output omitted. Run the research copy to generate
-                    current results.
+                    Stored output omitted.
                   </small>
                 )}
               </section>

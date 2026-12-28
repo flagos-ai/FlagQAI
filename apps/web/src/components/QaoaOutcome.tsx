@@ -187,11 +187,6 @@ export function QaoaOutcome({
           </nav>
           <details className="fq-qaoa-evidence">
             <summary>Evidence · code {s.sourceHash.slice(0, 8)}</summary>
-            <p>
-              Metrics calculated from saved probabilities and counts using the
-              literal EDGES graph in this run’s source. Ideal simulation; finite
-              samples; no quantum advantage claim.
-            </p>
             <dl>
               <div>
                 <dt>{tr("Run")}</dt>
@@ -230,11 +225,6 @@ export function QaoaOutcome({
                 </li>
               ))}
             </ul>
-            <p>
-              Bound to the saved run, independent of your current editor draft.
-              Replay checks program identity, seed, shots, exact counts and
-              probability tolerance in the recorded runtime.
-            </p>
           </details>
         </>
       )}
@@ -326,10 +316,6 @@ export function QaoaOutcome({
                 onChange={(e) => setSeed(e.target.valueAsNumber)}
               />
             </label>
-            <p>
-              Adds a request to the composer without sending or running
-              anything.
-            </p>
             {actionError && <p role="status">{actionError}</p>}
             <button className="primary" type="submit">
               Prepare iteration

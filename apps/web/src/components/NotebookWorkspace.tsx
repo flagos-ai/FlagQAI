@@ -523,20 +523,6 @@ export function NotebookWorkspace({
               >
                 {tr("Import .ipynb")}
               </button>
-              <p>
-                {tr("Shift+Enter: run cell")}
-                <br />
-                {tr("Ctrl+Space: complete")}
-                <br />
-                {tr("Ctrl+Shift+Space: parameters")}
-                <br />
-                {tr("Ctrl/Cmd+Shift+−: split cell")}
-                <br />
-                {tr("Ctrl/Cmd+Z: undo edit")}
-              </p>
-              <small>
-                {tr("Cells share a Python kernel. Double-click Markdown to edit. Previous output is retained and marked when code changes. Import creates an independent copy. Local support files are not included.")}
-              </small>
             </div>
           </details>
           <input
@@ -553,7 +539,7 @@ export function NotebookWorkspace({
           />
         </div>
       </div>
-      {session?.kernel === "stopped" && (
+      {session?.kernel === "stopped" && session.runs.length > 0 && (
         <p className="fq-notebook-hint" role="status">
           <UIIcon name="refresh" size={14} />
           {session.runs[0]?.error?.includes("Cannot start IPython kernel") ? (
@@ -561,10 +547,8 @@ export function NotebookWorkspace({
               {chinese ? "内核启动失败，请检查 Python 环境中的 ipykernel 和 jupyter_client。" : "Kernel failed to start. Check ipykernel and jupyter_client in the Python environment."}
               <button onClick={onEnvironment}>{chinese ? "检查环境" : "Check environment"}</button>
             </>
-          ) : session.runs.length ? (
-            chinese ? "内核已停止，请重新运行前置单元以恢复变量。" : "Kernel stopped · Run prerequisite cells to restore variables."
           ) : (
-            chinese ? "运行任意代码单元即可启动 Python 内核。" : "Run a code cell to start the Python kernel."
+            chinese ? "内核已停止" : "Kernel stopped"
           )}
         </p>
       )}

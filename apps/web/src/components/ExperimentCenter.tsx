@@ -22,11 +22,13 @@ export function ExperimentCenter({
   consume,
   onClose,
   historyHost,
+  onSelectJob,
   onRefresh,
 }: {
   dispatch: React.Dispatch<WorkspaceAction>;
   onClose?: () => void;
   historyHost?: HTMLDivElement;
+  onSelectJob?: () => void;
   onRefresh?: () => void;
   revision: number;
   target?: string;
@@ -314,6 +316,7 @@ export function ExperimentCenter({
             disabled={busy}
             onClick={() => {
               pick(r.id);
+              onSelectJob?.();
               setNotice("");
             }}
           >
@@ -366,9 +369,6 @@ export function ExperimentCenter({
                   </button>
                 ) : (
                   <>
-                    <p>
-                      {tr("Run Python in Editor to inspect results, source and logs here.")}
-                    </p>
                     <button
                       className="primary"
                       onClick={() => {
@@ -482,9 +482,6 @@ export function ExperimentCenter({
                     Research JSON
                   </button>
                 </section>
-              )}
-              {pinned && !previous && (
-                <p>Choose another run to compare code and results.</p>
               )}
               {previous && (
                 <div className="ex-note">

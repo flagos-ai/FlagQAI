@@ -96,10 +96,7 @@ export function SynthesisMapping({
             ? cn
               ? "需要布局记录，请重新综合。"
               : "Placement log required. Synthesize again."
-            : problem ||
-              (cn
-                ? "请综合当前程序以检查硬件映射。"
-                : "Synthesize this program to inspect its hardware mapping.")}
+            : problem}
         </p>
       </section>
     );
@@ -242,16 +239,6 @@ export function SynthesisMapping({
                 </g>
               ))}
             </svg>
-            <footer>
-              {placement
-                ? cn
-                  ? "W 电路线号 · L 逻辑"
-                  : "W circuit wire · L logical"
-                : cn
-                  ? "P 物理 · L 逻辑 · 线宽表示双比特门数"
-                  : "P physical · L logical · Width shows two-qubit gate count"}{" "}
-              <b>{cn ? "橙色为路由" : "Orange indicates routing"}</b>
-            </footer>
           </div>
           <div className="fq-map-links">
             {ranked.map((e) => (
@@ -344,11 +331,6 @@ export function SynthesisMapping({
           <p>{cn ? "单比特电路没有连接。" : "No links on a single qubit."}</p>
         )}
       </div>
-      <footer>
-        {cn
-          ? "按路由门数排序。深度增量为物理门序列移除路由门前后重新分层的差值，不含门集分解开销。"
-          : "Links ranked by routing count. Depth Δ compares the same physical sequence scheduled with and without tagged routing gates. Basis conversion is held fixed."}
-      </footer>
     </section>
   );
 }

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   attachmentMessage,
   attachmentSnapshot,
+  editorSnapshot,
   referenceQuery,
   restoreAttachments,
 } from "../src/state/agent-attachments.ts";
@@ -89,4 +90,24 @@ test("finishing an earlier send preserves newly staged snapshots and a reattache
     reattached,
     added,
   ]);
+});
+
+test("automatic context limits diagnostics to the snapshot and never includes edits or logs", () => {
+  const item = { id: "selection", kind: "model", name: "test.py", workspaceFile: "src/test.py",
+    selection: { startLine: 7, endLine: 8 }, source: "one\ntwo\n" };
+  const diagnostic = (line, message, severity = "warning") => ({
+    line, column: 3, message, severity, fix: { edits: [{ text: "private edit" }] },
+  });
+  const issues = [
+    diagnostic(6, "earlier"), diagnostic(7, "warning"), diagnostic(8, "error", "error"),
+    diagnostic(9, "later"),
+  ];
+  const failure = { runId: "run", line: 8, summary: "error", logs: "private stderr" };
+  const value = editorSnapshot(item, issues, failure);
+  assert.equal(value.failure.logs, "");
+  assert.deepEqual(value.diagnostics.map((d) => d.message), ["warning"]);
+  assert.doesNotMatch(attachmentMessage("fix", [value]), /private|earlier|later/);
+  const clean = editorSnapshot(item, issues, { ...failure, line: 9 });
+  assert.equal(clean.failure, undefined);
+  assert.deepEqual(clean.diagnostics.map((d) => d.message), ["error", "warning"]);
 });

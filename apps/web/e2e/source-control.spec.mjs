@@ -76,7 +76,7 @@ test("review Git, save multiple drafts, and restore a project with version prote
     );
     await page.goto(base + "/#model");
     const btn = (name) => page.getByRole("button", { name, exact: true });
-    const panel = page.getByRole("dialog", { name: "Source control" });
+    const panel = page.getByRole("region", { name: "Source control" });
     const action = (name) => panel.getByRole("button", { name, exact: true });
     const open = async () => btn("Source control").click();
     await open();
@@ -124,6 +124,86 @@ test("review Git, save multiple drafts, and restore a project with version prote
     await action("Confirm restore").click();
     await expect(action("Checkpoints · 3")).toBeEnabled();
     expect(git("status", "--porcelain")).toBe("");
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    await writeFile(a, "value = 1\nfirst = 1\nsecond = 2\n");
+    await action("Refresh").click();
+    await action("Changes · 1").click();
+    await panel.getByLabel("Added line 3").check();
+    await action("Stage selected lines").click();
+    await expect(action("Staged · 1")).toBeEnabled();
+    expect(git("show", ":bell.py")).toBe("value = 1\nsecond = 2");
+    await action("Staged · 1").click();
+    await panel.getByLabel("Added line 2").check();
+    await action("Unstage selected lines").click();
+    await expect(action("Staged · 0")).toBeEnabled();
+    expect(git("diff", "--cached")).toBe("");
+    expect(await readFile(a, "utf8")).toBe(
+      "value = 1\nfirst = 1\nsecond = 2\n",
+    );
+    await page.keyboard.press("Escape");
+    await expect(panel).not.toBeVisible();
+    await expect(btn("Source control")).toBeFocused();
+    await page.setViewportSize({ width: 600, height: 720 });
+    await page.keyboard.press("Control+Shift+g");
+    await expect(action("Changes · 1")).toBeEnabled();
+    await panel.getByLabel("Added line 3").check();
+    await expect(action("Stage selected lines")).toBeInViewport();
+    await writeFile(a, "external = 1\n");
+    await action("Stage selected lines").click();
+    await expect(panel.getByRole("alert").first()).toContainText("changed");
+    expect(git("diff", "--cached")).toBe("");
+    expect(await readFile(a, "utf8")).toBe("external = 1\n");
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    await writeFile(join(repo, "style.css"), "body { color: red; }");
+    await action("Refresh").click();
+    await action("Changes · 2").click();
+    await panel.getByRole("button", { name: /style\.css/ }).click();
+    await action("Open in editor").click();
+    await expect(page.locator(".fq-document-editor .view-lines")).toContainText(
+      "color",
+    );
+    await expect(panel).not.toBeVisible();
+    const large = join(repo, "large.tsx");
+    const prefix = "// unchanged header 量子\n".repeat(12000);
+    await writeFile(large, prefix);
+    git("add", "--", "large.tsx");
+    const edits = Array.from(
+      { length: 620 },
+      (_, i) => "// edit " + i + "\n",
+    ).join("");
+    await writeFile(large, prefix + edits);
+    await page.setViewportSize({ width: 1200, height: 820 });
+    await page.keyboard.press("Control+Shift+g");
+    await action("Changes · 3").click();
+    await panel.getByRole("button", { name: /large\.tsx/ }).click();
+    await expect(
+      panel.getByLabel("Added line 12001", { exact: true }),
+    ).toBeVisible();
+    await expect(panel.locator(".fq-diff-row")).toHaveCount(500);
+    await panel.getByLabel("Added line 12001", { exact: true }).check();
+    await action("Next diff page").click();
+    await panel.getByLabel("Added line 12620", { exact: true }).check();
+    await action("Stage selected lines").click();
+    await expect(
+      panel.getByText("Staged 2 lines.", { exact: true }),
+    ).toBeVisible();
+    expect(git("show", ":large.tsx")).toBe(
+      (prefix + "// edit 0\n// edit 619").trim(),
+    );
+    expect(await readFile(large, "utf8")).toBe(prefix + edits);
+    await action("Staged · 1").click();
+    await expect(panel.locator(".fq-diff-row")).toHaveCount(500);
+    await action("Next diff page").click();
+    await expect(action("Previous diff page")).toBeEnabled();
+    await writeFile(join(repo, "large.py"), "# working copy\n".repeat(3000));
+    await action("Refresh").click();
+    await action("Changes · 4").click();
+    await panel.getByRole("button", { name: /large\.py/ }).click();
+    await action("Open in editor").click();
+    await expect(page.locator(".fq-document-editor .view-lines")).toContainText(
+      "working copy",
+    );
+    await expect(panel).not.toBeVisible();
   } finally {
     if (child.exitCode === null && child.signalCode === null) {
       const exited = once(child, "exit");

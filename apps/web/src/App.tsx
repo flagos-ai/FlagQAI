@@ -1,3 +1,6 @@
+import { useDocuments, DocumentContext } from "./hooks/useDocuments";
+import { DocumentEditor } from "./components/DocumentEditor";
+import { documentLanguage } from "./state/document-language";
 import { destinations } from "./state/navigation";
 import { RunConfiguration } from "./components/RunConfiguration";
 import {TurnChanges} from "./components/TurnChanges";
@@ -32,6 +35,8 @@ import { UIIcon } from "./components/UIIcon";
 import { QuickOpen } from "./components/QuickOpen";
 import { workspaceShortcut } from "./state/workspace-continuity";
 import { useProjectWorkspace } from "./hooks/useProjectWorkspace";
+import { ProjectPicker } from "./components/ProjectPicker";
+import { SourceControl } from "./components/SourceControl";
 import { ProjectExplorer } from "./components/ProjectExplorer";
 import { importExperiment } from "./api/experiments";
 import { modelImportKind, readModelImport } from "./state/model-import";
@@ -41,11 +46,12 @@ import type { AgentAttachment } from "./state/agent-attachments";
 import { useEditorSync } from "./hooks/useEditorSync";
 import { useAgentConversation } from "./hooks/useAgentConversation";
 import { LocaleProvider, useLocale } from "./components/Locale";
+import { RuntimeDiagnostics } from "./components/RuntimeDiagnostics";
 import { WorkspaceSettings, Welcome, QuickStart } from "./components/WorkspaceSettings";
 import { AgentSettings } from "./components/AgentSettings";
 import { AgentHistory } from "./components/AgentHistory";
 import { CloseButton } from "./components/CloseButton";
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Activity, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "./components/Icons";
 import { ModelLibrary } from "./components/ModelLibrary";
 import { agentTarget } from "./state/agent-target";
@@ -80,6 +86,7 @@ export default function App() {
 function Workspace({ theme }: { theme: "light" | "dark" }) {
   const { t: tr, chinese: cn } = useLocale();
   const [workspaceDialog, setWorkspaceDialog] = useState<"research" | "backups">();
+  const [diagnostics, setDiagnostics] = useState(false);
   const [settings, setSettings] = useState(false);
   const [remoteNode, setRemoteNode] = useState<string>();
   const [connected, setConnected] = useState(false);
@@ -102,6 +109,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
       setParked(undefined);
       return;
     }
+    if (next !== undefined) closeTool();
     setParked(undefined);
     setConnected(false);
     setRemoteReview(false);
@@ -122,21 +130,25 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     dismissWelcome();
     setGuide(true);
   };
-  const openDestination = (target: "agent" | "compute" | "guide" | "model" | "experiments") => {
+  const openDestination = (target: "diagnostics" | "agent" | "compute" | "guide" | "model" | "experiments" | "research" | "backups") => {
+    setDiagnostics(false);
     setSettings(false);
     setGuide(false);
     switch (target) {
+      case "diagnostics": setDiagnostics(true); break;
       case "agent":
         dispatch({type:"agent", open:true});
         setAgentDialog("providers");
         break;
       case "compute": setComputeOpen(true); break;
+      case "research":
+      case "backups": setWorkspaceDialog(target); break;
       case "guide": openGuide(); break;
       case "model":
         navigate("model");
         setNotebookEditor(v => ({...v, active:false}));
         break;
-      case "experiments": setExperiments("Studies"); break;
+      case "experiments": openExperiments(); break;
     }
   };
   const { toggle } = useContext(WorkspaceTheme);
@@ -159,10 +171,10 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
       backupStatus,
       retryBackup,
     } = useQuantumWorkspace(),
-    [sidebarWidth, setSidebarWidth] = usePanelSize("sidebar", 280, 170, 480),
+    [sidebarWidth, setSidebarWidth] = usePanelSize("sidebar", 280, 170, 480, state.project?.id),
     [guide, setGuide] = useState(false),
     [uploadError, setUploadError] = useState("");
-  const agent = useAgentConversation(state.project?.id);
+  const agent = useAgentConversation(state.project?.id, state.agentOpen);
   const agentProject = useRef(state.project?.id);
   const changingProject = agentProject.current !== state.project?.id;
   useEffect(() => {
@@ -222,7 +234,25 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     );
   }, [bridge.ready, bridge.client, bridge.session]);
   const editorSync = useEditorSync(state, dispatch);
-  const projectWorkspace = useProjectWorkspace(state, dispatch);
+  const reviews = editorSync.reviews;
+  const [gitProject, setGitProject] = useState<string>();
+  const gitOpen = !!gitProject && gitProject === state.project?.id && !reviews.open && !experiments;
+  const toolView = !sshActive && (!!experiments || reviews.open || gitOpen);
+  useEffect(() => {
+    if (!gitOpen || sshActive) setGitProject(undefined);
+  }, [gitOpen, sshActive]);
+  const closeTool = () => {
+    if (gitOpen) {
+      setGitProject(undefined);
+      requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(".fq-project-heading [data-open-git]")?.focus());
+    }
+    setExperiments(undefined);
+    if (reviews.open) reviews.close();
+  };
+  const sourceIndex = useProjectIndex(state);
+  const [autoSave, setAutoSave] = usePreference("fq-project-auto-save", false, state.project?.id);
+  const documents = useDocuments(state.project?.id, autoSave);
+  const projectWorkspace = useProjectWorkspace(state, dispatch, sourceIndex, documents, autoSave);
   useEffect(() => {
     try {
       localStorage.setItem(
@@ -242,18 +272,32 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     return () => window.removeEventListener("hashchange", legacy);
   }, []);
   const openNotebook = (id: string) => {
+    documents.activate();
     if (state.page === "execution") dispatch({ type: "navigate", page: "model" });
     setNotebookEditor({ active: true, id });
   };
   const openProjectFile = async (path: string, preview = false) => {
     setTaskHidden(true);
-    const opened = await projectWorkspace.openFile(path, preview);
+    let text = documents.has(path) || (!!documentLanguage(path) && !/\.(py|qasm)$/i.test(path));
+    const opened = text
+      ? await projectWorkspace.openDocument(() => documents.open(path))
+      : await projectWorkspace.openFile(path, preview, () => { text = true; });
+    if (opened && !text) documents.activate();
+    if (opened && text) {
+      dispatch({type:"close-run"});
+      if(state.page!=="model") dispatch({type:"navigate",page:"model"});
+      agent.changes.setOpen("");
+    }
+    if (opened) closeTool();
+    if (opened) setCompactHidden(true);
     if (opened) setNotebookEditor((value) => ({ ...value, active: false }));
     return opened;
   };
-  const createProjectFile = async (path: string) => {
-    const created = await projectWorkspace.createFile(path);
+  const createProjectFile: typeof projectWorkspace.createFile = async (...args) => {
+    const created = await projectWorkspace.createFile(...args);
     if (created) {
+      documents.activate();
+      setCompactHidden(true);
       setTaskHidden(true);
       setNotebookEditor((value) => ({ ...value, active: false }));
     }
@@ -270,29 +314,31 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     setTaskHidden(false);
     navigate("model");
   };
-  const [chooseProject, setChooseProject] = useState(false);
   const [libraryRequest, setLibraryRequest] = useState<{ tab: "project" | "models" }>();
-  const [configuration, setConfiguration] = useState(() => {
-    try {
-      return localStorage.getItem("fq-editor-configuration") === "open";
-    } catch {
-      return false;
-    }
-  });
-  useEffect(() => {
-    try {
-      localStorage.setItem(
-        "fq-editor-configuration",
-        configuration ? "open" : "closed",
-      );
-    } catch {
-      /* The panel remains usable without storage. */
-    }
-  }, [configuration]);
+  const [configuration, setConfiguration] = usePreference(
+    "fq-editor-configuration", false, state.project?.id, ["open", "closed"],
+  );
   // Keep #execution as a deep link into the model editor's run panel.
   const executing = state.page === "execution";
-  const runOpen = executing || state.page === state.runHost;
-  const [runWidth, resizeRun] = usePanelSize("execution", 320, 288, 480);
+  const documentTab = state.page === "model" && !notebookEditor.active && !bridge.liveCode &&
+    (!taskDraft || taskHidden || taskDraft.project !== state.project?.id) ? documents.active : undefined;
+  const sideDocument = state.page === "model" && !notebookEditor.active && !bridge.liveCode &&
+    (!taskDraft || taskHidden || taskDraft.project !== state.project?.id) ? documents.side : undefined;
+  const pairHost = useRef<HTMLDivElement>(null);
+  const [pairSize,setPairSize] = useState({length:800,stacked:false});
+  useEffect(()=>{
+    const host=pairHost.current;
+    if(!sideDocument || !host) return;
+    const observer = new ResizeObserver(([entry])=>{
+      const stacked = getComputedStyle(host).flexDirection === "column";
+      const length = Math.max(1,(stacked ? entry.contentRect.height : entry.contentRect.width)-6);
+      setPairSize(old=>old.length===length && old.stacked===stacked ? old : {length,stacked});
+    });
+    observer.observe(host);
+    return ()=>observer.disconnect();
+  },[sideDocument?.file.id]);
+  const runOpen = !documentTab && (executing || state.page === state.runHost);
+  const [runWidth, resizeRun] = usePanelSize("execution", 320, 288, 480, state.project?.id);
   const closeRun = () => dispatch({ type: "close-run" });
   const modeling = state.page === "model" || executing;
   useEffect(() => {
@@ -304,7 +350,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
   const [expanded, setExpanded] = useState(false);
   const [palette, setPalette] = useState(false);
   const [monaco, setMonaco] = usePreference("fq-monaco");
-  const [panelCollapsed, collapsePanel] = usePreference("fq-bottom-collapsed");
+  const [panelCollapsed, collapsePanel] = usePreference("fq-bottom-collapsed", false, state.project?.id);
   const [bottom, selectBottom] = useState<"Output" | "Terminal" | "Problems">(
     "Output",
   );
@@ -313,25 +359,63 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     selectBottom(name);
   };
   const study = bridge.experiment.studies;
-  const [localHidden, setLocalHidden] = usePreference("fq-project-sidebar-hidden");
+  const [layoutWidth, setLayoutWidth] = useState(() => window.innerWidth);
+  const narrow = layoutWidth <= 720;
+  const [compactHidden, setCompactHidden] = useState(true);
+  const compactToggle = useRef<HTMLButtonElement>(null);
+  const slimRail = slim || narrow;
+  const compactSidebar = narrow && !toolView && !sshActive && !state.agentOpen &&
+    !editorFocus && (modeling || state.page === "program" || state.page === "jobs");
+  useEffect(() => {
+    const compact = window.matchMedia("(max-width: 720px)");
+    const docked = window.matchMedia("(max-width: 1080px)");
+    const resize = () => {
+      // Keep an open project dialog and its return target mounted and visible.
+      if (compact.matches && treeHost.current?.querySelector("dialog[open]"))
+        setCompactHidden(false);
+      setLayoutWidth(window.innerWidth);
+    };
+    compact.addEventListener("change", resize);
+    docked.addEventListener("change", resize);
+    return () => {
+      compact.removeEventListener("change", resize);
+      docked.removeEventListener("change", resize);
+    };
+  }, []);
+  useEffect(() => {
+    if (!compactSidebar) setCompactHidden(true);
+    if (!compactSidebar || compactHidden) return;
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing || event.defaultPrevented ||
+        document.querySelector("dialog[open], details[open].fq-toolbar-menu")) return;
+      setCompactHidden(true);
+      compactToggle.current?.focus();
+    };
+    window.addEventListener("keydown", dismiss);
+    return () => window.removeEventListener("keydown", dismiss);
+  }, [compactSidebar, compactHidden]);
+  const [localHidden, setLocalHidden] = usePreference("fq-project-sidebar-hidden", false, state.project?.id);
   const [remoteHidden, setRemoteHidden] = useState(false);
-  const explorerHidden = sshActive ? remoteHidden : localHidden;
-  const setExplorerHidden = sshActive ? setRemoteHidden : setLocalHidden;
+  const explorerHidden = sshActive ? remoteHidden : compactSidebar ? compactHidden : localHidden;
+  const setExplorerHidden = sshActive ? setRemoteHidden : compactSidebar ? setCompactHidden : setLocalHidden;
   const revealProject = () => {
     setExplorerHidden(false);
     setLibraryRequest({ tab: "project" });
   };
-  const showAgent = sshActive ? remoteReview : state.agentOpen;
-  const panels = sshActive || modeling && !editorFocus && !(expanded && state.agentOpen);
+  const showAgent = sshActive ? remoteReview : state.agentOpen && !(toolView && narrow);
+  const panels = sshActive || !toolView && modeling && !editorFocus && !(expanded && state.agentOpen);
+  const canToggleSidebar = panels && (compactSidebar || layoutWidth > (showAgent ? 1080 : 720));
+  const canToggleBottom = panels && !notebookEditor.active && !documentTab;
   const panelOpen = !panelCollapsed || study.open;
   const mod = navigator.platform.includes("Mac") ? "⌘" : "Ctrl+";
   const sideLabel = cn ? "项目侧栏" : "Project sidebar";
+  const compactLabel = state.page === "jobs" ? (cn ? "任务侧栏" : "Jobs sidebar")
+    : state.page === "program" ? tr("Quantum programs") : sideLabel;
   useEffect(() => {
-    if (!panels) return;
+    if (!canToggleSidebar && !compactSidebar) return;
     function toggleSidebar(event: KeyboardEvent) {
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "b" ||
           event.isComposing || event.altKey || event.shiftKey ||
-          window.innerWidth <= (showAgent ? 1080 : 720) ||
           document.querySelector("dialog[open],.fq-task-editor") ||
           (event.target instanceof Element && event.target.closest(".xterm, .fq-shell-panel, input, textarea:not(.inputarea):not(.fq-editor textarea), [contenteditable=true]:not(.fq-monaco *)"))) return;
       event.preventDefault();
@@ -339,8 +423,9 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     }
     window.addEventListener("keydown", toggleSidebar, true);
     return () => window.removeEventListener("keydown", toggleSidebar, true);
-  }, [panels, explorerHidden, setExplorerHidden, showAgent]);
+  }, [canToggleSidebar, compactSidebar, explorerHidden, setExplorerHidden]);
   const showPanel = (name: typeof bottom) => {
+    closeTool();
     setExpanded(false);
     setEditorFocus(false);
     setNotebookEditor((v) => ({ ...v, active: false }));
@@ -352,7 +437,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     if (!state.agentOpen) setExpanded(false);
     else setEditorFocus(false);
   }, [state.agentOpen]);
-  const [quickOpen, setQuickOpen] = useState(false);
+  const [quickOpen, setQuickOpen] = useState<string>();
   useEffect(() => {
     const find = (event: KeyboardEvent) => {
       if (sshActive) return;
@@ -375,24 +460,82 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
       if (workspaceShortcut(event) !== "find") return;
       event.preventDefault();
       if (!event.repeat && !document.querySelector("dialog[open]"))
-        setQuickOpen(true);
+        setQuickOpen("");
     };
     window.addEventListener("keydown", find, true);
     return () => window.removeEventListener("keydown", find, true);
   }, [sshActive]);
+  useEffect(() => {
+    if (!modeling || !state.project || sshActive || notebookEditor.active || toolView) return;
+    function keys(event: KeyboardEvent) {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.isComposing ||
+          document.querySelector("dialog[open],.fq-task-editor") ||
+          (event.target instanceof Element && event.target.closest(".xterm,.fq-shell-panel"))) return;
+      const key = event.key.toLowerCase();
+      if (event.shiftKey && key === "s") {
+        event.preventDefault();
+        if (!event.repeat) void projectWorkspace.saveAll();
+      } else if (event.shiftKey && key === "t" && documents.recent) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (!event.repeat) void documents.reopen(documents.recent);
+      } else if (!event.shiftKey && event.code==="Backslash" && (documentTab || sideDocument)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (sideDocument) documents.split(undefined,false,documentTab?.file.path);
+        else if (documentTab) {
+          dispatch({type:"project-layout",layout:{split:undefined}});
+          documents.split(documentTab.file.path,false,documents.tabs.find(t=>t!==documentTab)?.file.path);
+        }
+      }
+    }
+    window.addEventListener("keydown",keys,true);
+    return ()=>window.removeEventListener("keydown",keys,true);
+  });
   const studio = useSynthesisStudio(state);
   const synthInput = state.page === "synthesis" ? studio.input : null;
   const python = usePythonWorkspace(state, dispatch, bridge);
+  const switchProjects = state.project
+    ? [state.project, ...projectWorkspace.registry.projects.filter(p => p.id !== state.project?.id)]
+    : projectWorkspace.registry.projects;
   const switchingBlocked = state.busy || projectWorkspace.busy || python.submitting;
+  const [chooser, setChooser] = useState<{path: string; error: string}>();
+  const [switching, setSwitching] = useState<"creating" | "opening">();
+  const projectRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => projectRequest.current?.abort(), []);
+  const showChooser = () => setChooser({path: "", error: ""});
+  const closeChooser = () => {
+    projectRequest.current?.abort();
+    setChooser(undefined);
+  };
+  const showProject = () => {
+    navigate("model");
+    revealProject();
+  };
   const switchFolder = async (path: string, create = false) => {
-    if (switchingBlocked) return;
-    const success = await projectWorkspace.openProject(path, create);
-    if (success) {
+    if (switchingBlocked || projectRequest.current || !path.trim()) return;
+    const request = new AbortController();
+    projectRequest.current = request;
+    setSwitching(create ? "creating" : "opening");
+    try {
+      const success = await projectWorkspace.openProject(path, create, request.signal, error => {
+        if (!request.signal.aborted) setChooser({path, error});
+      });
+      if (!success || request.signal.aborted) return;
+      setChooser(undefined);
       setTaskHidden(true);
       setNotebookEditor(value => ({ ...value, active: false }));
+      navigate("model");
+      if (narrow && (!state.project || create)) setCompactHidden(false);
+      setLibraryRequest({ tab: "project" });
+    } finally {
+      projectRequest.current = null;
+      setSwitching(undefined);
     }
-    return success;
   };
+  const projectLabel = (item: typeof switchProjects[number]) =>
+    item.path !== "." && switchProjects.some(other => other.id !== item.id && other.name === item.name)
+      ? "./" + item.path : item.name;
   const programUpload = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
   const importingRef = useRef(false);
@@ -405,6 +548,11 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
         !(e.target instanceof Element && e.target.closest(".fq-monaco")) &&
         !document.querySelector("dialog[open], :is(:popover-open)")
       ) {
+        if (toolView) {
+          document.querySelector<HTMLButtonElement>(".fq-nav [aria-current=page]")?.focus();
+          closeTool();
+          return;
+        }
         if (expanded) {
           setExpanded(false);
           return;
@@ -415,7 +563,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     };
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
-  }, [dispatch, expanded, sshActive]);
+  }, [dispatch, expanded, sshActive, toolView, gitOpen, reviews.close]);
   const upload = async (file: File, program = false) => {
     if (state.busy || importingRef.current) return;
     importingRef.current = true;
@@ -426,10 +574,13 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
       if (kind === "experiment") {
         const record = await importExperiment(file);
         dispatch({ type: "import-experiment", record, open: true });
+        setCompactHidden(true);
       } else {
         const model = await readModelImport(file);
-        if (program) await compile(model.source, model.name);
-        else {
+        if (program) {
+          setCompactHidden(true);
+          await compile(model.source, model.name);
+        } else {
           setNotebookEditor((value) => ({ ...value, active: false }));
           dispatch({
             type: "model",
@@ -439,6 +590,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
         }
       }
     } catch (error) {
+      setCompactHidden(true);
       setUploadError(
         error instanceof Error ? error.message : "Cannot import this file.",
       );
@@ -448,9 +600,38 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     }
   };
   const returnLocal = () => !sshActive || parkSSH.current?.();
-  const openExperiments = () => { if (returnLocal()) setExperiments("Studies"); };
+  const openGit = () => {
+    if (!state.project || sshActive || reviews.busy) return;
+    if (reviews.open) reviews.close();
+    setExperiments(undefined);
+    setExpanded(false);
+    setEditorFocus(false);
+    setGitProject(state.project.id);
+  };
+  useEffect(() => {
+    if (!state.project || sshActive) return;
+    function shortcut(event: KeyboardEvent) {
+      if (!(event.ctrlKey || event.metaKey) || !event.shiftKey || event.altKey ||
+        event.key.toLowerCase() !== "g" || event.isComposing ||
+        document.querySelector("dialog[open],.fq-task-editor") ||
+        (event.target instanceof Element && event.target.closest(".xterm,.fq-shell-panel"))) return;
+      event.preventDefault();
+      if (!event.repeat && !gitOpen) openGit();
+    }
+    window.addEventListener("keydown", shortcut, true);
+    return () => window.removeEventListener("keydown", shortcut, true);
+  }, [state.project?.id, sshActive, reviews.busy, reviews.open, gitOpen]);
+  const openExperiments = (view: ExperimentView = "Studies") => {
+    if (!returnLocal() || reviews.busy) return;
+    if (reviews.open) reviews.close();
+    setExpanded(false);
+    setExperiments(view);
+  };
   const navigate = (page: Page) => {
     if (page !== "model" && !returnLocal()) return;
+    closeTool();
+    setCompactHidden(true);
+    if (narrow && !sshActive && state.agentOpen) dispatch({ type: "agent", open: false });
     setExpanded(false);
     setEditorFocus(false);
     if (page === "program" && state.page === "synthesis") {
@@ -467,12 +648,22 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     370,
     300,
     580,
+    state.project?.id,
   );
-  const sourceIndex = useProjectIndex(state);
+  const [editorIssues, setEditorIssues] = useState<{
+    id: string;
+    source: string;
+    issues: import("./contracts/quantum-workspace").Diagnostic[];
+  }>();
+  const turnVisible = !!agent.changes.open && !!state.project && !!agent.changes.session && state.page === "model";
+  const reviewingTurn = turnVisible && !toolView;
+  const editorVisible = modeling && !documentTab && !toolView && !notebookEditor.active &&
+    !turnVisible && !bridge.liveCode && !(taskDraft && taskDraft.project === state.project?.id && !taskHidden);
   const agentPane = () => (
     <AgentPanel
+      onDiagnostics={() => setDiagnostics(true)}
       key={state.project?.id ?? "workspace"}
-      target={activeNotebook ? undefined : agentTarget(state,
+      target={activeNotebook || documentTab ? undefined : agentTarget(state,
         state.page === "synthesis" ? synthesisSelection(state, studio, python).current : undefined)}
       onChanges={()=>{setTaskHidden(true);navigate("model");}}
       onProjectTask={(goal,tests)=>showTask(goal,undefined,tests)}
@@ -482,6 +673,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
       layoutTools={
         <>
           <button
+            className="fq-agent-dock-toggle"
             aria-label={left ? tr("Dock Agent right") : tr("Dock Agent left")}
             title={left ? tr("Dock Agent right") : tr("Dock Agent left")}
             onClick={() => {
@@ -501,7 +693,9 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
         </>
       }
       notebook={activeNotebook}
-      editorVisible={modeling && !notebookEditor.active}
+      editorVisible={editorVisible}
+      editorIssues={editorIssues?.id === sourceIndex.activeId && editorIssues.source === state.source
+        ? editorIssues.issues : undefined}
       runFailure={
         state.language === "python" && python.run?.source === state.source
           ? pythonFailure(python.run)
@@ -518,7 +712,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
       onAttachmentConsumed={() => setPendingAttachment(undefined)}
       project={state.project}
       references={[
-        ...(range && modeling && range.end <= state.source.length
+        ...(range && editorVisible && range.end <= state.source.length
           ? [
               {
                 id: "selection",
@@ -540,7 +734,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
               },
             ]
           : []),
-        ...(state.projectTabs || []).map((tab) => ({
+        ...(state.projectTabs || []).filter((tab) => tab.project.id === state.project?.id).map((tab) => ({
           id: tab.id,
           name: tab.project.name + "/" + tab.path,
           source: tab.source,
@@ -618,18 +812,20 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
           }}
           libraryRequest={libraryRequest}
           projectPanel={
-            <ProjectExplorer
+            <ProjectExplorer key={state.project?.id + ":" + !!state.project?.truncated}
               onRemote={() => openRemote("")}
               welcome={welcome ? <Welcome start={openGuide} dismiss={dismissWelcome} /> : null}
+              documentPath={documentTab?.file.path}
+              onGit={openGit}
               onTask={()=>showTask()}
               state={state}
-              chooseProject={chooseProject}
-              onChooserShown={() => setChooseProject(false)}
+              projectLabel={projectLabel}
+              showChooser={showChooser}
+              openProject={switchFolder}
               workspace={{
                 ...projectWorkspace,
                 createFile: createProjectFile,
                 openFile: openProjectFile,
-                openProject: switchFolder,
               }}
               dispatch={dispatch}
             />
@@ -639,6 +835,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
           folders={state.modelFolders}
           dispatch={dispatch}
           onSelect={(model, tab) => {
+            documents.activate();
             setNotebookEditor((value) => ({ ...value, active: false }));
             dispatch({
               type: "model",
@@ -669,9 +866,6 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
                 <UIIcon name="upload" size={14} />
                 {importing ? tr("Importing file…") : tr("Upload Quantum Program")}
               </button>
-              <small>
-                {tr("OpenQASM: up to 32 KiB · .fqx experiment: up to 16 MiB")}
-              </small>
             </div>
             {state.error && <p role="alert">{state.error.message}</p>}
             <ul className="fq-program-list" aria-label={tr("Quantum programs")}>
@@ -682,12 +876,15 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
                     aria-current={
                       p.id === state.selectedProgramId ? "true" : undefined
                     }
-                    title={`${p.name} · ${p.experiment?.filename || "Compiled program"} · ${new Date(p.created).toLocaleString()}`}
+                    title={`${p.name} · ${p.compiled.qubits} qubits · depth ${p.compiled.depth} · ${p.experiment?.filename || "Compiled program"} · ${new Date(p.created).toLocaleString()}`}
                     className={
                       "fq-library-card " +
                       (p.id === state.selectedProgramId ? "selected" : "")
                     }
-                    onClick={() => dispatch({ type: "program", id: p.id })}
+                    onClick={() => {
+                      setCompactHidden(true);
+                      dispatch({ type: "program", id: p.id });
+                    }}
                   >
                     <span className="fq-program-row-title">
                       <UIIcon name="circuit" size={14} />
@@ -702,32 +899,24 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
                         })}
                       </time>
                     </span>
-                    <small className="fq-program-row-summary">
-                      <span>
-                        {p.compiled.qubits} qubits · depth {p.compiled.depth}
+                    {p.experiment && (
+                      <span className="fq-sr-only">
+                        {p.experiment.has_result ? tr("Saved result") : tr("Circuit only")}
                       </span>
-                      {p.experiment && (
-                        <span>
-                          ·{" "}
-                          {p.experiment.has_result
-                            ? tr("Saved result")
-                            : tr("Circuit only")}
-                        </span>
-                      )}
-                    </small>
+                    )}
                   </button>
                 </li>
               ))}
             </ul>
-            {!state.programs.length && (
-              <p>{tr("Compiled programs will appear here.")}</p>
-            )}
           </div>
-          <footer>{tr("Up to 8 local snapshots")}</footer>
         </>
       );
     if (state.page === "jobs")
-      return <JobSources state={state} dispatch={dispatch} setHost={setJobListHost} />;
+      return <JobSources state={state} setHost={setJobListHost} dispatch={(action) => {
+        if (action.type === "job" || action.type === "research-run" || action.type === "compare-experiments")
+          setCompactHidden(true);
+        dispatch(action);
+      }} />;
     if (synthInput)
       return <SynthesisPanel studio={studio} dispatch={dispatch} state={state}
         backend={synthInput.python ? python.environment?.transport : backendLabel}
@@ -737,23 +926,29 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
   };
   return (
     <div className="fq-workspace fq-ui-controls" data-theme={theme} data-execution={runOpen || undefined}>
-      {editorSync.reviews.open && <DiskReview jobs={editorSync.reviews} />}
-      {experiments && (
-        <ExperimentHub initial={experiments} jobs={study}
-          dispatch={dispatch}
-          close={() => setExperiments(undefined)}
+      {chooser && (
+        <ProjectPicker
+          root={projectWorkspace.registry.workspace_root}
+          initialPath={chooser.path}
+          error={chooser.error}
+          pending={switching ?? (switchingBlocked ? "waiting" : undefined)}
+          edit={() => { if (chooser.error) setChooser({...chooser, error: ""}); }}
+          close={closeChooser}
+          submit={switchFolder}
         />
       )}
-      {quickOpen && (
-        <QuickOpen
+      {quickOpen !== undefined && (
+        <QuickOpen initialQuery={quickOpen}
           project={state.project}
-          activePath={state.editorLink?.project?.path}
+          recent={state.editorLayout?.recent}
+          activePath={documentTab?.file.path ?? state.editorLink?.project?.path}
           onOpen={openProjectFile}
           workspaceBusy={projectWorkspace.busy}
           error={projectWorkspace.error}
-          onClose={() => setQuickOpen(false)}
+          onClose={() => setQuickOpen(undefined)}
           onProject={() => {
-            setQuickOpen(false);
+            setQuickOpen(undefined);
+            closeTool();
             dispatch({ type: "navigate", page: "model" });
             dispatch({ type: "agent", open: false });
             revealProject();
@@ -764,6 +959,15 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
         <Commands
           close={() => setPalette(false)}
           items={[
+            ...(state.project && !sshActive ? [
+              [tr("Save all"), () => void projectWorkspace.saveAll()],
+              [autoSave ? (cn ? "关闭自动保存" : "Disable Auto Save") : (cn ? "启用自动保存" : "Enable Auto Save"), () => setAutoSave(!autoSave)],
+            ] as [string, () => void][] : []),
+            ...(state.project && !sshActive ? [[cn ? "Git 源代码管理" : "Git source control", openGit] as [string, () => void]] : []),
+            ...((projectWorkspace.undoFiles || projectWorkspace.undoMove) ? [[
+              cn ? "撤销上次文件操作" : "Undo last file operation",
+              () => void (projectWorkspace.undoFiles ?? projectWorkspace.undoMove)?.(),
+            ] as [string, () => void]] : []),
             ...destinations.map(({page, label}): [string, () => void] => [
               "Go to " + label,
               () => navigate(page),
@@ -773,7 +977,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
               "Find file",
               () => {
                 setExpanded(false);
-                setQuickOpen(true);
+                setQuickOpen("");
               },
             ],
             [
@@ -817,11 +1021,29 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
                 study.setOpen(true);
               },
             ],
-            ["Research queue", () => setExperiments("Queue")],
+            ["Research queue", () => openExperiments("Queue")],
             [parked ? restoreLabel : tr("Open remote folder"), () => openRemote("")],
+            [cn ? "研究包" : "Research packages", () => setWorkspaceDialog("research")],
+            [cn ? "备份与恢复" : tr("Backups"), () => setWorkspaceDialog("backups")],
             ["Workspace settings", () => setSettings(true)],
+            [tr("Workspace"), () => {
+              if (!returnLocal()) return;
+              navigate("model");
+              revealProject();
+              dispatch({ type: "agent", open: true });
+              bridge.experiment.studies.setOpen(true);
+            }],
             ["Quick start", openGuide],
             ["Switch theme", toggle],
+            ...(!sshActive && !switchingBlocked ? [
+              ["Open project", showChooser] as [string, () => void],
+              ...switchProjects.filter(p => p.id !== state.project?.id).map(
+                (p): [string, () => void] => [
+                  (cn ? "切换项目 · " : "Switch project · ") + projectLabel(p),
+                  () => void switchFolder(p.path),
+                ],
+              ),
+            ] : []),
           ]}
         />
       )}
@@ -831,34 +1053,51 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
           aria-label="FlagQuantum"
           onClick={() => navigate("model")}
         >
-          <span className="fq-brand">FlagQuantum</span>
+          <img className="fq-wordmark" src="/assets/flagquantum-wordmark.svg" alt="FlagQuantum" />
         </a>
-        {!sshActive && (state.project || projectWorkspace.registry.projects.length > 0) && (
-          <div className="fq-project-switch" title={state.project?.root ?? tr("Open project")}>
-            <UIIcon name="folder" size={16} />
-            <span>{state.project?.name ?? (cn ? "项目" : "Projects")}</span>
-            <UIIcon name="chevron" size={13} />
-            <select
-              aria-label={cn ? "切换项目" : "Switch project"}
-              disabled={switchingBlocked}
-              value={state.project?.id ?? ""}
-              onChange={async event => {
-                const id = event.target.value;
-                const item = projectWorkspace.registry.projects.find(p => p.id === id);
-                if (item) await switchFolder(item.path);
-                else setChooseProject(true);
-                navigate("model");
-                revealProject();
-              }}
-            >
-              {!state.project && <option value="" disabled>{cn ? "最近项目" : "Recent projects"}</option>}
-              {state.project && <option value={state.project.id}>{state.project.path}</option>}
-              {projectWorkspace.registry.projects.filter(p => p.id !== state.project?.id).map(p =>
-                <option value={p.id} key={p.id}>{p.path}</option>
-              )}
-              <option value="open">{cn ? "打开其他项目…" : "Open another project…"}</option>
-            </select>
+        {!sshActive && !switchProjects.length && (
+          <div className="fq-project-switch">
+            <button aria-label={cn ? "选择项目" : "Choose project"} title={tr("Open project")}
+              disabled={switchingBlocked} onClick={showChooser}>
+              <UIIcon name="folder" size={16} />
+              <span>{cn ? "项目" : "Projects"}</span>
+            </button>
           </div>
+        )}
+        {!sshActive && switchProjects.length > 0 && (
+          <ToolbarMenu
+            className="fq-project-switch"
+            label={cn ? "切换项目" : "Switch project"}
+            disabled={switchingBlocked}
+            closeOnSelect
+            trigger={<>
+              <UIIcon name={switching ? "refresh" : "folder"} size={16} />
+              <span title={state.project?.root} aria-live="polite">
+                {switching ? (cn ? "正在打开…" : "Opening…") : state.project ? projectLabel(state.project) : (cn ? "项目" : "Projects")}
+              </span>
+              <UIIcon name="chevron" size={13} />
+            </>}
+          >
+            <div className="fq-switch-list">
+              {switchProjects.map(item => {
+                const current = item.id === state.project?.id;
+                return (
+                  <button key={item.id} title={item.root} aria-current={current || undefined}
+                    disabled={switchingBlocked}
+                    onClick={() => current ? showProject() : void switchFolder(item.path)}>
+                    <UIIcon name="folder" />
+                    <span>{projectLabel(item)}</span>
+                    {current && <UIIcon name="check" />}
+                  </button>
+                );
+              })}
+            </div>
+            <hr />
+            <button disabled={switchingBlocked} onClick={showChooser}>
+              <UIIcon name="folder" />
+              {cn ? "打开其他项目…" : "Open another project…"}
+            </button>
+          </ToolbarMenu>
         )}
         {parked && (
           <button className="fq-restore-ssh" aria-label={restoreLabel}
@@ -874,33 +1113,6 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
         )}
         <div className="fq-header-tools" ref={toolsHost}>
           {!sshActive && <>
-          <div className="fq-panel-switches">
-            {panels && (
-              <button aria-label={sideLabel} aria-pressed={!explorerHidden}
-                title={sideLabel + " (" + mod + "B)"} onClick={() => setExplorerHidden(!explorerHidden)}>
-                <UIIcon name="projectPanel" size={17} />
-              </button>
-            )}
-            {panels && !notebookEditor.active && (
-              <button aria-label={cn ? "底部面板" : "Bottom panel"} aria-pressed={panelOpen}
-                title={(cn ? "底部面板" : "Bottom panel") + " (" + mod + "J)"}
-                onClick={() => { study.setOpen(false); collapsePanel(panelOpen); }}>
-                <UIIcon name="bottomPanel" size={17} />
-              </button>
-            )}
-          </div>
-          {editorSync.reviews.available && (
-            <button
-              className="fq-disk-launch"
-              title="Review disk changes and version history"
-              onClick={() => editorSync.reviews.show()}
-            >
-              {tr("Changes")}
-              {editorSync.reviews.changes.length > 0 && (
-                <b>{editorSync.reviews.changes.length}</b>
-              )}
-            </button>
-          )}
           <div className="fq-command-slot">
             <button
               className="fq-command-launch"
@@ -913,51 +1125,33 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
               <kbd>{navigator.platform.includes("Mac") ? "⌘" : "Ctrl "}K</kbd>
             </button>
           </div>
-          {!parked && <button className="fq-theme-button fq-ssh-launch"
-            aria-label={cn ? "远程开发" : "Remote development"}
-            title={cn ? "远程开发 · 打开 SSH 工作区" : "Remote development · Open SSH workspace"}
-            onClick={() => openRemote("")}>
-            <UIIcon name="server" size={16}/><span>SSH</span>
-          </button>}
           <ComputeEnvironment onRemote={openRemote} backend={backend} open={computeOpen} setOpen={setComputeOpen} />
-          </>}
-          <ThemeButton />
-          {!sshActive && <>
+          <div className="fq-panel-switches">
+            <button aria-label={sideLabel} disabled={!canToggleSidebar}
+              aria-pressed={canToggleSidebar && !explorerHidden}
+              title={sideLabel + " (" + mod + "B)"} onClick={() => setExplorerHidden(!explorerHidden)}>
+              <UIIcon name="projectPanel" size={17} />
+            </button>
+            <button aria-label={cn ? "底部面板" : "Bottom panel"} disabled={!canToggleBottom}
+              aria-pressed={canToggleBottom && panelOpen}
+              title={(cn ? "底部面板" : "Bottom panel") + " (" + mod + "J)"}
+              onClick={() => { study.setOpen(false); collapsePanel(panelOpen); }}>
+              <UIIcon name="bottomPanel" size={17} />
+            </button>
+          </div>
           <button className="fq-theme-button" title={tr("Workspace settings")} aria-label={tr("Workspace settings")} onClick={() => setSettings(true)}>
             <UIIcon name="settings" size={17} />
           </button>
-          <ToolbarMenu label={tr("Workspace actions")}>
-            <button onClick={() => setWorkspaceDialog("research")}>{tr("Research")}</button>
-            <button onClick={() => setWorkspaceDialog("backups")}>{tr("Backups")}</button>
-            <button onClick={openGuide}>{tr("User Guide ↗")}</button>
-          </ToolbarMenu></>}
+          </>}
+          {sshActive && <ThemeButton />}
         </div>
-        <div className="fq-header-partners" aria-label="BAAI and FlagOS">
-          <img
-            className="fq-partner-baai"
-            src="/assets/baai-logo-white.png"
-            alt="BAAI 智源研究院"
-            title="北京智源人工智能研究院"
-            width="93"
-            height="30"
-          />
-          <span className="fq-partner-divider" aria-hidden="true" />
-          <img
-            className="fq-partner-flagos"
-            src="/assets/flagos-logo-white.svg"
-            alt="FlagOS"
-            title="FlagOS"
-            width="80"
-            height="24"
-          />
-        </div>
+        <img className="fq-flagos" src="/assets/flagos-logo-white.svg" alt="FlagOS" />
       </header>
       {workspaceDialog === "research" && (
         <ResearchPackages
           dispatch={dispatch}
           onClose={() => setWorkspaceDialog(undefined)}
           onNavigate={() => {
-            toolsHost.current?.querySelector("details.fq-toolbar-menu")?.removeAttribute("open");
             setWorkspaceDialog(undefined);
           }}
         />
@@ -968,38 +1162,50 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
       <div
         className={
           "fq-app" +
-          ((synthInput || (modeling && explorerHidden)) ? " explorer-hidden" : "") +
+          (toolView ? " tool-view" : "") +
+          ((toolView || synthInput || ((modeling || compactSidebar) && explorerHidden)) ? " explorer-hidden" : "") +
           (sshActive ? " ssh-active" : "") +
           (showAgent ? " with-agent" : "") +
-          (slim ? " slim" : "") +
+          (slimRail ? " slim" : "") +
+          (compactSidebar ? " compact-sidebar" : "") +
           (left ? " dock-left" : "") +
-          (!sshActive && expanded && state.agentOpen ? " agent-only" : "")
+          (!toolView && !sshActive && expanded && state.agentOpen ? " agent-only" : "")
         }
         style={
           {
-            "--rail": slim ? "54px" : "92px",
+            "--rail": slimRail ? "54px" : "92px",
             "--side": sidebarWidth + "px",
             "--agent": agentWidth + "px",
           } as React.CSSProperties
         }
       >
         <nav className="fq-nav" aria-label={tr("Research workspace")}>
-          <button
+          {compactSidebar ? (
+            <button ref={compactToggle} className="fq-rail-toggle" aria-label={compactLabel}
+              title={compactLabel + " (" + mod + "B)"} aria-expanded={!compactHidden}
+              onClick={() => setCompactHidden(!compactHidden)}>
+              <UIIcon name="projectPanel" size={17} />
+            </button>
+          ) : <button
             className="fq-rail-toggle"
+            style={narrow ? { visibility: "hidden" } : undefined}
             aria-label={slim ? tr("Expand navigation") : tr("Collapse navigation")}
             title={slim ? tr("Expand navigation") : tr("Collapse navigation")}
             onClick={() => setSlim(!slim)}
           >
             <UIIcon name="collapse" className={slim ? "fq-flip" : ""} />
-          </button>
+          </button>}
           {destinations.map(({page, label, hint}) => (
             <button
               key={page}
               title={tr(label) + " · " + tr(hint)}
               aria-label={tr(label)}
-              aria-current={(state.page === page || (executing && page === "model")) ? "page" : undefined}
-              className={(state.page === page || (executing && page === "model")) ? "active" : ""}
-              onClick={() => navigate(page)}
+              aria-current={!toolView && !reviewingTurn && (state.page === page || (executing && page === "model")) ? "page" : undefined}
+              className={!toolView && !reviewingTurn && (state.page === page || (executing && page === "model")) ? "active" : ""}
+              onClick={() => {
+                if (agent.changes.open) agent.changes.setOpen("");
+                navigate(page);
+              }}
             >
               <Icon name={page} />
               <span>{tr(label)}</span>
@@ -1007,14 +1213,36 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
           ))}
           <button
             title={tr("Experiments") + " · " + tr("Plan studies and compare results")}
-            aria-haspopup="dialog"
-            aria-expanded={!!experiments}
+            aria-current={experiments ? "page" : undefined}
+            className={experiments ? "active" : ""}
+            disabled={reviews.busy}
             aria-label={tr("Experiments")}
-            onClick={openExperiments}
+            onClick={() => experiments ? closeTool() : openExperiments()}
           >
             <Icon name="experiments" />
             <span>{tr("Experiments")}</span>
           </button>
+          {!sshActive && editorSync.reviews.available && (
+            <button
+              className={"fq-disk-launch" + (reviews.open || reviewingTurn || gitOpen ? " active" : "")}
+              aria-current={reviews.open || reviewingTurn || gitOpen ? "page" : undefined}
+              aria-label={tr("Changes")}
+              title={cn ? "磁盘更改与版本历史" : "Review disk changes and version history"}
+              onClick={() => {
+                if (reviewingTurn) return agent.changes.setOpen("");
+                if (reviews.open) return closeTool();
+                setExpanded(false);
+                setExperiments(undefined);
+                reviews.show();
+              }}
+            >
+              <UIIcon name="changes" size={18} />
+              <span>{tr("Changes")}</span>
+              {editorSync.reviews.changes.length > 0 && (
+                <b>{editorSync.reviews.changes.length}</b>
+              )}
+            </button>
+          )}
           <div className="push" />
           <div className="fq-rail-divider" aria-hidden="true" />
           <button
@@ -1022,34 +1250,17 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
             title="Agent"
             aria-expanded={showAgent}
             className={showAgent ? "active" : ""}
-            onClick={() => sshActive ? setRemoteReview(!remoteReview) : dispatch({ type: "agent", open: !state.agentOpen })}
+            onClick={() => {
+              if (sshActive) return setRemoteReview(!remoteReview);
+              if (toolView && narrow) closeTool();
+              dispatch({ type: "agent", open: !showAgent });
+            }}
           >
             <Icon name="agent" />
             <span>Agent</span>
           </button>
-          <button
-            aria-label={tr("Workspace")}
-            title={tr("Workspace")}
-            onClick={() => {
-              if (!returnLocal()) return;
-              navigate("model");
-              revealProject();
-              dispatch({ type: "agent", open: true });
-              bridge.experiment.studies.setOpen(true);
-            }}
-          >
-            <Icon name="workspace" />
-            <span>{tr("Workspace")}</span>
-          </button>
-          <button
-            aria-label={tr("Learn more")}
-            title={tr("Learn more")}
-            onClick={() => { if (returnLocal()) openGuide(); }}
-          >
-            <Icon name="guide" />
-            <span>{tr("Learn more")}</span>
-          </button>
         </nav>
+        <Activity mode={toolView ? "hidden" : "visible"}>
         <aside ref={treeHost} className="fq-sidebar">{!synthInput && sidebar()}</aside>
         <Separator
           label="Resize left sidebar"
@@ -1059,7 +1270,27 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
           max={480}
           initial={280}
         />
+        </Activity>
         <main ref={editorHost} className="fq-main">
+          <Activity mode={toolView && experiments && !reviews.open ? "visible" : "hidden"}>
+            <ExperimentHub key={state.project?.id} initial={experiments ?? "Studies"}
+              jobs={study} dispatch={dispatch} close={closeTool} />
+          </Activity>
+          {toolView && gitOpen && (
+            <SourceControl key={gitProject} state={state} dispatch={dispatch} close={closeTool}
+              openFile={(path)=>openProjectFile(path)} openError={projectWorkspace.error} />
+          )}
+          {toolView && reviews.open && (
+            <DiskReview
+              jobs={reviews}
+              onAgentTurn={agent.changes.turns.length ? () => {
+                setTaskHidden(true);
+                agent.changes.setOpen(agent.changes.open || agent.changes.turns[0].message);
+                navigate("model");
+              } : undefined}
+            />
+          )}
+          <Activity mode={toolView ? "hidden" : "visible"}>
           <input
             ref={programUpload}
             hidden
@@ -1070,8 +1301,8 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
               e.target.value = "";
             }}
           />
-          {agent.changes.open && state.project && agent.changes.session && state.page==="model" && (
-            <TurnChanges sourceIndex={sourceIndex} key={agent.changes.open} state={state} dispatch={dispatch} changes={agent.changes} blocked={agent.view.working||agent.sending}/>
+          {turnVisible && (
+            <TurnChanges sourceIndex={sourceIndex} key={JSON.stringify([state.project?.id,agent.changes.session,agent.changes.open])} state={state} dispatch={dispatch} changes={agent.changes} blocked={agent.view.working||agent.sending}/>
           )}
           {taskDraft && taskDraft.project === state.project?.id && state.page==="model" && (
             <ProjectTaskPanel
@@ -1104,14 +1335,25 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
             </div>
           )}
           <div className="fq-run-layout" style={runOpen ? {gridTemplateColumns: `minmax(0,1fr) 6px ${runWidth}px`} : undefined}>
-          <div className="fq-run-content">
-          {modeling && (
+          <div ref={pairHost} className="fq-run-content" data-doc-pair={sideDocument ? (documents.left?"left":"right") : undefined}>
+          {sideDocument && <DocumentContext.Provider value={documents}>
+            <DocumentEditor key={sideDocument.file.id} state={state} dispatch={dispatch} workspace={projectWorkspace} secondary/>
+            <Separator label={cn ? "调整编辑器分屏" : "Resize split editors"}
+              orientation={pairSize.stacked ? "horizontal" : "vertical"}
+              min={pairSize.length*.2} max={pairSize.length*.8} value={pairSize.length*documents.ratio}
+              initial={pairSize.length/2} onChange={value=>documents.resize(value/pairSize.length)}/>
+          </DocumentContext.Provider>}
+          <div className="fq-primary-editor" style={sideDocument ? {flexGrow:documents.left ? (1-documents.ratio)/documents.ratio : documents.ratio/(1-documents.ratio)} : undefined}>
+          {modeling && <DocumentContext.Provider value={documents}>
+            {documentTab && <DocumentEditor workspace={projectWorkspace} key={documentTab.file.id} state={state} dispatch={dispatch}/>}
+            <Activity mode={documentTab?"hidden":"visible"}>
             <ModelPage
               backend={backend}
               configuration={configuration}
               setConfiguration={setConfiguration}
               sourceIndex={sourceIndex}
               onSelection={setRange}
+              onEditorIssues={setEditorIssues}
               agent={agent}
               focus={editorFocus}
               setFocus={setEditorFocus}
@@ -1126,10 +1368,21 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
               onEnvironment={() => setComputeOpen(true)}
               onNotebookEditorChange={setNotebookEditor}
               codePreview={bridge.liveCode}
-              onFindFile={() => setQuickOpen(true)}
+              revealSearch={(visible = true) => {
+                if (!visible) {
+                  setCompactHidden(true);
+                  return;
+                }
+                setExpanded(false);
+                if (layoutWidth <= 1080 && state.agentOpen) dispatch({type:"agent",open:false});
+                setCompactHidden(false);
+                if (!narrow) setLocalHidden(false);
+              }}
+              onFindFile={(path = "") => setQuickOpen(path)}
               projectWorkspace={projectWorkspace}
               onOpenProject={() => {
                 revealProject();
+                requestAnimationFrame(() => document.querySelector<HTMLElement>(".fq-project-explorer .fq-project-file-search input, .fq-project-explorer .fq-project-start button")?.focus());
               }}
               python={python}
               research={{
@@ -1210,7 +1463,9 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
               compilingSource={compilingSource}
               compile={(source, name) => compile(source, name, true)}
             />
-          )}
+            </Activity>
+          </DocumentContext.Provider>}
+          </div>
           {state.page === "program" && (
             <ProgramPage
               onUpload={() => programUpload.current?.click()}
@@ -1222,7 +1477,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
             />
           )}
           {state.page === "jobs" && (
-            <JobsPage historyHost={jobListHost} state={state} dispatch={dispatch} openExperiments={() => openDestination("experiments")} />
+            <JobsPage onSelectJob={() => setCompactHidden(true)} historyHost={jobListHost} state={state} dispatch={dispatch} openExperiments={() => openDestination("experiments")} />
           )}
           {synthInput && (
             <SynthesisPage
@@ -1263,7 +1518,8 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
             </>
           )}
           </div>
-          <StudyDock jobs={study} show={setExperiments} />
+          <StudyDock jobs={study} show={openExperiments} />
+          </Activity>
         </main>
         {(state.agentOpen || remoteNode !== undefined) && (
           <>
@@ -1303,6 +1559,12 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
           initialNode={remoteNode} close={() => openRemote(undefined)}
           setup={() => {openRemote(undefined); setComputeOpen(true);}} />
       )}
+      {diagnostics && <RuntimeDiagnostics backendId={agent.session?.backendId ?? agent.backend} close={() => setDiagnostics(false)} open={openDestination}
+        reconnect={agent.busy || agent.phase === "connected" || agent.phase === "connecting" ? undefined : () => {
+          setDiagnostics(false);
+          dispatch({type:"agent", open:true});
+          void agent.connect();
+        }} />}
       {settings && (
         <WorkspaceSettings slim={slim} left={left} monaco={monaco} collapsed={panelCollapsed}
           setSlim={setSlim} setLeft={v => {setExpanded(false); setLeft(v);}} setMonaco={setMonaco}

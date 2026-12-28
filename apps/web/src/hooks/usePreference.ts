@@ -1,18 +1,27 @@
-import { useState } from "react";
-export function usePreference(key: string, fallback = false) {
-  const [value, set] = useState(() => {
+import { useMemo, useState } from "react";
+
+export function usePreference(
+  key: string,
+  fallback = false,
+  project?: string,
+  [on, off] = ["true", "false"],
+) {
+  const name = project ? key + ":" + project : key;
+  const initial = useMemo(() => {
     try {
-      return (localStorage.getItem(key) ?? String(fallback)) === "true";
+      const saved = localStorage.getItem(name) ?? (project ? localStorage.getItem(key) : null);
+      return saved === null ? fallback : saved === on;
     } catch {
       return fallback;
     }
-  });
+  }, [name, key, project, fallback, on]);
+  const [values, set] = useState<Record<string, boolean>>({});
   return [
-    value,
+    values[name] ?? initial,
     (next: boolean) => {
-      set(next);
+      set(previous => ({ ...previous, [name]: next }));
       try {
-        localStorage.setItem(key, String(next));
+        localStorage.setItem(name, next ? on : off);
       } catch {
         /* Session only */
       }

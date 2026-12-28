@@ -56,7 +56,6 @@ export function AgentAutoCompaction({
         <h2>Automatic compaction</h2>
         <CloseButton label="Close compaction settings" onClick={onClose} />
       </header>
-      <p>Current session · Native Harness policy</p>
       <div className="fq-auto-current">
         Current:{" "}
         {policy
@@ -97,18 +96,10 @@ export function AgentAutoCompaction({
         />
         <span>%</span>
       </label>
-      <small>
-        50–95%. Checked before Agent steps; output reserves may trigger it
-        earlier. Off disables automatic pressure and overflow compaction. Manual
-        Compact stays available.
-      </small>
-      <small>
-        Settings survive resuming this session. Summarization may use model
-        tokens.
-      </small>
       <footer>
         <span role="status">{notice}</span>
         <button
+          title="Summarization may use model tokens"
           onClick={() => void save()}
           disabled={!policy || locked || !valid}
         >

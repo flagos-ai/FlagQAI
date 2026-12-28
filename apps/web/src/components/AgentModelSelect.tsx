@@ -46,17 +46,24 @@ export function AgentModelSelect({
   const modelsById = new Map<string, ModelCatalog["models"][number]>();
   const preferredProvider = catalog?.current?.provider;
   for (const model of catalog?.available ? catalog.models : []) {
-    if (
-      !modelsById.has(model.id) ||
-      (preferredProvider && model.provider === preferredProvider)
-    ) {
-      modelsById.set(model.id, model);
-    }
+    modelsById.set(JSON.stringify([model.provider, model.id]), model);
   }
   const models = [...modelsById.values()];
+  const currentEntry =
+    models.find(
+      (m) => m.id === currentModel && m.provider === preferredProvider,
+    ) ?? models.find((m) => m.id === currentModel);
+  const ambiguous = (id: string) =>
+    models.filter((m) => m.id === id).length > 1;
   const placeholder =
-    currentModel ||
-    (!sessionId ? tr("Model") : failed ? tr("Models unavailable") : tr("Choose model"));
+    (currentModel && currentEntry?.provider && ambiguous(currentModel)
+      ? currentEntry.provider + " / " + currentModel
+      : currentModel) ||
+    (!sessionId
+      ? tr("Model")
+      : failed
+        ? tr("Models unavailable")
+        : tr("Choose model"));
 
   const canChoose = connected && !disabled && !failed && models.length > 0;
 
@@ -159,10 +166,10 @@ export function AgentModelSelect({
         }}
       >
         {models.map((model) => {
-          const selected = model.id === currentModel;
+          const selected = model === currentEntry;
           return (
             <button
-              key={model.id}
+              key={JSON.stringify([model.provider, model.id])}
               type="button"
               role="menuitemradio"
               aria-checked={selected}
@@ -178,7 +185,12 @@ export function AgentModelSelect({
                   });
               }}
             >
-              <span>{model.label || model.id}</span>
+              <span>
+                {model.provider && ambiguous(model.id)
+                  ? model.provider + " / "
+                  : ""}
+                {model.label || model.id}
+              </span>
               {selected && <UIIcon name="check" size={15} />}
             </button>
           );

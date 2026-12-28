@@ -81,6 +81,7 @@ test("remote developer tools stay scoped to the open workspace", async ({
   const btn = (name) => page.getByRole("button", { name, exact: true });
   const click = (name) => btn(name).click();
   await page.goto("/#model");
+  await page.getByRole("button", {name:"Choose compute environment"}).click();
   await click("Remote development");
   await click("Open folder");
   await click("demo.py");

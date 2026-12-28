@@ -2,6 +2,7 @@ import { validPythonStyle } from "./python-style.ts";
 import { normalizeModelFolder } from "./model-folders.ts";
 import type { Model } from "../contracts/quantum-workspace";
 
+const MAX_DRAFTS = 1024;
 export const MAX_BACKUP_BYTES = 16 * 1024 * 1024;
 const object = (value: unknown): Record<string, unknown> => {
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -54,8 +55,8 @@ export function backupDrafts(text: string): Model[] {
       if (pythonStyle && !duplicate.pythonStyle)
         duplicate.pythonStyle = pythonStyle;
     }
-    if (models.length > 128)
-      throw Error("Backups support up to 128 distinct code drafts.");
+    if (models.length > MAX_DRAFTS)
+      throw Error(`Backups support up to ${MAX_DRAFTS} distinct code drafts.`);
     // Preserve both sides of an unresolved Agent edit as separate detached drafts.
     if (item.editorLink != null) {
       const incoming = object(item.editorLink).incoming;
@@ -73,7 +74,7 @@ export function backupDrafts(text: string): Model[] {
     add(data);
     for (const key of ["models", "projectTabs", "libraryTabs"]) {
       if (data[key] == null) continue;
-      if (!Array.isArray(data[key]) || data[key].length > 128)
+      if (!Array.isArray(data[key]) || data[key].length > MAX_DRAFTS)
         throw Error("Invalid backup draft list.");
       data[key].forEach((item) => add(item));
     }

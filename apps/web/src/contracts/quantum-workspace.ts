@@ -208,6 +208,10 @@ export type QuantumJob = {
   error?: string;
 };
 export type Diagnostic = {
+  fix?: {
+    kind: "import" | "fstring";
+    edits: { start: number; end: number; text: string }[];
+  };
   message: string;
   line: number;
   column: number;
@@ -265,6 +269,7 @@ export type WorkspaceState = {
   activeLibraryTab?: string;
   previewTab?: string;
   tabOrder?: string[];
+  editorLayout?: import("../state/editor-layout").EditorLayout;
   projectTabs?: ProjectTab[];
   activeProjectTab?: string;
   projectScratch?: ProjectDraft;
@@ -310,6 +315,7 @@ export type WorkspaceAction =
   | ProjectAction
   | {
       type: "disk-reviewed";
+      move?: boolean;
       files: {
         id: string;
         source: string;

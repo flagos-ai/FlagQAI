@@ -28,6 +28,11 @@ export function useTurnChanges(
   const [refresh, setRefresh] = useState(0);
   const [warning, warn] = useState("");
   const [open, setOpen] = useState("");
+  // Keep only indices and decisions while navigating this conversation.
+  const drafts = useRef(new Map<string, {
+    index: number;
+    choices: Record<number, boolean>[];
+  }>());
   const tracking = useRef(new Map<string, Tracking>());
   const reload = () => setRefresh((v) => v + 1);
   useEffect(() => {
@@ -46,6 +51,7 @@ export function useTurnChanges(
   }, [key, refresh]);
   useEffect(() => {
     setOpen("");
+    drafts.current.clear();
     warn("");
   }, [key]);
   async function begin(resource: SessionResource, message: string) {
@@ -74,6 +80,7 @@ export function useTurnChanges(
   }
   return {
     session,
+    drafts,
     turns: history?.key === key ? history.turns : [],
     open,
     setOpen,

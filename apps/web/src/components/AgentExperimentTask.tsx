@@ -261,12 +261,6 @@ export function AgentExperimentTask({
           </ul>
         </details>
       )}
-      {task.needsAttention && task.problems.length > 0 && (
-        <p>
-          Open run details for execution or collection errors. Earlier results
-          are retained.
-        </p>
-      )}
       {latestRun?.source.includes("# FLAGQAI_QAOA_ITERATION=") && (
         <QaoaIteration
           active={active}

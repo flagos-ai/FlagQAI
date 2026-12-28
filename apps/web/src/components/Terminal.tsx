@@ -24,11 +24,6 @@ export function Terminal() {
           <option value="python">Python</option>
           <option value="ipython">IPython</option>
         </select>
-        <span>
-          {interactive
-            ? "Persistent · local kernel required"
-            : "Independent commands · saved in Runs"}
-        </span>
       </div>
       <div className="fq-terminal-runtime" hidden={interactive}>
         <SingleRun />
@@ -263,7 +258,6 @@ function Kernel() {
     <div className="fq-terminal">
       <header>
         IPython · {active ? tr("Running…") : (session?.kernel ?? "Ready")}
-        <span>Local notebook history · ! for shell commands</span>
         {session && session.kernel !== "stopped" && (
           <button
             disabled={busy}

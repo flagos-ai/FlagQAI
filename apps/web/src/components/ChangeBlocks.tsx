@@ -7,14 +7,16 @@ export function ChangeBlocks({
   setChoices,
   offset = 0,
   inline = false,
+  readOnly = false,
 }: {
   diff: ReturnType<typeof reviewBlocks>;
   choices: Choices;
   setChoices: (next: Choices) => void;
   offset?: number;
   inline?: boolean;
+  readOnly?: boolean;
 }) {
-  const { t: tr } = useLocale();
+  const { t: tr, chinese: cn } = useLocale();
   const equal = (start: number, end: number) =>
     start < end ? (
       <div className="dr-code fq-unchanged">
@@ -38,31 +40,37 @@ export function ChangeBlocks({
         <section className="dr-block" data-choice={choices[i]}>
           <header>
             <strong>{tr("Line")} {b.line + offset}</strong>
-            {choices[i] !== undefined && (
-              <button
-                aria-label={"Undo decision at line " + (b.line + offset)}
-                onClick={() => {
-                  const next = { ...choices };
-                  delete next[i];
-                  setChoices(next);
-                }}
-              >
-                {tr("Undo")}
-              </button>
+            {readOnly ? (
+              <span>{choices[i] ? (cn ? "已接受" : "Accepted") : (cn ? "已拒绝" : "Rejected")}</span>
+            ) : (
+              <>
+                {choices[i] !== undefined && (
+                  <button
+                    aria-label={"Undo decision at line " + (b.line + offset)}
+                    onClick={() => {
+                      const next = { ...choices };
+                      delete next[i];
+                      setChoices(next);
+                    }}
+                  >
+                    {tr("Undo")}
+                  </button>
+                )}
+                <button
+                  className="reject-block"
+                  aria-pressed={choices[i] === false}
+                  onClick={() => setChoices({ ...choices, [i]: false })}
+                >
+                  {cn ? "拒绝" : "Reject"}
+                </button>
+                <button
+                  aria-pressed={choices[i] === true}
+                  onClick={() => setChoices({ ...choices, [i]: true })}
+                >
+                  {tr("Accept")}
+                </button>
+              </>
             )}
-            <button
-              className="reject-block"
-              aria-pressed={choices[i] === false}
-              onClick={() => setChoices({ ...choices, [i]: false })}
-            >
-              Reject
-            </button>
-            <button
-              aria-pressed={choices[i] === true}
-              onClick={() => setChoices({ ...choices, [i]: true })}
-            >
-              {tr("Accept")}
-            </button>
           </header>
           <div className="dr-code">
             {(inline ? b.rows : [...context, ...b.rows]).map((r, j) => (

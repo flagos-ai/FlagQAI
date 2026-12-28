@@ -1,3 +1,4 @@
+import { useDecision } from "./DecisionDialog";
 import { useId, useEffect, useState, useRef } from "react";
 import {
   quantumAPI,
@@ -142,6 +143,7 @@ export function ComputeEnvironment({
   setOpen: (value: boolean) => void;
 }) {
   const { chinese: cn, t: tr } = useLocale();
+  const { ask, decision } = useDecision();
   const [registry, setRegistry] = useState<NodeRegistry>();
   const [id, setId] = useState<string>();
   const [name, setName] = useState("");
@@ -267,29 +269,37 @@ export function ComputeEnvironment({
     if (!config || !registry) return;
     if (
       action === "delete" &&
-      !window.confirm(
-        cn
-          ? "从列表移除此节点？远程文件不受影响。"
-          : "Remove this node from the list? Remote files are unaffected.",
-      )
+      !(await ask({
+        title: cn ? "移除计算节点？" : "Remove compute node?",
+        action: cn ? "移除节点" : "Remove node",
+        danger: true,
+        message:
+          name +
+          " · " +
+          (cn
+            ? "从列表移除此节点？远程文件不受影响。"
+            : "Remove this node from the list? Remote files are unaffected."),
+      }))
     )
       return;
     if (
       action === "repair" &&
       (!canRepair ||
-        !window.confirm(
-          cn
+        !(await ask({
+          title: cn ? "修复远程 SDK？" : "Repair remote SDK?",
+          action: cn ? "安装 SDK" : "Install SDK",
+          message: cn
             ? "在 " +
-                config.ssh_target +
-                " 的 ~/.local/share/flagqai/compute 下安装独立 SDK？使用 " +
-                config.remote_python +
-                "，不修改原环境。安装后仅检测，不自动切换。"
+              config.ssh_target +
+              " 的 ~/.local/share/flagqai/compute 下安装独立 SDK？使用 " +
+              config.remote_python +
+              "，不修改原环境。安装后仅检测，不自动切换。"
             : "Install a separate SDK under ~/.local/share/flagqai/compute on " +
-                config.ssh_target +
-                " using " +
-                config.remote_python +
-                "? The original environment stays unchanged. This checks the result without switching.",
-        ))
+              config.ssh_target +
+              " using " +
+              config.remote_python +
+              "? The original environment stays unchanged. This checks the result without switching.",
+        })))
     )
       return;
     const probe = ["check", "connect", "discover", "repair"].includes(action)
@@ -428,6 +438,9 @@ export function ComputeEnvironment({
       onChange={(value) => edit({ local_python: value })}
     />
   );
+  const usingSSH =
+    (active?.config.transport ?? backend.info?.transport.toLowerCase()) ===
+    "ssh";
   const label =
     !registry && !backend.info
       ? cn
@@ -438,8 +451,7 @@ export function ComputeEnvironment({
         ? cn
           ? "配置计算环境"
           : "Set up compute"
-        : (active?.config.transport ??
-              backend.info?.transport.toLowerCase()) === "ssh"
+        : usingSSH
           ? "SSH · " +
             (active?.config.transport === "ssh"
               ? active.name
@@ -455,9 +467,9 @@ export function ComputeEnvironment({
         title={label}
         aria-label={tr("Choose compute environment")}
       >
-        <span aria-hidden="true">◉</span>{" "}
+        <UIIcon name={usingSSH ? "server" : "terminal"} size={15} />
         <span className="fq-node-label">{label}</span>{" "}
-        <span aria-hidden="true">⌄</span>
+        <UIIcon name="chevron" size={12} />
       </button>
       {open && (
         <Modal
@@ -466,6 +478,7 @@ export function ComputeEnvironment({
           label={tr("Compute environment")}
           onClose={close}
         >
+          {decision}
           <header>
             <h2>
               <UIIcon name="server" size={19} />
@@ -524,6 +537,16 @@ export function ComputeEnvironment({
               >
                 <UIIcon name="plus" size={15} />
                 {cn ? "添加 SSH 节点" : "Add SSH node"}
+              </button>
+              <button
+                disabled={!!busy || changed}
+                onClick={() => {
+                  setOpen(false);
+                  onRemote("");
+                }}
+              >
+                <UIIcon name="folder" size={15} />
+                {cn ? "远程开发" : "Remote development"}
               </button>
             </aside>
             <div className="fq-node-form" key={id}>
@@ -726,11 +749,7 @@ export function ComputeEnvironment({
                         </div>
                       )}
                     </>
-                  ) : (
-                    <p>
-                      {tr("Local means the machine hosting this Web service.")}
-                    </p>
-                  )}
+                  ) : null}
                   {remote ? (
                     <details>
                       <summary>
@@ -752,11 +771,6 @@ export function ComputeEnvironment({
                         onChange={(value) => edit({ ssh_identity: value })}
                         placeholder="~/.ssh/id_ed25519"
                       />
-                      <p>
-                        {cn
-                          ? "使用服务端的 SSH 配置和已知主机。支持 -p、-l、-i，别名请指定端口。"
-                          : "Uses SSH config and known hosts on the service machine. Supports -p, -l and -i. Set the port for aliases."}
-                      </p>
                       {localPath}
                     </details>
                   ) : (
@@ -772,11 +786,6 @@ export function ComputeEnvironment({
                   )}
                   <div className="fq-node-scope">
                     <UIIcon name="info" size={16} />
-                    <p>
-                      {cn
-                        ? "仅影响之后的 Python 和电路任务，文件与 Agent 保持不变。"
-                        : "Switching affects future Python and circuit runs only. Files and Agent stay in place."}
-                    </p>
                   </div>
                 </fieldset>
               )}
@@ -835,11 +844,6 @@ export function ComputeEnvironment({
                             ? "处理中…"
                             : "Working…"
                   : notice ||
-                    (remote && !current && !changed
-                      ? cn
-                        ? "连接前自动检测，成功后切换计算环境。"
-                        : "Connect checks Python and switches compute on success."
-                      : "") ||
                     (changed
                       ? cn
                         ? "有未保存的修改"

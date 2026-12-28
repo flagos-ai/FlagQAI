@@ -1,5 +1,8 @@
+import { useContext } from "react";
+import { DocumentContext, documentDirty } from "../hooks/useDocuments";
+import { FileMenu } from "./FileMenu";
 import { useLocale } from "./Locale";
-import { openTabs } from "../state/editor-tabs";
+import { groupTabs, openTabs } from "../state/editor-tabs";
 import { CloseButton } from "./CloseButton";
 import { useState, useRef, useEffect } from "react";
 import { Modal } from "./Modal";
@@ -10,18 +13,133 @@ import type {
 } from "../contracts/quantum-workspace";
 export function ProjectTabs({
   state,
-  dispatch,
+  dispatch: send,
+  secondary = false,
   onReview,
+  split: splitModel,
+  reopen: reopenModel,
+  canReopen: canReopenModel,
+  inactive = false,
+  grouped = false,
 }: {
+  secondary?: boolean;
+  inactive?: boolean;
+  grouped?: boolean;
+  split: (id: string, left: boolean) => void;
+  reopen: () => void;
+  canReopen: boolean;
   onReview: (id: string) => void;
   state: WorkspaceState;
   dispatch: React.Dispatch<WorkspaceAction>;
 }) {
-  const { t: tr } = useLocale();
+  const { t: tr, chinese: cn } = useLocale();
   const [menu, setMenu] = useState<{ id: string; x: number; y: number }>();
+  const origin = useRef<HTMLButtonElement | null>(null);
+  const showMenu = (
+    target: HTMLButtonElement,
+    id: string,
+    x: number,
+    y: number,
+  ) => {
+    origin.current = target;
+    setMenu({
+      id,
+      x,
+      y,
+    });
+  };
   const drag = useRef<string | null>(null);
-  const open = openTabs(state);
-  const active = state.activeProjectTab ?? state.activeLibraryTab;
+  const docs = useContext(DocumentContext);
+  const models = grouped ? groupTabs(state, inactive) : openTabs(state);
+  const texts = (inactive ? [] : (docs?.tabs ?? []))
+    .filter((t) => secondary === (t === docs?.side))
+    .map((t) => ({
+      id: t.file.id,
+      path: t.file.path,
+      source: t.source,
+      base: t.file.source,
+      document: t,
+    }));
+  const ranks = new Map(docs?.order?.map((id, i) => [id, i]));
+  const open = [...(secondary ? [] : models), ...texts];
+  if (ranks.size && !grouped)
+    open.sort(
+      (a, b) => (ranks.get(a.id) ?? Infinity) - (ranks.get(b.id) ?? Infinity),
+    );
+  const text = (id?: string) => docs?.tabs.find((t) => t.file.id === id);
+  const dispatch = (action: WorkspaceAction) => {
+    if (docs && action.type === "project-tab") {
+      const t = text(action.id);
+      if (t) {
+        if (!secondary) docs.activate(t.file.path);
+        return;
+      }
+      docs.activate();
+    }
+    if (docs && action.type === "project-close-tab") {
+      const t = text(action.id);
+      if (t) {
+        if (pins.includes(action.id))
+          send({
+            type: "project-layout",
+            layout: { pins: pins.filter((id) => id !== action.id) },
+          });
+        return docs.close(t.file.path);
+      }
+    }
+    if (
+      docs &&
+      action.type === "project-reorder" &&
+      (texts.length || ranks.size)
+    ) {
+      const ids = open.map((t) => t.id);
+      const from = ids.indexOf(action.id),
+        to = ids.indexOf(action.target);
+      if (from >= 0 && to >= 0) ids.splice(to, 0, ids.splice(from, 1)[0]);
+      docs.reorder(ids);
+      if (text(action.id) || text(action.target)) return;
+    }
+    send(action);
+  };
+  function split(id: string, left: boolean) {
+    const t = text(id);
+    if (docs && (t || docs.active)) {
+      send({ type: "project-layout", layout: { split: undefined } });
+      if (t) {
+        const main =
+          t === docs.active
+            ? docs.tabs.find((other) => other !== t)?.file.path
+            : docs.active?.file.path;
+        docs.split(t.file.path, left, main);
+      } else {
+        docs.split(docs.active!.file.path, !left);
+        send({ type: "project-tab", id });
+      }
+    } else {
+      if (docs?.side) docs.split();
+      splitModel(id, left);
+    }
+  }
+  const canReopen = !secondary && (!!docs?.recent || canReopenModel);
+  const reopen = () =>
+    docs?.recent ? void docs.reopen(docs.recent) : reopenModel();
+  const left = docs?.side
+    ? secondary
+      ? docs.left
+      : !docs.left
+    : inactive
+      ? state.editorLayout?.split?.left
+      : !state.editorLayout?.split?.left;
+  const pins = state.editorLayout?.pins ?? [];
+  const pinned = menu && pins.includes(menu.id);
+  const names = open.map((tab) => tab.path.split("/").at(-1));
+  const active = secondary
+    ? docs?.side?.file.id
+    : !inactive && docs?.active
+      ? docs.active.file.id
+      : inactive
+        ? state.editorLayout?.split?.id
+        : (state.activeProjectTab ?? state.activeLibraryTab);
   const bar = useRef<HTMLDivElement>(null);
   useEffect(() => {
     bar.current
@@ -29,40 +147,82 @@ export function ProjectTabs({
       ?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [active]);
   const index = open.findIndex((t) => t.id === menu?.id);
+  const right = open.slice(index + 1).filter((t) => !pins.includes(t.id));
   const [showDrafts, setShowDrafts] = useState(false);
+  const retainedText = docs?.retained ?? [];
   const retained = [
-    ...(state.libraryTabs ?? []).filter((t) => t.closed),
+    ...(state.libraryTabs ?? []).filter((t) => t.closed && t.source !== t.base),
     ...(state.projectTabs || []).filter(
       (tab) => tab.closed && (projectDirty(tab) || tab.editorLink.incoming),
     ),
   ];
-  if (!state.project && !open.length && !retained.length) return null;
+  const count = retained.length + retainedText.length;
+  if (!state.project && !open.length && !count) return null;
   return (
     <>
       <div
         ref={bar}
         className="fq-project-tabs"
-        aria-label="Open project files"
+        aria-label={
+          grouped || docs?.side
+            ? left
+              ? cn
+                ? "左侧编辑器组"
+                : "Left editor group"
+              : cn
+                ? "右侧编辑器组"
+                : "Right editor group"
+            : cn
+              ? "已打开的项目文件"
+              : "Open project files"
+        }
+        onDragOver={(e) => {
+          if (
+            (grouped || docs?.side) &&
+            e.dataTransfer.types.includes("application/x-flagqai-tab")
+          )
+            e.preventDefault();
+        }}
+        onDrop={(e) => {
+          if ((!grouped && !docs?.side) || e.defaultPrevented) return;
+          const id = e.dataTransfer.getData("application/x-flagqai-tab");
+          if (!id || open.some((t) => t.id === id)) return;
+          e.preventDefault();
+          if (docs?.side && id === docs.side.file.id) {
+            docs.split(undefined, false, docs.side.file.path);
+          } else if (
+            secondary &&
+            docs?.side &&
+            !text(id) &&
+            models.some((t) => t.id === id)
+          ) {
+            send({ type: "project-tab", id });
+            docs.split(docs.side.file.path, !left);
+          } else split(id, !!left);
+        }}
       >
-        <button
-          className={!active ? "selected" : ""}
-          onClick={() => dispatch({ type: "project-tab" })}
-        >
-          Scratch
-        </button>
-        {!!retained.length && (
+        {!secondary && (!grouped || left) && (
+          <button
+            className={!active ? "selected" : ""}
+            onClick={() => dispatch({ type: "project-tab" })}
+          >
+            {cn ? "临时草稿" : "Scratch"}
+          </button>
+        )}
+        {!secondary && (!grouped || left) && !!count && (
           <button
             className="fq-retained-drafts"
-            aria-label={`Retained drafts (${retained.length})`}
+            aria-label={`Retained drafts (${count})`}
             title="Reopen closed files with retained drafts"
             onClick={() => setShowDrafts(true)}
           >
-            Drafts · {retained.length}
+            {cn ? "草稿" : "Drafts"} · {count}
           </button>
         )}
-        {open.map((tab) => (
+        {open.map((tab, i) => (
           <div
             className={tab.id === active ? "selected" : ""}
+            data-split={inactive && tab.id === active}
             data-preview={tab.id === state.previewTab}
             onDoubleClick={() => dispatch({ type: "project-pin", id: tab.id })}
             key={tab.id}
@@ -88,15 +248,27 @@ export function ProjectTabs({
             }}
             onContextMenu={(e) => {
               e.preventDefault();
-              setMenu({
-                id: tab.id,
-                x: Math.max(0, Math.min(e.clientX, window.innerWidth - 210)),
-                y: Math.max(0, Math.min(e.clientY, window.innerHeight - 196)),
-              });
+              showMenu(
+                e.currentTarget.querySelector("button")!,
+                tab.id,
+                e.clientX,
+                e.clientY,
+              );
             }}
           >
             <button
-              aria-label={`Switch to ${tab.path}`}
+              aria-haspopup="menu"
+              onKeyDown={(e) => {
+                if (
+                  e.key === "ContextMenu" ||
+                  (e.shiftKey && e.key === "F10")
+                ) {
+                  e.preventDefault();
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  showMenu(e.currentTarget, tab.id, rect.left, rect.bottom);
+                }
+              }}
+              aria-label={cn ? `切换到 ${tab.path}` : `Switch to ${tab.path}`}
               title={
                 tab.id === state.previewTab
                   ? tab.path + " · Preview · Double-click to keep"
@@ -105,14 +277,25 @@ export function ProjectTabs({
               }
               onClick={() => dispatch({ type: "project-tab", id: tab.id })}
             >
-              {tab.path.split("/").at(-1)}
+              {pins.includes(tab.id) && (
+                <span aria-label={cn ? "已固定" : "Pinned"}>◆ </span>
+              )}
+              {names[i]}
+              {names.indexOf(names[i]) !== names.lastIndexOf(names[i]) && (
+                <span className="fq-tab-parent">
+                  {tab.path.split("/").slice(0, -1).join("/") ||
+                    ("project" in tab ? "./" : tr("Models"))}
+                </span>
+              )}
               {("project" in tab
                 ? projectDirty(tab)
-                : tab.source !== tab.base) && (
+                : "document" in tab
+                  ? documentDirty(tab.document)
+                  : tab.source !== tab.base) && (
                 <span
                   className="fq-tab-unsaved"
                   title="Unsaved changes"
-                  aria-label="Unsaved changes"
+                  aria-label={cn ? "未保存的更改" : "Unsaved changes"}
                 />
               )}
             </button>
@@ -134,15 +317,21 @@ export function ProjectTabs({
               <button
                 className="fq-pin-preview"
                 aria-label={"Keep open " + tab.path}
-                title="Keep open"
+                title={cn ? "固定标签页" : "Keep open"}
                 onClick={() => dispatch({ type: "project-pin", id: tab.id })}
               >
-                Keep
+                {cn ? "固定" : "Keep"}
               </button>
             )}
             <CloseButton
-              title="Close tab · Draft retained"
-              label={`Close ${tab.path} (draft retained)`}
+              title={cn ? "关闭标签页并保留草稿" : "Close tab · Draft retained"}
+              label={
+                "document" in tab
+                  ? (cn ? "关闭 " : "Close ") + tab.path
+                  : cn
+                    ? `关闭 ${tab.path} 并保留草稿`
+                    : `Close ${tab.path} (draft retained)`
+              }
               onClick={() =>
                 dispatch({ type: "project-close-tab", id: tab.id })
               }
@@ -151,93 +340,133 @@ export function ProjectTabs({
         ))}
       </div>
       {menu && index >= 0 && (
-        <div
-          className="fq-tab-overlay"
-          onPointerDown={() => setMenu(undefined)}
-          onContextMenu={(e) => {
-            e.preventDefault();
-            setMenu(undefined);
-          }}
+        <FileMenu
+          x={menu.x}
+          y={menu.y}
+          origin={origin.current}
+          close={() => setMenu(undefined)}
         >
-          <div
-            role="menu"
-            aria-label="File actions"
-            style={{ left: menu.x, top: menu.y }}
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={() => setMenu(undefined)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                e.stopPropagation();
-                setMenu(undefined);
+          <button
+            role="menuitem"
+            autoFocus
+            onClick={() => dispatch({ type: "project-tab", id: menu.id })}
+          >
+            {cn ? "打开文件" : "Open file"}
+          </button>
+          {[-1, 1].map((n) => (
+            <button
+              key={n}
+              role="menuitem"
+              disabled={!open[index + n]}
+              onClick={() =>
+                dispatch({
+                  type: "project-reorder",
+                  id: menu.id,
+                  target: open[index + n].id,
+                })
               }
+            >
+              {cn
+                ? n === 1
+                  ? "右移"
+                  : "左移"
+                : n === 1
+                  ? "Move right"
+                  : "Move left"}
+            </button>
+          ))}
+          <button role="menuitem" onClick={() => split(menu.id, false)}>
+            {cn ? "向右拆分" : "Split right"}
+          </button>
+          <button role="menuitem" onClick={() => split(menu.id, true)}>
+            {cn ? "向左拆分" : "Split left"}
+          </button>
+          <button
+            role="menuitem"
+            onClick={() => {
+              dispatch({ type: "project-pin", id: menu.id });
+              dispatch({
+                type: "project-layout",
+                layout: {
+                  pins: pinned
+                    ? pins.filter((id) => id !== menu.id)
+                    : [...pins, menu.id],
+                },
+              });
             }}
           >
-            <button
-              role="menuitem"
-              autoFocus
-              onClick={() => dispatch({ type: "project-tab", id: menu.id })}
-            >
-              Open file
-            </button>
-            {[-1, 1].map((n) => (
-              <button
-                key={n}
-                role="menuitem"
-                disabled={!open[index + n]}
-                onClick={() =>
-                  dispatch({
-                    type: "project-reorder",
-                    id: menu.id,
-                    target: open[index + n].id,
-                  })
-                }
-              >
-                Move {n === 1 ? "right" : "left"}
-              </button>
-            ))}
-            <button
-              role="menuitem"
-              onClick={() =>
-                dispatch({ type: "project-close-tab", id: menu.id })
-              }
-            >
-              Close tab
-            </button>
-            <button
-              role="menuitem"
-              disabled={open.length < 2}
-              onClick={() => {
-                dispatch({ type: "project-tab", id: menu.id });
-                open
-                  .filter((t) => t.id !== menu.id)
-                  .forEach((t) =>
-                    dispatch({ type: "project-close-tab", id: t.id }),
-                  );
-              }}
-            >
-              Close other tabs
-            </button>
-          </div>
-        </div>
+            {pinned
+              ? cn
+                ? "取消固定"
+                : "Unpin tab"
+              : cn
+                ? "固定标签页"
+                : "Pin tab"}
+          </button>
+          <button
+            role="menuitem"
+            onClick={() => dispatch({ type: "project-close-tab", id: menu.id })}
+          >
+            {cn ? "关闭标签页" : "Close tab"}
+          </button>
+          <button
+            role="menuitem"
+            disabled={
+              !open.some((t) => t.id !== menu.id && !pins.includes(t.id))
+            }
+            onClick={() => {
+              if (!inactive) dispatch({ type: "project-tab", id: menu.id });
+              open
+                .filter((t) => t.id !== menu.id && !pins.includes(t.id))
+                .forEach((t) =>
+                  dispatch({ type: "project-close-tab", id: t.id }),
+                );
+            }}
+          >
+            {cn ? "关闭其他标签页" : "Close other tabs"}
+          </button>
+          <button
+            role="menuitem"
+            disabled={!right.length}
+            onClick={() => {
+              right.forEach((t) =>
+                dispatch({ type: "project-close-tab", id: t.id }),
+              );
+            }}
+          >
+            {cn ? "关闭右侧标签页" : "Close tabs to the right"}
+          </button>
+          <button role="menuitem" disabled={!canReopen} onClick={reopen}>
+            {cn ? "重新打开关闭的标签页" : "Reopen closed tab"}
+          </button>
+        </FileMenu>
       )}
       {showDrafts && (
         <Modal
           className="fq-attachment-preview fq-retained-draft-dialog"
-          label="Retained project drafts"
+          label={cn ? "保留的项目草稿" : "Retained project drafts"}
           onClose={() => setShowDrafts(false)}
         >
           <header>
-            <h2>Retained drafts</h2>
+            <h2>{cn ? "保留的草稿" : "Retained drafts"}</h2>
             <CloseButton
               label="Close retained drafts"
               onClick={() => setShowDrafts(false)}
             />
           </header>
-          <p>
-            Your closed drafts are kept here. Reopen a file to continue editing.
-          </p>
-          {retained.length ? (
+          {count ? (
             <div className="fq-retained-draft-list">
+              {retainedText.map((t) => (
+                <button
+                  key={t.file.id}
+                  onClick={() => {
+                    setShowDrafts(false);
+                    void docs?.reopen(t.file.path);
+                  }}
+                >
+                  <strong>{t.file.path}</strong>
+                </button>
+              ))}
               {retained.map((tab) => (
                 <button
                   key={tab.id}

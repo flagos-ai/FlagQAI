@@ -31,10 +31,6 @@ export function SynthesisExamples({
       <h3>Synthesis examples</h3>
       <details className="fq-synth-evidence">
         <summary>Verify synthesis across constraints</summary>
-        <p>
-          Generate and compare two circuits for the same arithmetic model with
-          different topology and objective settings.
-        </p>
         <button
           onClick={() =>
             select({
@@ -53,10 +49,6 @@ export function SynthesisExamples({
       </details>
       <details className="fq-synth-evidence">
         <summary>Verify a compiler optimization</summary>
-        <p>
-          Run the saved baseline and candidate checks, then compare their
-          recorded resources.
-        </p>
         <button
           onClick={() =>
             select({

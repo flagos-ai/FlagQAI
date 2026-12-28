@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import {
+  gitDiffPage,
   lineDiff,
   changedLines,
   sourceRevision,
@@ -230,4 +231,35 @@ test("block choices preserve whitespace, line endings, additions and deletions",
     selectedSource(diff, { 0: true, 1: false }),
     "new\nstay\nlast\n",
   );
+});
+
+test("Git pages preserve line coordinates across context folds and replacements", () => {
+  const old = Array.from({ length: 10000 }, (_, i) => String(i));
+  const next = [
+    ...old.slice(0, 100),
+    "changed",
+    "extra",
+    ...old.slice(101, 9900),
+    ...old.slice(9901),
+  ];
+  const ranges = [
+    [100, 101, 100, 102],
+    [9900, 9901, 9901, 9901],
+  ];
+  const first = gitDiffPage(old, next, ranges, false, 0, 4);
+  assert.equal(first.total, 16);
+  assert.equal(first.rows[0].gap, 97);
+  assert.equal(first.rows[3].oldLine, 101);
+  const second = gitDiffPage(old, next, ranges, false, 1, 4);
+  assert.deepEqual(
+    second.rows.map((r) => r.text),
+    ["changed", "extra", "101", "102"],
+  );
+  const last = gitDiffPage(old, next, ranges, false, 3, 4);
+  assert.equal(last.rows[0].oldLine, 9901);
+  assert.equal(last.rows[1].newLine, 9902);
+  assert.equal(last.trailing, 96);
+  const full = gitDiffPage(old, next, ranges, true, 0);
+  assert.equal(full.total, 10002);
+  assert.equal(full.rows.length, 500);
 });

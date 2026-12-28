@@ -146,11 +146,11 @@ test("SSH setup requires consent for repair and a verified receipt for activatio
   await click("Add SSH node");
   await d.getByRole("combobox", { name: /SSH config/ }).selectOption("lab");
   await click("Connect");
-  page.once("dialog", (dialog) => dialog.dismiss());
   await click("Repair SDK");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
   expect(repairs).toBe(0);
-  page.once("dialog", (dialog) => dialog.accept());
   await click("Repair SDK");
+  await page.getByRole("button", { name: "Install SDK", exact: true }).click();
   await expect(d.getByText("Environment ready", { exact: true })).toBeVisible();
   expect(repairs).toBe(1);
   expect(activations).toBe(0);

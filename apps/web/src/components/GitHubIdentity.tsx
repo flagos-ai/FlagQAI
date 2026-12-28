@@ -910,9 +910,6 @@ export function GitHubIdentity({
         ) : (
           <>
             {accountPicker}
-            {sshOnly && (
-              <p>{t("Use gh or PAT for PRs.", "请使用 gh 或 PAT 创建 PR。")}</p>
-            )}
             <label>
               <span title={repo.branch}>{repo.branch} →</span>
               <input

@@ -252,22 +252,15 @@ export function EditorSyncBar({
               onClick={() => setReview(null)}
             />
           </header>
-          <p>
-            {review.mode === "incoming"
-              ? "Your draft is protected. Compare your current code with the Agent file before accepting or merging."
-              : change?.outcome === "undone"
-                ? "You undid this Agent change. Your previous code was restored; this comparison shows the saved proposal."
-                : change?.outcome === "kept"
-                  ? "You kept your version. This comparison shows the saved Agent proposal; your current draft is preserved."
-                  : "These changes are already in the editor. Accept to keep them, or restore your previous code. Newer edits are protected."}{" "}
-            Accepting updates the browser draft only. Running submits that exact
-            reviewed snapshot without saving disk files.
-          </p>
+          {review.mode !== "incoming" && change?.outcome === "undone" && (
+            <p role="status">{tr("Agent change undone")}</p>
+          )}
+          {review.mode !== "incoming" && change?.outcome === "kept" && (
+            <p role="status">{tr("Draft kept")}</p>
+          )}
           {(review.mode === "incoming" || review.draft !== review.incoming) && (
             <details className="fq-review-base">
-              <summary>
-                Three-way comparison · shared base, your draft, Agent proposal
-              </summary>
+              <summary>{tr("Three-way comparison")}</summary>
               <CodeDiff
                 beforeLabel="Shared base"
                 afterLabel="Your draft"

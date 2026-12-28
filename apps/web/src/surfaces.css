@@ -172,11 +172,11 @@
 
 /* Configuration is grouped by spacing and separators, not nested boxes. */
 .fq-workspace.fq-ui-controls
-  :is(.fq-execution-more, .fq-execution-advanced, .fq-settings-help) {
+  :is(.fq-execution-more, .fq-execution-advanced) {
   border-color: var(--ui-line);
 }
 .fq-workspace.fq-ui-controls
-  :is(.fq-execution-more, .fq-execution-advanced, .fq-settings-help)
+  :is(.fq-execution-more, .fq-execution-advanced)
   > summary {
   color: var(--ui-muted);
   line-height: 1.5;
@@ -380,10 +380,6 @@
   max-width: 100%;
   gap: 8px;
 }
-.fq-model-command-group + .fq-model-command-group {
-  border-left: 1px solid var(--ui-line);
-  padding-left: 8px;
-}
 .fq-workspace.fq-ui-controls .fq-model-commands button {
   display: inline-flex;
   align-items: center;
@@ -491,9 +487,6 @@
   }
   .fq-model-commands {
     gap: 4px;
-  }
-  .fq-model-command-group + .fq-model-command-group {
-    padding-left: 4px;
   }
 }
 .fq-live-activity-empty {

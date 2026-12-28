@@ -331,7 +331,7 @@ export function ModelLibrary({
         <div className="fq-library-body fq-template-library">
           <h2>{cn ? "电路模板" : "Circuit templates"}</h2>
           <div className="fq-preset-list">
-            {presets.map(([name, title, hint, hintZh, text = name], index) => (
+            {presets.map(([name, title, , , text = name], index) => (
               <button
                 key={text}
                 aria-pressed={!!candidate && prompt === text}
@@ -342,7 +342,6 @@ export function ModelLibrary({
                 </span>
                 <span>
                   {cn ? title : name}
-                  <small>{cn ? hintZh : hint}</small>
                 </span>
                 <UIIcon name="chevron" size={14} />
               </button>
@@ -407,11 +406,7 @@ export function ModelLibrary({
                 ? "未匹配到模板。请使用 Bell、GHZ 或 a*x + b，a 为 1–7，b 为 0–3。"
                 : "No matching local template. Try Bell, GHZ, or a*x + b with a from 1–7 and b from 0–3."}
             </p>
-          ) : (
-            <p>
-              Choose a supported template, then review and apply its source.
-            </p>
-          )}
+          ) : null}
           <SynthesisExamples
             programs={programs}
             dispatch={dispatch}
@@ -419,19 +414,6 @@ export function ModelLibrary({
           />
         </div>
       )}
-      <footer>
-        {tab === "project"
-          ? tr("Local project files · browser drafts retained")
-          : tab === "templates"
-            ? cn
-              ? "本地生成 · 应用前可预览源码"
-              : "Local templates · Preview before applying"
-            : libraryView === "examples"
-              ? cn
-                ? "单击预览 · 双击固定 Python 文件"
-                : "Click to preview · Double-click to pin Python"
-              : tr("Models stored locally")}
-      </footer>
     </>
   );
 }

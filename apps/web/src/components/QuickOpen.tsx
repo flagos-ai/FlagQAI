@@ -1,4 +1,6 @@
+import { documentLanguage } from "../state/document-language";
 import { useLocale } from "./Locale";
+import { projectsAPI } from "../api/projects";
 import { UIIcon } from "./UIIcon";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -8,14 +10,18 @@ import { CloseButton } from "./CloseButton";
 export function QuickOpen({
   project,
   activePath,
+  recent,
+  initialQuery = "",
   onOpen,
   onClose,
   onProject,
   error,
   workspaceBusy = false,
 }: {
-  project?: { name: string; files?: { path: string; kind?: string }[] };
+  project?: { id?: string; truncated?: boolean; name: string; documents?: {path:string;kind:string}[]; files?: { path: string; kind?: string }[] };
   activePath?: string;
+  recent?: string[];
+  initialQuery?: string;
   onOpen: (path: string) => Promise<boolean | undefined>;
   onClose: () => void;
   onProject?: () => void;
@@ -23,7 +29,7 @@ export function QuickOpen({
   workspaceBusy?: boolean;
 }) {
   const { t: tr } = useLocale();
-  const [query, setQuery] = useState(""),
+  const [query, setQuery] = useState(initialQuery),
     [index, setIndex] = useState(0),
     [busy, setBusy] = useState(false),
     [attemptedPath, setAttemptedPath] = useState<string | null>(null);
@@ -36,11 +42,23 @@ export function QuickOpen({
       alive.current = false;
     };
   }, []);
+  const [catalog, setCatalog] = useState<{path: string; kind: string}[]>();
+  const [catalogError, setCatalogError] = useState("");
+  useEffect(() => {
+    if (!project?.truncated || !project.id) return;
+    const controller = new AbortController();
+    projectsAPI.names(project.id, undefined, controller.signal).then(({paths}) => {
+      if (!controller.signal.aborted)
+        setCatalog(paths.map(path => ({path, kind: /\.fqx$/i.test(path) ? "artifact" : "source"})));
+    }).catch(e => { if (!controller.signal.aborted) setCatalogError(e.message); });
+    return () => controller.abort();
+  }, [project?.id, project?.truncated]);
+  const loading = !!project?.truncated && !catalog && !catalogError;
   const matches = useMemo(
-    () => findProjectFiles(project?.files || [], query, activePath),
-    [project?.files, query, activePath],
+    () => findProjectFiles(catalog ?? [...(project?.files ?? []), ...(project?.documents ?? [])], query, activePath, recent),
+    [catalog, project?.files, project?.documents, query, activePath, recent],
   );
-  const files = matches.slice(0, 40);
+  const files = loading ? [] : matches.slice(0, 40);
   const selected = Math.min(index, Math.max(0, files.length - 1));
   const open = async (path: string) => {
     if (lock.current || workspaceBusy) return;
@@ -123,9 +141,10 @@ export function QuickOpen({
           }
         }}
       />
+      {catalogError && <div role="alert">{catalogError}</div>}
       <small id="fq-file-match-count" role="status" className="fq-quick-count">
-        {matches.length > 40
-          ? `Showing 40 of ${matches.length} matching files · Type more to narrow the list`
+        {loading ? tr("Loading…") : matches.length > 40
+          ? `Showing 40 of ${matches.length} matching files`
           : `${matches.length} matching ${matches.length === 1 ? "file" : "files"}`}
       </small>
       <div
@@ -164,18 +183,17 @@ export function QuickOpen({
                   ? "Python"
                   : /\.qasm$/i.test(file.path)
                     ? "OpenQASM"
-                    : "Text"}
+                    : documentLanguage(file.path)?.[1] ?? "Text"}
             </small>
           </button>
         ))}
       </div>
       {!project ? (
         <div className="fq-quick-empty">
-          <p>Open a project to find and switch between its files.</p>
           <button onClick={onProject}>{tr("Open project")}</button>
         </div>
       ) : (
-        !files.length && (
+        !loading && !files.length && (
           <p className="fq-quick-empty">
             {query ? "No matching files." : "This project has no files yet."}
           </p>
@@ -198,16 +216,11 @@ export function QuickOpen({
           </button>
         </div>
       )}
-      <footer>
-        <span>
-          {busy
-            ? "Opening…"
-            : workspaceBusy
-              ? "Waiting for current project operation…"
-              : "↑ ↓ to select · Enter to open"}
-        </span>
-        <span>Esc to close</span>
-      </footer>
+      {(busy || workspaceBusy) && (
+        <footer role="status">
+          {busy ? "Opening…" : "Waiting for current project operation…"}
+        </footer>
+      )}
     </Modal>
   );
 }

@@ -1,0 +1,243 @@
+.fq-workspace.fq-ui-controls .fq-modal.fq-picker[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(570px, calc(100vw - 24px));
+  height: min(480px, calc(100dvh - 40px));
+  max-height: none;
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 16px 60px #0f172a38;
+  font-size: 13px;
+}
+.fq-workspace.fq-ui-controls .fq-picker {
+  & > header,
+  & > footer,
+  & .pick-tools,
+  & > form,
+  & .pick-warning {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+    padding: 0 16px;
+  }
+  & > header {
+    min-height: 52px;
+    border-bottom: 1px solid var(--rule);
+  }
+  & > header h2 {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-right: auto;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  &
+    :is(header, .pick-tools, .pick-scroll, .pick-warning, form)
+    button:not(.fq-icon-close) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 0;
+    height: 28px;
+    padding: 0 6px;
+    font-size: 12px;
+    border: 0;
+    border-radius: 5px;
+    box-shadow: none;
+    background: transparent;
+    color: var(--ink);
+    &:hover:not(:disabled) {
+      background: var(--wash);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--mark);
+      outline-offset: -2px;
+    }
+  }
+  & header .pick-mode:not(.fq-icon-close),
+  & .pick-warning button:not(.fq-icon-close) {
+    color: var(--mark);
+    font-weight: 550;
+  }
+  & .pick-tools {
+    padding: 6px 12px;
+    gap: 4px;
+  }
+  & .pick-tools nav {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    color: var(--quiet);
+  }
+  & .pick-tools span {
+    display: flex;
+    align-items: center;
+  }
+  & .pick-tools nav button:not(.fq-icon-close) {
+    display: block;
+    max-width: 185px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--quiet);
+    &[aria-current] {
+      color: var(--ink);
+      font-weight: 550;
+    }
+  }
+  & > form {
+    color: var(--quiet);
+    margin: 0 16px 6px;
+    gap: 8px;
+    border: 1px solid var(--rule);
+    padding: 0 8px 0 10px;
+    border-radius: 6px;
+    &:focus-within {
+      border-color: var(--mark);
+      box-shadow: 0 0 0 2px var(--tint);
+    }
+  }
+  &
+    > form
+    input:not([type="radio"]):not([type="checkbox"]):not([type="range"]) {
+    margin: 0;
+    padding: 6px 0;
+    flex: 1;
+    min-width: 0;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    outline: none;
+    color: var(--ink);
+    font-size: 13px;
+    background: transparent;
+  }
+  & .pick-scroll {
+    flex: 1;
+    overflow: auto;
+    min-height: 86px;
+    padding: 0 10px 10px;
+    overscroll-behavior: contain;
+  }
+  & .pick-scroll h3 {
+    margin: 12px 10px 5px;
+    font-size: 11px;
+    font-weight: 550;
+    color: var(--quiet);
+  }
+  & .pick-row {
+    display: flex;
+    align-items: center;
+    border-radius: 6px;
+    &:hover {
+      background: var(--wash);
+    }
+    &:has([aria-selected="true"]) {
+      background: var(--tint);
+    }
+  }
+  & .pick-scroll .pick-row button.pick-enter {
+    flex: none;
+    width: 34px;
+    color: var(--quiet);
+    &:hover:not(:disabled) {
+      background: var(--tint);
+      color: var(--mark);
+    }
+  }
+  & .pick-scroll button.pick-item:not(.fq-icon-close) {
+    justify-content: start;
+    width: 100%;
+    height: 33px;
+    padding: 0 10px;
+    gap: 10px;
+    font-size: 13px;
+    text-align: left;
+    &[aria-selected="true"],
+    &[aria-selected="true"]:hover:not(:disabled) {
+      background: transparent;
+      color: var(--mark);
+    }
+  }
+  & .pick-item span {
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  & svg {
+    flex-shrink: 0;
+  }
+  & .pick-item svg {
+    color: var(--quiet);
+  }
+  & [role="option"] svg:first-child,
+  & header h2 svg {
+    color: var(--mark);
+  }
+  & .pick-empty {
+    text-align: center;
+    padding: 24px 12px;
+    color: var(--quiet);
+    font-size: 12px;
+  }
+  & .pick-warning {
+    margin: 0;
+    padding: 8px 16px;
+    color: light-dark(#a3341d, #ffad96);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+  & .pick-warning button {
+    flex: none;
+    margin-left: auto;
+  }
+  & > footer {
+    padding: 10px 16px;
+    justify-content: flex-end;
+    border-top: 1px solid var(--rule);
+  }
+  & footer button.pick-native {
+    margin-right: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--ink);
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+    &:hover:not(:disabled) {
+      background: var(--wash);
+    }
+  }
+  @media (max-width: 480px) {
+    & > footer {
+      gap: 5px;
+      padding: 10px;
+      flex-wrap: wrap;
+    }
+    & footer button {
+      padding-inline: 8px;
+    }
+    & footer button.pick-native svg {
+      display: none;
+    }
+    & > header {
+      gap: 4px;
+      padding: 0 10px;
+    }
+    & > header h2 svg {
+      display: none;
+    }
+  }
+}

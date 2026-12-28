@@ -5,6 +5,79 @@ and scientific and quantum workflows. The optional React quantum workbench is
 source-only and separately built in `apps/web`; it is not included in the CLI
 release artifact. Desktop remains outside this release's scope.
 
+## Occam's razor
+
+Choose the simplest design that fully serves the user's task. Ask what
+would stop working if the proposed addition were left out. If there is no
+concrete answer, leave it out.
+
+- **Interaction.** Give each action one primary home. Reuse context instead
+  of asking twice. Keep frequent actions direct and reveal advanced options
+  when relevant. Keyboard shortcuts can invoke the same action.
+- **Interface.** Prefer a clear label or state change to permanent explanatory
+  text. For example, keep SSH in the environment chooser and show a restore
+  control when a remote session is parked. Preserve brand recognition,
+  accessible names, visible focus, actionable errors and necessary warnings.
+- **Implementation.** Keep one authoritative owner for each piece of state.
+  Reuse existing components and APIs where they fit. Add an abstraction,
+  dependency or configuration option only for a demonstrated need.
+- **Review.** Compare the affected workflow before and after the change.
+  Check what users must see, decide and do. Remove redundant steps and
+  obsolete code within scope. Preserve user data, consent, recovery paths
+  and scientific correctness.
+
+## Product design principles
+
+Apply these principles alongside [Occam's razor](#occams-razor) when designing
+and reviewing FlagQAI workflows, from a terminal command to the workbench.
+Start with the user's task and follow it through completion or recovery.
+
+### Dieter Rams · Ten principles of good design
+
+“Less, but better” guides what we build and what we remove.
+
+1. **Innovative.** Use a new capability when it solves a concrete problem.
+2. **Useful.** Judge a feature by the task someone can complete with it.
+3. **Aesthetic.** Use spacing, alignment and typography to make the work easy to scan.
+4. **Understandable.** Make the current project, target and next action apparent.
+5. **Unobtrusive.** Keep the user's code, circuit or results in focus.
+6. **Honest.** Distinguish simulated and hardware results, estimates and measurements, and proposed and applied edits.
+7. **Long-lasting.** Preserve familiar commands, saved work and reproducible workflows across releases.
+8. **Thorough down to the last detail.** Check long paths, empty lists, focus after closing a view and interrupted runs.
+9. **Environmentally responsible.** Reuse valid results and avoid needless polling, computation and model calls.
+10. **As little design as possible.** Remove anything users can do without while preserving safety and accessibility.
+
+Validate visual choices across languages and cultures. A convention familiar
+to one audience may be confusing to another.
+
+### Apple · Platform design principles
+
+- **Purpose.** Every feature costs time and attention. Identify what users gain and what can be left out.
+- **Agency.** Let people choose when to run, cancel, accept or undo work.
+- **Responsibility.** Make permissions, data sharing, costs and irreversible consequences clear before commitment.
+- **Familiarity.** Follow platform conventions for shortcuts, selection, navigation and dismissal.
+- **Clarity.** Use precise verbs and show the state of the affected item where the user acts.
+- **Craft.** Keep layout, focus and input behavior predictable across window sizes and input methods.
+- **Delight.** Let a responsive workflow that remembers the user's place provide the reward. Avoid decoration that delays the task.
+
+### Ben Shneiderman · Eight golden rules of interface design
+
+1. **Strive for consistency.** Keep global navigation stable. Open peer destinations such as Experiments and Changes in the workspace.
+2. **Seek universal usability.** Support keyboard access, assistive technology, localization and small displays. Offer shortcuts for frequent tasks.
+3. **Offer informative feedback.** Acknowledge actions promptly and show progress for long jobs.
+4. **Design sequences to yield closure.** End each task with a clear outcome and a reachable result or recovery action. Inline feedback often suffices.
+5. **Prevent errors.** Validate inputs before starting a run and guard destructive actions.
+6. **Permit easy reversal.** Support undo or restore where possible. Preserve drafts on cancellation.
+7. **Keep users in control.** Avoid unexpected navigation and focus changes. Let users interrupt work when supported.
+8. **Reduce short-term memory load.** Keep relevant context visible and carry selections forward within the task.
+
+### Interaction review
+
+Walk through the changed task with a keyboard as well as the usual input
+method. Check what happens on success, failure, cancellation and return
+where applicable. Verify that users can tell what changed, what was saved
+and how to continue. Record the relevant observations in the pull request.
+
 ## Development
 
 Use Node.js 24+ and pnpm 11.26.0. From the repository root:

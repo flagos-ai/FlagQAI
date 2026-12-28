@@ -1,3 +1,4 @@
+import { readLayout } from "./editor-layout.ts";
 import type {
   ProgramSnapshot,
   QuantumJob,
@@ -15,6 +16,7 @@ const fields = [
   "activeLibraryTab",
   "previewTab",
   "tabOrder",
+  "editorLayout",
   "languageDrafts",
   "language",
   "source",
@@ -33,7 +35,7 @@ const fields = [
   "zoom",
 ] as const;
 type View = Pick<WorkspaceState, (typeof fields)[number]>;
-export type ProjectSession = { id: string; view: View };
+export type ProjectSession = { id: string; view: View; agentOpen?: boolean };
 
 function view(state: View): View {
   return Object.fromEntries(fields.map((key) => [key, state[key]])) as View;
@@ -56,8 +58,10 @@ export function storedSessions(sessions?: ProjectSession[]) {
     return [
       {
         id,
+        agentOpen: typeof item.agentOpen === "boolean" ? item.agentOpen : undefined,
         view: {
           ...view(saved),
+          editorLayout: readLayout(saved.editorLayout),
           undo: [],
           projectTabs: tabs
             .filter(
@@ -84,8 +88,8 @@ export function switchProject(
   if (!state.project || state.project.id === project.id)
     return { ...state, project };
   const sessions = state.projectSessions ?? [];
-  const saved = sessions.find((item) => item.id === project.id)?.view;
-  const restored = saved ?? {
+  const saved = sessions.find((item) => item.id === project.id);
+  const restored = saved?.view ?? {
     name: "Untitled",
     language: "python",
     source: "",
@@ -101,8 +105,9 @@ export function switchProject(
     ...state,
     ...view(restored),
     project,
+    agentOpen: saved?.agentOpen ?? state.agentOpen,
     projectSessions: [
-      { id: state.project.id, view: view(state) },
+      { id: state.project.id, view: view(state), agentOpen: state.agentOpen },
       ...sessions.filter(
         (item) => item.id !== project.id && item.id !== state.project!.id,
       ),

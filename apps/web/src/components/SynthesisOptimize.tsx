@@ -522,20 +522,8 @@ export function SynthesisOptimize({
       ) : !result || !metrics ? (
         <>
           {progress && <p role="status">{progress}</p>}
-          <p>
-            {cn
-              ? "先综合当前程序，获取逐行开销。"
-              : "Compile the current program to measure its resource costs."}
-          </p>
           {settings.input === "polynomial" && backends.length > 0 && (
             <div>
-              <p>
-                {cn
-                  ? "快速优化会综合基线、发送函数和开销给"
-                  : "Quick Optimize builds the baseline, shares the function and costs with"}{" "}
-                {backend.toUpperCase()} ·{" "}
-                {cn ? "1 次请求，最多 3 次综合" : "1 request, up to 3 builds"}
-              </p>
               {waiting ? (
                 <button onClick={() => task.current?.abort()}>
                   {cn ? "停止" : "Stop"}
@@ -717,11 +705,6 @@ export function SynthesisOptimize({
                             ? "build"
                             : "builds"}
                       </div>
-                      <small>
-                        {cn
-                          ? "连续两轮无改善或重复时停止。"
-                          : "Stops on a repeat or two rounds without improvement."}
-                      </small>
                     </>
                   ) : (
                     <div className="fq-opt-caption">
@@ -748,6 +731,7 @@ export function SynthesisOptimize({
                         !backends.length ||
                         (advanced && !goal.trim())
                       }
+                      title={cn ? "向 Agent 发送函数、目标和实测开销" : "Shares function, goal and costs with the Agent"}
                       onClick={() => void start(true, !advanced)}
                     >
                       {advanced
@@ -770,13 +754,9 @@ export function SynthesisOptimize({
                       {cn ? "手动修改" : "Edit candidate"}
                     </button>
                   )}
-                  <small>
-                    {!backends.length &&
-                      (cn ? "Agent 暂不可用。" : "Agent unavailable. ")}
-                    {cn
-                      ? "发送函数、目标和实测开销。"
-                      : "Shares function, goal and costs with the selected agent."}
-                  </small>
+                  {!backends.length && (
+                    <small role="status">{cn ? "Agent 暂不可用" : "Agent unavailable"}</small>
+                  )}
                 </div>
                 <div className="fq-opt-center">
                   {outcome && (

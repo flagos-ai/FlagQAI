@@ -182,26 +182,7 @@ export function OptimizationControls({
           </div>
           {invalid(o) ? (
             <small role="alert">{invalid(o)}</small>
-          ) : j ? (
-            <small>
-              Describe how {j.axes.map((a) => a.name).join(", ")} affect one
-              score.{" "}
-              {
-                {
-                  grid: "Up to 16 samples per round.",
-                  random: "9 samples per round.",
-                  spsa: "3 samples per round.",
-                  cobyla:
-                    "1 sample per round. Requires SciPy. Choose 8–10 rounds.",
-                }[j.method]
-              }
-            </small>
-          ) : (
-            <small>
-              Describe one variable θ and its score. Scan up to 9 points, then
-              refine near the best. Stop at target, plateau or budget.
-            </small>
-          )}
+          ) : null}
         </>
       )}
     </>

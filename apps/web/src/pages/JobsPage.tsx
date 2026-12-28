@@ -46,18 +46,19 @@ export function JobsPage({
   dispatch,
   openExperiments,
   historyHost,
-}: Props & { openExperiments: () => void; historyHost: HTMLDivElement|null }) {
+  onSelectJob,
+}: Props & { onSelectJob: () => void; openExperiments: () => void; historyHost: HTMLDivElement|null }) {
   const { t: tr, chinese } = useLocale();
   const [revision, refresh] = useState(0);
   if (state.jobSource === "python" || state.jobSource === "hardware") {
     if (!historyHost) return null;
     return state.jobSource === "python" ? (
       <div className="fq-python-history">
-        <ExperimentCenter onRefresh={() => refresh(n => n + 1)} dispatch={dispatch} revision={revision} historyHost={historyHost} />
+        <ExperimentCenter onRefresh={() => refresh(n => n + 1)} dispatch={dispatch} revision={revision} historyHost={historyHost} onSelectJob={onSelectJob} />
       </div>
     ) : (
       <div className="fq-hardware-history">
-        <QuafuExecution historyHost={historyHost} />
+        <QuafuExecution historyHost={historyHost} onSelectJob={onSelectJob} />
       </div>
     );
   }
@@ -100,12 +101,7 @@ export function JobsPage({
             />
           ))}
         </svg>
-        <h2>{tr("Your results, in one place")}</h2>
-        <p>
-          {chinese
-            ? "运行模型查看结果，或在实验中查找已保存的记录。"
-            : "Run a model to see its results or browse saved experiments."}
-        </p>
+        <h2>{tr("No circuit jobs yet")}</h2>
         <div>
           <button
             className="primary"
@@ -151,6 +147,7 @@ function JobResults({
   }, [legacySamples, original.id]);
   const job = legacySamples ? (upgraded ?? original) : original;
   const id = useId();
+  const [pinned, pin] = useState<string>();
   const [tab, setTab] = useState("results");
   const { view: preferences, update } = useJobView(job);
   const {
@@ -162,6 +159,7 @@ function JobResults({
     batch: batchIndex,
     query,
   } = preferences;
+  useEffect(() => pin(undefined), [job.id, measurementIndex, batchIndex, page, sort, view, tab]);
   const setCounts = (value: boolean) => update("counts", value);
   const setView = (value: "chart" | "table") => update("view", value);
   const setSort = (value: "probability" | "state") => update("sort", value);
@@ -409,9 +407,6 @@ function JobResults({
                       ? tr("Waiting to run")
                       : tr("Execution in progress")}
                   </h2>
-                  <p>
-                    {tr("You can switch pages. The result will appear here when it is ready.")}
-                  </p>
                 </div>
               ) : (
                 <>
@@ -596,6 +591,11 @@ function JobResults({
                                 <div className="fq-job-bar-slot" key={bits}>
                                   <button
                                     className="fq-job-bar"
+                                    aria-pressed={pinned === bits}
+                                    onClick={() => pin(pinned === bits ? undefined : bits)}
+                                    onKeyDown={(event) => {
+                                      if (event.key === "Escape") pin(undefined);
+                                    }}
                                     style={{
                                       height: `${(count / total) * 100}%`,
                                     }}
@@ -694,16 +694,6 @@ function JobResults({
                             ? `Qubit order: [${measurement.qubits.join(", ")}]`
                             : "Bit order: q0 first"}
                         </span>
-                        <details>
-                          <summary>How to read</summary>
-                          <p>
-                            {measurement?.kind === "sample"
-                              ? "Counts are aggregated from the complete saved shots."
-                              : "Keys are shown as saved; integer keys are labeled."}
-                            Probabilities use all recorded counts, including
-                            states outside the current filter or page.
-                          </p>
-                        </details>
                       </div>
                     </section>
                   ) : job.experiment?.state != null ||
@@ -831,7 +821,6 @@ function JobResults({
         <details className="fq-job-details fq-job-provenance">
           <summary aria-label="Run details and provenance">
             Run details & provenance{" "}
-            <span>Configuration, source version and original file</span>
           </summary>
           <div>
             {job.experiment && <ExperimentDetails info={job.experiment} />}

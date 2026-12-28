@@ -1,3 +1,4 @@
+import { useDecision } from "./DecisionDialog";
 import { RunContext, type RunBackend } from "./RunContext";
 import { SynthesisRunSetup } from "./SynthesisRunSetup";
 import { SynthesisOptimize } from "./SynthesisOptimize";
@@ -67,6 +68,7 @@ export function SynthesisStudio({
   inspectGate: (id: string, index: number) => void;
 }) {
   const { chinese: cn } = useLocale();
+  const { ask, decision } = useDecision();
   const { settings, input, draft, edit } = studio;
   const { body, name, source } = input;
   const batch = useExploration(studio, state, py, blocked);
@@ -467,6 +469,7 @@ export function SynthesisStudio({
       className="fq-synthesis fq-synthesis-compact fq-studio"
       aria-label="Synthesis workspace"
     >
+      {decision}
       <div
         className="fq-synthesis-content fq-studio-center"
         data-compact="true"
@@ -484,29 +487,53 @@ export function SynthesisStudio({
               {draft && (
                 <>
                   <button
-                    aria-label="Rename program"
+                    aria-label={cn ? "重命名程序" : "Rename program"}
                     disabled={pending}
-                    title="Rename program"
-                    onClick={() =>
-                      studio.rename(
-                        window.prompt(cn ? "程序名" : "Program name", name) ||
-                          "",
-                      )
-                    }
+                    title={cn ? "重命名程序" : "Rename program"}
+                    onClick={async () => {
+                      const next = await ask({
+                        title: cn ? "重命名程序" : "Rename program",
+                        message: "",
+                        action: cn ? "重命名" : "Rename",
+                        field: {
+                          label: cn ? "程序名" : "Program name",
+                          value: name,
+                          validate: (value) =>
+                            !value
+                              ? cn
+                                ? "请输入程序名。"
+                                : "Enter a program name."
+                              : studio.drafts.some(
+                                    (d) =>
+                                      d.id !== draft.id && d.name === value,
+                                  )
+                                ? cn
+                                  ? "已有同名程序。"
+                                  : "A program already uses this name."
+                                : "",
+                        },
+                      });
+                      if (next) studio.rename(next);
+                    }}
                   >
                     <UIIcon name="edit" size={14} />
                   </button>
                   <button
-                    aria-label="Delete program"
+                    aria-label={cn ? "删除程序" : "Delete program"}
                     disabled={pending}
-                    title="Delete program"
-                    onClick={() => {
+                    title={cn ? "删除程序" : "Delete program"}
+                    onClick={async () => {
                       if (
-                        window.confirm(
-                          (cn ? "删除本地程序 " : "Delete local program ") +
-                            name +
-                            "?",
-                        )
+                        await ask({
+                          title: cn ? "删除程序？" : "Delete program?",
+                          message: cn
+                            ? "将永久删除本地程序「" + name + "」。"
+                            : "The local program “" +
+                              name +
+                              "” will be permanently deleted.",
+                          action: cn ? "删除" : "Delete",
+                          danger: true,
+                        })
                       )
                         studio.remove();
                     }}
@@ -719,9 +746,6 @@ export function SynthesisStudio({
                   {cn ? "个门" : "gates"}
                 </span>
               )}
-              <small>
-                {cn ? "点击源码行或门定位" : "Select a line or gate to trace"}
-              </small>
             </div>
           )}
           <div className="fq-link-stage" data-split={linked}>
@@ -1067,11 +1091,6 @@ export function SynthesisStudio({
                       <UIIcon name="circuit" size={18} />
                       <strong>{cn ? "综合计划" : "Synthesis plan"}</strong>
                     </div>
-                    <p>
-                      {cn
-                        ? "综合后，这里将显示电路。"
-                        : "Synthesize to preview the circuit here."}
-                    </p>
                     <CodeExample
                       title={cn ? "生成的 SDK 调用" : "Generated SDK call"}
                       code={source.slice(
@@ -1080,13 +1099,6 @@ export function SynthesisStudio({
                       language="python"
                     />
                   </div>
-                )}
-                {tab === "report" && !result && (
-                  <p>
-                    {cn
-                      ? "综合后查看资源报告。"
-                      : "Synthesize this program to see its resource report."}
-                  </p>
                 )}
                 {tab === "circuit" && circuit && (
                   <CircuitPreview

@@ -214,11 +214,6 @@ export function SynthesisDiff({
           );
         })}
       </div>
-      <p>
-        {cn
-          ? "橙色标出物理编号变化和同一序号的门差异。门序列插入或删除会影响后续位置。"
-          : "Amber marks changed site numbers and gates at the same sequence index. Insertions can shift later gates."}
-      </p>
     </section>
   );
 }

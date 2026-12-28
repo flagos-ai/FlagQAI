@@ -40,7 +40,14 @@ test("navigation stays reachable in short viewports and preserves drafts", async
       await expect(button).toHaveAttribute("aria-current", "page");
       await expect(rail.locator('[aria-current="page"]')).toHaveCount(1);
     }
-    const guide = rail.getByRole("button", { name: "Learn more", exact: true });
+    const settings = page.getByRole("button", {
+      name: "Workspace settings",
+      exact: true,
+    });
+    await settings.press("Enter");
+    const guide = page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Quick start", exact: true });
     await guide.focus();
     await expect(guide).toBeInViewport();
     await guide.press("Enter");
@@ -78,8 +85,6 @@ test("navigation uses workflow order and finds legacy destinations in the palett
     "Jobs",
     "Experiments",
     "Agent",
-    "Workspace",
-    "Learn more",
   ]);
   await rail.getByRole("button", { name: "Collapse navigation" }).click();
   for (const [query, label, hash] of [
@@ -145,20 +150,35 @@ test("navigation keeps the command palette anchored across pages and docked Agen
   await page.goto("/#model");
   const button = (name) => page.getByRole("button", { name, exact: true });
   const palette = page.locator(".fq-command-launch");
+  const toggles = page.locator(".fq-header .fq-panel-switches button");
   const geometry = () =>
-    palette.evaluate((el) => {
-      const { x, y, width, height } = el.getBoundingClientRect();
-      return [x, y, width, height].map(Math.round);
-    });
+    page
+      .locator(
+        ".fq-header .fq-command-launch, .fq-header .fq-panel-switches button, .fq-header .fq-compute-trigger, .fq-header .fq-theme-button",
+      )
+      .evaluateAll((items) =>
+        items.map((el) => {
+          const { x, y, width, height } = el.getBoundingClientRect();
+          return [x, y, width, height].map(Math.round);
+        }),
+      );
   for (const width of [1440, 1024, 800, 720]) {
     await page.setViewportSize({ width, height: 650 });
     await button("Editor").click();
     await expect(palette.locator("span")).toBeVisible();
+    await expect(toggles).toHaveCount(2);
+    for (const toggle of await toggles.all()) {
+      if (width > 720) await expect(toggle).toBeVisible();
+      else await expect(toggle).toBeHidden();
+      await expect(toggle).toBeEnabled();
+    }
     const initial = await geometry();
     for (const name of ["Synthesis", "Circuits", "Jobs"]) {
       await button(name).click();
       await expect(button(name)).toHaveAttribute("aria-current", "page");
       expect(await geometry()).toEqual(initial);
+      for (const toggle of await toggles.all())
+        await expect(toggle).toBeDisabled();
       if (name === "Synthesis") {
         await expect(
           page.locator(".fq-app > .fq-sidebar:not(.fq-agent-right)"),
@@ -187,5 +207,9 @@ test("navigation keeps the command palette anchored across pages and docked Agen
     await expect(page.locator(".fq-agent-header")).toHaveCSS("height", "44px");
     expect(await geometry()).toEqual(initial);
     await button("FlagQAI Agent").click();
+    await button("Editor").click();
+    expect(await geometry()).toEqual(initial);
+    for (const toggle of await toggles.all())
+      await expect(toggle).toBeEnabled();
   }
 });

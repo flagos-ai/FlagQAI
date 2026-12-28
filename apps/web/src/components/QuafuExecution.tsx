@@ -47,10 +47,12 @@ export function QuafuExecution({
   setWorking,
   qasm = "",
   historyHost,
+  onSelectJob,
 }:
-  | { historyHost: HTMLDivElement; qasm?: never; setWorking?: never }
+  | { historyHost: HTMLDivElement; onSelectJob?: () => void; qasm?: never; setWorking?: never }
   | {
       historyHost?: never;
+      onSelectJob?: never;
       setWorking: (value: boolean) => void;
       qasm: string;
     }) {
@@ -319,8 +321,8 @@ export function QuafuExecution({
             {!connected.jobs.length && (
               <p>
                 {t(
-                  "No saved jobs for this account. Enter a job ID to look it up.",
-                  "该账号暂无已保存的任务，可输入任务编号查询。",
+                  "No saved jobs for this account.",
+                  "该账号暂无已保存的任务。",
                 )}
               </p>
             )}
@@ -330,6 +332,7 @@ export function QuafuExecution({
                 aria-current={job === receipt.job}
                 onClick={() => {
                   setJob(receipt.job);
+                  onSelectJob?.();
                   show(undefined);
                   fail("");
                 }}
@@ -367,8 +370,8 @@ export function QuafuExecution({
             <>
               <br />
               {t(
-                "No devices returned. You can still retrieve a job.",
-                "未获取到芯片，仍可查询历史任务。",
+                "No devices returned.",
+                "未获取到芯片。",
               )}
             </>
           )}
@@ -478,12 +481,6 @@ export function QuafuExecution({
         <div className="fq-hardware-empty">
           <UIIcon name="circuit" size={28} />
           <h2>{t("QUAFU job history", "QUAFU 任务历史")}</h2>
-          <p>
-            {t(
-              "Load accounts, then choose an account to retrieve up to 25 recent jobs saved on this workspace. You can also look up a job by ID.",
-              "加载账号后，选择一个账号，查看本工作区最近保存的 25 条任务。也可以输入任务编号查询。",
-            )}
-          </p>
         </div>
       )}
 
@@ -499,12 +496,6 @@ export function QuafuExecution({
             {historyHost && !result && (
               <div className="fq-hardware-empty">
                 <h2>{t("Look up job", "查询任务")}</h2>
-                <p>
-                  {t(
-                    "Choose a saved job or enter its ID, then check status and results.",
-                    "选择历史任务或输入任务编号，再查询状态和结果。",
-                  )}
-                </p>
               </div>
             )}
             {result && (

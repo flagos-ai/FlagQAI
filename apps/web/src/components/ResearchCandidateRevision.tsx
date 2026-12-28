@@ -144,7 +144,6 @@ export function ResearchCandidateRevision({
       onToggle={(event) => setExpanded(event.currentTarget.open)}
     >
       <summary>Continue with a new revision</summary>
-      <p>Replace one uniquely matching text region and save it for review.</p>
       <form
         onSubmit={(event) => {
           event.preventDefault();

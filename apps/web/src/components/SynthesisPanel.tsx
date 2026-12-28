@@ -117,10 +117,6 @@ export function SynthesisPanel({
           <h2>{cn ? "验证示例" : "Verification examples"}</h2>
           <details className="fq-synth-evidence">
             <summary>Verify synthesis across constraints</summary>
-            <p>
-              Generate and compare two circuits for the same arithmetic model
-              with different topology and objective settings.
-            </p>
             <button
               onClick={() =>
                 dispatch({
@@ -139,10 +135,6 @@ export function SynthesisPanel({
           </details>
           <details className="fq-synth-evidence">
             <summary>Verify a compiler optimization</summary>
-            <p>
-              Run the saved baseline and candidate checks, then compare their
-              recorded resources.
-            </p>
             <button
               onClick={() =>
                 dispatch({
@@ -370,8 +362,8 @@ export function Constraints({
       {!settings.chip && line && settings.fabric === "custom" && (
         <label className="fq-hw-field">
           {cn
-            ? "无向连接 · 只使用从 0 开始的前 N 个比特"
-            : "Undirected links · first N device qubits used"}
+            ? "设备连接"
+            : "Device edges"}
           <input
             aria-label="Device edges"
             maxLength={750}

@@ -66,11 +66,6 @@ export function OptimizationHistory({
     plan = plans[index];
   return (
     <div className="fq-opt-archive">
-      <p>
-        {cn
-          ? "历史记录保存在本浏览器中。恢复会新建副本，保留当前草稿。"
-          : "Saved in this browser. Restoring creates a copy and keeps your current draft."}
-      </p>
       {failed && (
         <p role="alert">
           {cn ? "无法读取历史记录。" : "Could not load saved results."}

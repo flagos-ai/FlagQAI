@@ -59,6 +59,7 @@ test("SSH sync retries reads only, restores layout and protects edited tabs", as
   const wake = () =>
     page.evaluate(() => window.dispatchEvent(new Event("online")));
   await page.goto("/#model");
+  await page.getByRole("button", {name:"Choose compute environment"}).click();
   await button("Remote development").click();
   await page.getByLabel("Remote directory").fill("/lab");
   await button("Open folder").click();

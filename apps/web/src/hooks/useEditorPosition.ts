@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import {
+  type EditorPosition,
   editorPosition,
   readPositions,
   rememberPosition,
@@ -7,12 +8,9 @@ import {
 export function useEditorPosition(
   key: string,
   editor: React.RefObject<HTMLTextAreaElement | null>,
-  onRestore: (view: {
-    top: number;
-    left: number;
-    start: number;
-    end: number;
-  }) => void,
+  basic: boolean,
+  onRestore: (view: EditorPosition) => void,
+  paired = false,
 ) {
   const cache = useRef<ReturnType<typeof readPositions> | undefined>(undefined);
   if (!cache.current) {
@@ -23,46 +21,54 @@ export function useEditorPosition(
     }
   }
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const dirty = useRef(new Set<string>());
   const flush = () => {
     clearTimeout(timer.current);
+    if (!dirty.current.size) return;
     try {
+      let merged = readPositions(localStorage);
+      for (const id of dirty.current) {
+        const position = cache.current![id];
+        if (position) merged = rememberPosition(merged, id, position);
+      }
       localStorage.setItem(
         "fq-editor-positions-v1",
-        JSON.stringify(cache.current),
+        JSON.stringify(merged),
       );
+      dirty.current.clear();
     } catch {
       /* Position recovery remains available in memory. */
     }
   };
-  const capture = (element: HTMLTextAreaElement) => {
-    cache.current = rememberPosition(
-      cache.current!,
-      key,
-      editorPosition(
-        {
-          start: element.selectionStart,
-          end: element.selectionEnd,
-          direction: element.selectionDirection,
-          top: element.scrollTop,
-          left: element.scrollLeft,
-        },
-        element.value.length,
-      ),
-    );
+  const read = (length: number) => editorPosition(cache.current![key], length);
+  const rememberOther = (id: string, view: EditorPosition) => {
+    cache.current = rememberPosition(cache.current!, id, view);
+    dirty.current.add(id);
     clearTimeout(timer.current);
     timer.current = setTimeout(flush, 100);
   };
+  const remember = (view: EditorPosition) => rememberOther(key, view);
+  const capture = (element: HTMLTextAreaElement) => {
+    if (!basic) return;
+    remember({
+      start: element.selectionStart,
+      end: element.selectionEnd,
+      direction: element.selectionDirection,
+      top: element.scrollTop,
+      left: element.scrollLeft,
+    });
+  };
   useLayoutEffect(() => {
-    const element = editor.current;
+    const element = basic && editor.current;
     if (element) {
-      const view = editorPosition(cache.current![key], element.value.length);
+      const view = read(element.value.length);
       element.setSelectionRange(view.start, view.end, view.direction);
       element.scrollTop = view.top;
       element.scrollLeft = view.left;
       onRestore({ ...view, top: element.scrollTop, left: element.scrollLeft });
     }
     return flush;
-  }, [key]);
+  }, [key, basic, paired]);
   useLayoutEffect(() => {
     window.addEventListener("pagehide", flush);
     return () => {
@@ -70,5 +76,8 @@ export function useEditorPosition(
       flush();
     };
   }, []);
-  return capture;
+  return { capture, read, remember,
+    readOther: (id: string, length: number) => editorPosition(cache.current![id], length),
+    rememberOther,
+  };
 }

@@ -175,12 +175,24 @@ test("Agent task repairs an invalid proposal, reviews and undoes across clients"
       await expect(panel.getByPlaceholder("tests/check.py")).toHaveValue(
         "check_x.py",
       );
-      await expect(panel.getByPlaceholder(/Implement Max/)).toHaveValue(
-        /AssertionError: wrong x/,
-      );
+      await expect(
+        panel.getByRole("textbox", { name: "Task", exact: true }),
+      ).toHaveValue(/AssertionError: wrong x/);
     } else await btn("Project task").click();
+    if (!run) {
+      const checks = panel.getByRole("checkbox");
+      await checks.check();
+      await expect(
+        panel.getByRole("combobox", { name: "Verification" }),
+      ).toBeVisible();
+      await expect(panel.locator(".fq-task-form small")).toHaveCount(0);
+      await expect(panel).not.toContainText("Up to three repairs");
+      await panel.screenshot({ path: test.info().outputPath("checks.png") });
+      await checks.uncheck();
+      await panel.screenshot({ path: test.info().outputPath("empty.png") });
+    }
     await panel
-      .getByPlaceholder(/Implement Max/)
+      .getByRole("textbox", { name: "Task", exact: true })
       .fill("Set x to 42 and verify");
     await panel
       .getByRole("combobox", { name: "Task Agent" })
@@ -190,6 +202,11 @@ test("Agent task repairs an invalid proposal, reviews and undoes across clients"
       await panel.getByRole("checkbox").check();
       await panel.getByPlaceholder("tests/check.py").fill("verify.py");
     }
+    await expect(panel.locator(".fq-task-form small")).toHaveCount(0);
+    await expect(panel).not.toContainText("The selected Agent receives");
+    await expect(
+      panel.getByRole("textbox", { name: "Task", exact: true }),
+    ).not.toHaveAttribute("placeholder");
     await panel.screenshot({ path: test.info().outputPath("form.png") });
     await btn(run ? "Start and run" : "Start task").click();
     await expect(panel.locator(".te-live")).toContainText("x =");
