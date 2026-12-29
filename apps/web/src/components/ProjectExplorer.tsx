@@ -567,11 +567,7 @@ export function ProjectExplorer({
             <button
               aria-label={cn ? "新建文件" : "New file"}
               ref={newFileButton}
-              title={
-                cn
-                  ? "新建 Python 或 OpenQASM 文件"
-                  : "New Python or OpenQASM file"
-              }
+              title={cn ? "新建文件" : "New file"}
               aria-expanded={creating && !directory}
               onClick={() => creating && !directory ? setCreating(false) : beginCreate("", false)}
             >

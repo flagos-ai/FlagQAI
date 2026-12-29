@@ -281,7 +281,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
   };
   const openProjectFile = async (path: string, preview = false) => {
     setTaskHidden(true);
-    let text = documents.has(path) || (isTextDocument(path));
+    let text = documents.has(path) || isTextDocument(path);
     const opened = text
       ? await projectWorkspace.openDocument(() => documents.open(path))
       : await projectWorkspace.openFile(path, preview, () => { text = true; });

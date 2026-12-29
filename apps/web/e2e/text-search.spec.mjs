@@ -148,6 +148,11 @@ test("text file lifecycle and mixed regex replacement with undo", async ({
   await page.getByLabel("New project file", { exact: true }).fill("notes.md");
   await b("Create project file").click();
   await expect(pane.locator(".fq-document-bar")).toContainText("notes.md");
+  await b("Open notes.md").press("ControlOrMeta+z");
+  await expect(b("Open notes.md")).toHaveCount(0);
+  await b("Deleted files").click();
+  await b("Restore").click();
+  await b("Open notes.md").click();
   await b("Open notes.md").press("F2");
   await page.getByLabel("Rename file").fill("guide.md");
   await page.getByLabel("Rename file").press("Enter");

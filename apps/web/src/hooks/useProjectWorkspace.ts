@@ -315,14 +315,19 @@ export function useProjectWorkspace(
     perform(async () => {
       const project = latest.current.project;
       if (!project) return;
-      if (isTextDocument(path)) {
-        const file = await projectsAPI.createDocument(project.id, path, "");
-        await documents.open(path, file);
-      } else {
-        const file = await projectsAPI.save(project.id, path, "");
-        dispatch({ type: "project-open-file", project, file });
+      const text = isTextDocument(path);
+      const create = text ? projectsAPI.createDocument : projectsAPI.save;
+      const file = await create(project.id, path, "");
+      if (latest.current.project?.id !== project.id) return;
+      rememberFiles(project, [
+        { action: "trash", path, expected_revision: file.revision },
+      ]);
+      try {
+        if (text) await documents.open(path, file);
+        else dispatch({ type: "project-open-file", project, file });
+      } finally {
+        await refreshFiles(project.id);
       }
-      await refreshFiles(project.id);
     }, report);
   type CopiedFile = { path: string; revision: string; source?: string };
   const [clipboard, copy] = useState<{ id: string; files: CopiedFile[] }>();
