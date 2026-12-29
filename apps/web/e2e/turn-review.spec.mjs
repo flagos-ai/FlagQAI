@@ -373,12 +373,17 @@ for (const scenario of ["dsh", "codex", "missing checkpoint", "restored checkpoi
       expect(sent[0].text).toContain("test_cost.py");
       expect(sent[0].text).toContain("print(build(1))");
       expect(sent[0].text).toContain("code/solver.py");
-      await expect(panel.locator(".turn-impact")).toContainText(
-        "Signature changed",
-      );
-      await expect(panel.locator(".turn-impact")).toContainText(
-        "test_cost.py:2",
-      );
+      if (scenario !== "codex") {
+        // The codex scenario deliberately exceeds the bounded tree. A
+        // truncated project only indexes open files, so cross-file impact is
+        // not expected there.
+        await expect(panel.locator(".turn-impact")).toContainText(
+          "Signature changed",
+        );
+        await expect(panel.locator(".turn-impact")).toContainText(
+          "test_cost.py:2",
+        );
+      }
       await expect(panel.getByText("New · more.qasm")).toBeVisible();
       await expect(button("Changes")).toHaveAttribute("aria-current", "page");
       await expect(editor).toBeHidden();
