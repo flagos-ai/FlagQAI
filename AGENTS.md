@@ -14,7 +14,9 @@ including accessibility, recovery and permission boundaries.
 
 For user-facing changes, apply the [FlagQAI product design principles](CONTRIBUTING.md#product-design-principles)
 adapted from Dieter Rams, Apple and Ben Shneiderman. Follow the
-[interaction review](CONTRIBUTING.md#interaction-review) before handoff.
+[interaction review](CONTRIBUTING.md#interaction-review) before handoff. Apply the [desktop application quality bar](CONTRIBUTING.md#desktop-application-quality-bar)
+to every workbench change, including secondary surfaces and failure states.
+Report what was verified in the browser and what still needs native testing.
 
 Preserve the imported dsh-TUI and dsh-std copyright and license notices. Do
 not import portrait/animation assets until redistribution rights are verified.

@@ -8,7 +8,13 @@ simplification could not meet the need. -->
 
 <!-- List the checks performed. For interaction changes, compare the steps
 before and after using the interaction review in CONTRIBUTING.md. Report
-keyboard access, outcome feedback, cancellation and recovery as applicable. -->
+keyboard access, outcome feedback, cancellation and recovery as applicable.
+
+For workbench changes, follow the desktop application quality bar in
+CONTRIBUTING.md. Include the secondary surfaces exercised, desktop and
+constrained layouts, relevant input and accessibility settings, and evidence
+of recovery with user work intact. Distinguish browser checks from native
+verification and state any untested scenarios. -->
 
 ## Distribution boundary
 

@@ -129,3 +129,30 @@ test("stale Python output stops polling and can be dismissed without changing hi
   await expect(field).toHaveValue("# preserved draft");
   expect(requests).toEqual(["GET", "GET", "GET"]);
 });
+
+test.describe("desktop display preferences", () => {
+  test.use({ deviceScaleFactor: 2, reducedMotion: "reduce", forcedColors: "active" });
+
+  test("editor tools remain reachable without animation in a short window", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto("/#model");
+    const tools = page.getByRole("button", { name: "Editor tools", exact: true });
+    const panel = page.locator(".fq-editor-tools .fq-toolbar-menu-items");
+    await tools.press("ArrowDown");
+    await expect(panel).toBeVisible();
+    await expect(panel).toHaveCSS("animation-name", "none");
+    for (const width of [1280, 750]) {
+      await page.setViewportSize({ width, height: 540 });
+      await expect(panel).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press("End");
+      const focused = panel.locator("button:focus-visible");
+      await expect(focused).toBeInViewport({ ratio: 1 });
+      await expect(focused).toHaveAccessibleName(/\S/);
+      await page.keyboard.press("Home");
+      await expect(focused).toBeInViewport({ ratio: 1 });
+    }
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await expect(tools).toBeFocused();
+  });
+});
