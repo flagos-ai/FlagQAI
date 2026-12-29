@@ -1,6 +1,9 @@
+import { readOptions } from "./state/editor-assist";
+import { TextSearch } from "./components/TextSearch";
+import type {SearchDoc, SearchRequest} from "./components/WorkspaceSearch";
 import { useDocuments, DocumentContext } from "./hooks/useDocuments";
 import { DocumentEditor } from "./components/DocumentEditor";
-import { documentLanguage } from "./state/document-language";
+import { isTextDocument } from "./state/document-language";
 import { destinations } from "./state/navigation";
 import { RunConfiguration } from "./components/RunConfiguration";
 import {TurnChanges} from "./components/TurnChanges";
@@ -278,7 +281,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
   };
   const openProjectFile = async (path: string, preview = false) => {
     setTaskHidden(true);
-    let text = documents.has(path) || (!!documentLanguage(path) && !/\.(py|qasm)$/i.test(path));
+    let text = documents.has(path) || (isTextDocument(path));
     const opened = text
       ? await projectWorkspace.openDocument(() => documents.open(path))
       : await projectWorkspace.openFile(path, preview, () => { text = true; });
@@ -296,7 +299,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
   const createProjectFile: typeof projectWorkspace.createFile = async (...args) => {
     const created = await projectWorkspace.createFile(...args);
     if (created) {
-      documents.activate();
+      if(!isTextDocument(args[0])) documents.activate();
       setCompactHidden(true);
       setTaskHidden(true);
       setNotebookEditor((value) => ({ ...value, active: false }));
@@ -349,7 +352,9 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
   const [editorFocus, setEditorFocus] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [palette, setPalette] = useState(false);
-  const [monaco, setMonaco] = usePreference("fq-monaco");
+  const [editorOptions,setEditorOptions]=useState(readOptions);
+  const [monaco, setMonaco, editorChosen] = usePreference("fq-monaco");
+  const documentMonaco = !editorChosen || monaco;
   const [panelCollapsed, collapsePanel] = usePreference("fq-bottom-collapsed", false, state.project?.id);
   const [bottom, selectBottom] = useState<"Output" | "Terminal" | "Problems">(
     "Output",
@@ -437,6 +442,20 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     if (!state.agentOpen) setExpanded(false);
     else setEditorFocus(false);
   }, [state.agentOpen]);
+  const [textSearch,showTextSearch]=useState<SearchRequest>();
+  const [textHit,setTextHit]=useState<{doc:SearchDoc; start:number; length:number}>();
+  const revealSearch=(query:string)=>{
+    setExpanded(false);
+    if(layoutWidth<=1080 && state.agentOpen) dispatch({type:"agent",open:false});
+    setCompactHidden(false);
+    if(!narrow) setLocalHidden(false);
+    showTextSearch({mode:"Text",query});
+  };
+  const closeSearch=()=>{
+    showTextSearch(undefined);
+    if(narrow) setCompactHidden(true);
+  };
+  useEffect(()=>{showTextSearch(undefined);setTextHit(undefined)},[state.project?.id,state.page]);
   const [quickOpen, setQuickOpen] = useState<string>();
   useEffect(() => {
     const find = (event: KeyboardEvent) => {
@@ -472,7 +491,10 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
           document.querySelector("dialog[open],.fq-task-editor") ||
           (event.target instanceof Element && event.target.closest(".xterm,.fq-shell-panel"))) return;
       const key = event.key.toLowerCase();
-      if (event.shiftKey && key === "s") {
+      if (documentTab && event.shiftKey && key==="f") {
+        event.preventDefault();
+        revealSearch("");
+      } else if (event.shiftKey && key === "s") {
         event.preventDefault();
         if (!event.repeat) void projectWorkspace.saveAll();
       } else if (event.shiftKey && key === "t" && documents.recent) {
@@ -1005,10 +1027,10 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
               },
             ],
             [
-              monaco ? "Use basic editor" : "Use Monaco Editor",
+              (documentTab ? documentMonaco : monaco) ? "Use basic editor" : "Use Monaco Editor",
               () => {
-                showPanel("Output");
-                setMonaco(!monaco);
+                if (!documentTab) showPanel("Output");
+                setMonaco(!(documentTab ? documentMonaco : monaco));
               },
             ],
             ["Show output", () => showPanel("Output")],
@@ -1337,7 +1359,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
           <div className="fq-run-layout" style={runOpen ? {gridTemplateColumns: `minmax(0,1fr) 6px ${runWidth}px`} : undefined}>
           <div ref={pairHost} className="fq-run-content" data-doc-pair={sideDocument ? (documents.left?"left":"right") : undefined}>
           {sideDocument && <DocumentContext.Provider value={documents}>
-            <DocumentEditor key={sideDocument.file.id} state={state} dispatch={dispatch} workspace={projectWorkspace} secondary/>
+            <DocumentEditor options={editorOptions} monaco={documentMonaco} key={sideDocument.file.id} state={state} dispatch={dispatch} workspace={projectWorkspace} secondary/>
             <Separator label={cn ? "调整编辑器分屏" : "Resize split editors"}
               orientation={pairSize.stacked ? "horizontal" : "vertical"}
               min={pairSize.length*.2} max={pairSize.length*.8} value={pairSize.length*documents.ratio}
@@ -1345,7 +1367,23 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
           </DocumentContext.Provider>}
           <div className="fq-primary-editor" style={sideDocument ? {flexGrow:documents.left ? (1-documents.ratio)/documents.ratio : documents.ratio/(1-documents.ratio)} : undefined}>
           {modeling && <DocumentContext.Provider value={documents}>
-            {documentTab && <DocumentEditor workspace={projectWorkspace} key={documentTab.file.id} state={state} dispatch={dispatch}/>}
+            {textSearch && !notebookEditor.active && !bridge.liveCode && !editorFocus &&
+              <TextSearch key={state.project?.id} request={textSearch} state={state} sourceIndex={sourceIndex}
+                close={closeSearch} dispatch={dispatch}
+                jump={(doc:SearchDoc & {document?:boolean},start,length)=>{
+                  if(doc.document && doc.file) {
+                    const file=doc.file;
+                    void projectWorkspace.openDocument(async()=>{
+                      await documents.open(file.path,file);
+                      documents.select({id:file.id,start,length});
+                    });
+                  } else {
+                    documents.activate();
+                    setTextHit({doc,start,length});
+                  }
+                  if(narrow) closeSearch();
+                }}/>}
+            {documentTab && <DocumentEditor options={editorOptions} monaco={documentMonaco} workspace={projectWorkspace} key={documentTab.file.id} state={state} dispatch={dispatch}/>}
             <Activity mode={documentTab?"hidden":"visible"}>
             <ModelPage
               backend={backend}
@@ -1357,6 +1395,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
               agent={agent}
               focus={editorFocus}
               setFocus={setEditorFocus}
+              options={editorOptions} setOptions={setEditorOptions}
               monaco={monaco}
               setMonaco={setMonaco}
               panelCollapsed={panelCollapsed}
@@ -1368,16 +1407,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
               onEnvironment={() => setComputeOpen(true)}
               onNotebookEditorChange={setNotebookEditor}
               codePreview={bridge.liveCode}
-              revealSearch={(visible = true) => {
-                if (!visible) {
-                  setCompactHidden(true);
-                  return;
-                }
-                setExpanded(false);
-                if (layoutWidth <= 1080 && state.agentOpen) dispatch({type:"agent",open:false});
-                setCompactHidden(false);
-                if (!narrow) setLocalHidden(false);
-              }}
+              revealSearch={revealSearch} textHit={textHit} clearHit={()=>setTextHit(undefined)}
               onFindFile={(path = "") => setQuickOpen(path)}
               projectWorkspace={projectWorkspace}
               onOpenProject={() => {
@@ -1566,7 +1596,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
           void agent.connect();
         }} />}
       {settings && (
-        <WorkspaceSettings slim={slim} left={left} monaco={monaco} collapsed={panelCollapsed}
+        <WorkspaceSettings slim={slim} left={left} monaco={documentTab ? documentMonaco : monaco} collapsed={panelCollapsed}
           setSlim={setSlim} setLeft={v => {setExpanded(false); setLeft(v);}} setMonaco={setMonaco}
           collapse={collapsePanel} open={openDestination} close={() => setSettings(false)} />
       )}

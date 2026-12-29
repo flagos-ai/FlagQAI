@@ -110,3 +110,92 @@ test("a compact search result returns to the editor", async ({ page }) => {
     )
     .toBe("value");
 });
+
+test("text file lifecycle and mixed regex replacement with undo", async ({
+  page,
+}) => {
+  const root = (await (await page.request.get("/api/projects")).json())
+    .workspace_root;
+  expect(dirname(realpathSync(root))).toBe(realpathSync(tmpdir()));
+  expect(basename(root)).toMatch(/^flagqai-ui-test-/);
+  const dir = mkdtempSync(join(root, "search-"));
+  const file = join(dir, "view.ts");
+  writeFileSync(file, "const item12 = 1;");
+  writeFileSync(join(dir, "main.py"), "item23 = 1");
+  const project = await (
+    await page.request.post("/api/projects", { data: { path: basename(dir) } })
+  ).json();
+
+  await page.addInitScript(
+    (project) =>
+      localStorage.setItem(
+        "fq-react-workspace-v1",
+        JSON.stringify({
+          name: "scratch",
+          language: "python",
+          source: "",
+          project,
+        }),
+      ),
+    project,
+  );
+  await page.goto("/#model");
+  const editor = page.getByLabel("Quantum model code editor", { exact: true });
+  const b = (name) => page.getByRole("button", { name, exact: true });
+
+  const pane = page.locator(".fq-document-editor");
+  await b("New file").click();
+  await page.getByLabel("New project file", { exact: true }).fill("notes.md");
+  await b("Create project file").click();
+  await expect(pane.locator(".fq-document-bar")).toContainText("notes.md");
+  await b("Open notes.md").press("F2");
+  await page.getByLabel("Rename file").fill("guide.md");
+  await page.getByLabel("Rename file").press("Enter");
+  await expect(pane.locator(".fq-document-bar")).toContainText("guide.md");
+  await b("Open guide.md").press("ControlOrMeta+z");
+  await expect(b("Open notes.md")).toBeVisible();
+  await b("Open notes.md").press("Delete");
+  await b("Move to trash").click();
+  await expect(b("Open notes.md")).toHaveCount(0);
+  await b("Deleted files").click();
+  await b("Restore").click();
+  await expect(b("Open notes.md")).toBeVisible();
+  await b("Open view.ts").press("ControlOrMeta+c");
+  await b("Open view.ts").press("ControlOrMeta+v");
+  await expect(b("Open view_copy.ts")).toBeVisible();
+  await b("Open view_copy.ts").press("ControlOrMeta+z");
+  await expect(b("Open view_copy.ts")).toHaveCount(0);
+  await b("Open main.py").click();
+  await expect(editor).toHaveValue("item23 = 1");
+  await b("Open view.ts").click();
+  await expect(pane.locator(".view-lines")).toContainText("item12");
+  await pane.locator(".view-line").first().click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText("const item12 = 42;");
+  await page.keyboard.press("ControlOrMeta+Shift+f");
+  await b("Regular expression").click();
+  await page.getByLabel("Search workspace", { exact: true }).fill("item(\\d+)");
+  const search = page.locator(".fq-search-pane");
+  await expect(search.getByRole("status")).toContainText("2 matches");
+  await b("Replace").click();
+  await page.getByLabel("Replace with").fill("new$1");
+  await b("Preview replacements").click();
+  await b("Apply to 2 drafts").click();
+  await expect(pane.locator(".view-lines")).toContainText("new12");
+  await b("Undo replacement").click();
+  await expect(pane.locator(".view-lines")).toContainText("item12");
+  await search.locator('[title="main.py:1"]').click();
+  await expect(editor).toHaveValue("item23 = 1");
+  await search.locator('[title="view.ts:1"]').click();
+  await expect(pane.locator(".view-lines")).toContainText("item12");
+  await expect(pane.locator(".view-lines")).toContainText("42");
+  expect(readFileSync(file, "utf8")).toBe("const item12 = 1;");
+  await b("Preview replacements").click();
+  await expect(b("Apply to 2 drafts")).toBeEnabled();
+  writeFileSync(file, "// external edit");
+  await b("Apply to 2 drafts").click();
+  await expect(search.getByRole("alert")).toContainText("Files changed");
+  await expect(pane.locator(".view-lines")).toContainText("item12");
+  expect(readFileSync(file, "utf8")).toBe("// external edit");
+  expect(readFileSync(join(dir, "main.py"), "utf8")).toBe("item23 = 1");
+});

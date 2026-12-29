@@ -28,6 +28,7 @@ export function MonacoSource(props: {
   readOnly?: boolean;
   documentMode?: boolean;
   passive?:boolean;
+  activate?: (view:EditorPosition)=>void;
   source: string;
   language: string;
   issues: Diagnostic[];
@@ -164,6 +165,15 @@ export function MonacoSource(props: {
         instance.onDidChangeModelContent(() => {
           if (value() !== latest.current.source)
             latest.current.change(value());
+        });
+        if(props.activate) instance.onMouseUp(({event,target})=>{
+          if(event.browserEvent.button!==0||!target.position) return;
+          const range=instance.getSelection();
+          if(range) latest.current.activate?.({
+            start:model.getOffsetAt(range.getStartPosition()),end:model.getOffsetAt(range.getEndPosition()),
+            direction:range.getDirection()===api.SelectionDirection.RTL?"backward":"forward",
+            top:instance.getScrollTop(),left:instance.getScrollLeft(),
+          });
         });
         if (props.definition) {
           instance.onMouseUp(({ event, target }) => {

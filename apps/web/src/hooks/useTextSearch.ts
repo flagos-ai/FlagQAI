@@ -1,4 +1,6 @@
-import { useEffect, useState, useRef } from "react";
+import { DocumentContext } from "./useDocuments";
+import type { ProjectInfo } from "../state/project-workspace";
+import { useContext, useEffect, useState, useRef, useMemo } from "react";
 import type { Group, Options } from "../state/text-search";
 import type { SourceIndex } from "./useProjectIndex";
 type Result = {
@@ -12,14 +14,42 @@ const empty: Result = { groups: [], done: true, missing: 0 };
 export function useTextSearch(
   options: Options,
   index: SourceIndex,
-  project: string | undefined,
+  tree: ProjectInfo | undefined,
   cn: boolean,
 ) {
   const [result, set] = useState(empty);
   const [epoch, restart] = useState(0);
   const worker = useRef<Worker | undefined>(undefined);
   const [stopped, stop] = useState(false);
-  const docs = index.index.docs;
+  const documents = useContext(DocumentContext)!;
+  const project = tree?.id;
+  const extra = tree?.truncated
+    ? undefined
+    : [
+        ...(tree?.documents ?? []),
+        ...(tree?.files ?? []).filter(
+          (f) => f.kind === "source" && f.size > 32768,
+        ),
+      ];
+  const manifest = JSON.stringify(extra);
+  const text = useMemo(
+    () =>
+      (documents.all ?? [])
+        .filter((t) => t.restored !== "clean")
+        .map((t) => ({
+          id: t.file.id,
+          path: t.file.path,
+          name: t.file.path,
+          python: false,
+          source: t.source,
+          file: t.file,
+          document: true,
+          projectId: t.file.project.id,
+        })),
+    [documents.all],
+  );
+  const drafts = new Set(text.map((d) => d.id));
+  const docs = [...index.index.docs.filter((d) => !drafts.has(d.id)), ...text];
   // Ignore unrelated workspace updates that rebuild the same document list.
   const previous = useRef(docs);
   if (
@@ -77,7 +107,18 @@ export function useTextSearch(
             : prev.groups,
         }));
       };
-      w.postMessage({ options, docs: stable, project, missing: index.missing });
+      w.postMessage({
+        options,
+        docs: stable,
+        project,
+        extra: extra?.map((f) => f.path),
+        missing: Math.max(
+          0,
+          index.missing -
+            (tree?.files?.filter((f) => f.kind === "source" && f.size > 32768)
+              .length ?? 0),
+        ),
+      });
     }, 150);
     return () => {
       window.clearTimeout(timer);
@@ -90,6 +131,7 @@ export function useTextSearch(
     index.missing,
     epoch,
     project,
+    manifest,
     cn,
     stopped,
   ]);

@@ -6,16 +6,18 @@ async function search({
   docs,
   project,
   options,
+  extra,
   missing,
 }: {
   docs: SourceDoc[];
   project?: string;
   options: Options;
+  extra?: string[];
   missing: number;
 }) {
   const { find, accepts } = matcher(options);
   const open = new Set(
-    docs.filter((d) => d.projectId === project).map((d) => d.path),
+    docs.filter((d) => d.projectId === project).map((d) => d.path ?? d.name),
   );
   let count = 0,
     size = 0;
@@ -37,15 +39,17 @@ async function search({
   }
   if (!scan(docs.filter((d) => accepts(d.path ?? d.name)))) return;
   if (project) {
-    const { paths, errors } = await projectsAPI.names(project);
+    const { paths, errors } = extra
+      ? { paths: extra, errors: [] }
+      : await projectsAPI.names(project);
     missing += errors?.length ?? 0;
     const files = paths.filter(
-      (p) => /\.(py|qasm)$/i.test(p) && !open.has(p) && accepts(p),
+      (p) => !/\.fqx$/i.test(p) && !open.has(p) && accepts(p),
     );
-    for (let i = 0; i < files.length; i += 32) {
+    for (let i = 0; i < files.length; i += 8) {
       const batch = await projectsAPI.searchFiles(
         project,
-        files.slice(i, i + 32),
+        files.slice(i, i + 8),
       );
       missing += batch.skipped.length;
       if (
@@ -53,6 +57,10 @@ async function search({
           batch.files.map((file) => ({
             id: file.id,
             name: file.path,
+            path: file.path,
+            document:
+              !/\.(py|qasm)$/i.test(file.path) ||
+              new TextEncoder().encode(file.source).length > 32768,
             source: file.source,
             file,
             projectId: project,

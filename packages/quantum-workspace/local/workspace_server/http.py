@@ -711,6 +711,8 @@ def create_server(settings, service):
                     match = re.fullmatch(r'/api/projects/([a-f0-9]{32})/(file|file-action|run|artifact|search-files|document)', self.path)
                     if not match: return self.reply({'error': 'Project route not found.'}, 404)
                     identity, operation = match.groups()
+                    if operation == 'document' and data.get('create') is True:
+                        return self.reply(python_runs.projects.create_document(identity, data.get('path'), data.get('source')))
                     if operation == 'document':
                         return self.reply(python_runs.projects.write(identity, data.get('path'), data.get('source'),
                                                                      data.get('expected_revision'), document=True))
@@ -721,7 +723,7 @@ def create_server(settings, service):
                         files, skipped = [], []
                         for filename in paths:
                             try:
-                                files.append(python_runs.projects.read(identity, filename))
+                                files.append(python_runs.projects.read(identity, filename, document=data.get('documents') is True))
                             except (ValueError, OSError, ProjectConflict):
                                 skipped.append(filename)
                         return self.reply(dict(files=files, skipped=skipped))

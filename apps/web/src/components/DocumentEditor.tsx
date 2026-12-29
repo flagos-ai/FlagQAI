@@ -1,7 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { DocumentContext } from "../hooks/useDocuments";
 import { documentLanguage } from "../state/document-language";
-import { readOptions } from "../state/editor-assist";
+import { fonts, type EditorOptions } from "../state/editor-assist";
 import type {
   WorkspaceAction,
   WorkspaceState,
@@ -20,9 +20,13 @@ export function DocumentEditor({
   dispatch,
   workspace,
   secondary = false,
+  options: settings,
+  monaco,
 }: {
   workspace: ProjectWorkspace;
   secondary?: boolean;
+  options: EditorOptions;
+  monaco: boolean;
   state: WorkspaceState;
   dispatch: (a: WorkspaceAction) => void;
 }) {
@@ -33,15 +37,41 @@ export function DocumentEditor({
   const { chinese: cn } = useLocale();
   const [language, label] = documentLanguage(file.path)!;
   const [fallback, plain] = useState(false);
-  const [options] = useState(() => ({
-    ...readOptions(),
-    aiBackend: "",
-    projectContext: false,
-  }));
+  const options = useMemo(
+    () => ({
+      ...settings,
+      aiBackend: "",
+      projectContext: false,
+    }),
+    [settings],
+  );
   const host = useRef<HTMLElement>(null);
   const handle = useRef<EditorHandle | null>(null);
   const basic = useRef<HTMLTextAreaElement | null>(null);
-  const position = useEditorPosition(file.id, basic, fallback, () => {});
+  const position = useEditorPosition(
+    file.id,
+    basic,
+    fallback || !monaco,
+    () => {},
+  );
+  useEffect(() => {
+    const hit = docs.selection;
+    if (!hit || hit.id !== file.id || tab.restored === "clean") return;
+    let frame = 0;
+    const reveal = () => {
+      if (basic.current) {
+        basic.current.focus();
+        basic.current.setSelectionRange(hit.start, hit.start + hit.length);
+      } else if (handle.current) handle.current.locate(hit.start, hit.length);
+      else {
+        frame = requestAnimationFrame(reveal);
+        return;
+      }
+      docs.select(undefined);
+    };
+    reveal();
+    return () => cancelAnimationFrame(frame);
+  }, [docs.selection, file.id, tab.restored]);
   const tooLarge = useMemo(() => {
     const limit = 2 * 1024 * 1024;
     return (
@@ -166,8 +196,15 @@ export function DocumentEditor({
         error ? null : (
           <span role="status">{cn ? "加载中…" : "Loading…"}</span>
         )
-      ) : fallback ? (
+      ) : fallback || !monaco ? (
         <textarea
+          style={{
+            fontFamily: fonts[options.font],
+            fontSize: options.size || 14,
+            lineHeight: options.height + "px",
+            tabSize: options.indent,
+          }}
+          wrap={options.wrap ? "soft" : "off"}
           ref={basic}
           onSelect={(e) => position.capture(e.currentTarget)}
           onScroll={(e) => position.capture(e.currentTarget)}

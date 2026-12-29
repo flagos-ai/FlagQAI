@@ -1,3 +1,4 @@
+import { documentLanguage } from "./document-language.ts";
 const reserved = new Set([
   "node_modules",
   "vendor",
@@ -36,7 +37,7 @@ export function pathIssue(path: string | null, file = false) {
       )
   )
     return "invalid";
-  if (file && !/\.(py|qasm)$/i.test(path)) return "extension";
+  if (file && (!path.split("/").at(-1)?.includes(".") || !documentLanguage(path))) return "extension";
 }
 
 export function pathHint(issue: ReturnType<typeof pathIssue>, cn: boolean) {
@@ -55,7 +56,7 @@ export function pathHint(issue: ReturnType<typeof pathIssue>, cn: boolean) {
         : "Separate names with /. Avoid hidden, dependency and parent folders.";
     case "extension":
       return cn
-        ? "文件名需要以 .py 或 .qasm 结尾。"
-        : "Use a .py or .qasm file name.";
+        ? "请选择支持的文件扩展名。"
+        : "Choose a supported file extension.";
   }
 }

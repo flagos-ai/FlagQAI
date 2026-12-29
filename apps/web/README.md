@@ -152,9 +152,10 @@ external changes. Search stops at 20,000 matches or 16 million matched
 source characters. Skipped files are counted separately.
 
 Choose **Replace** to preview one hit, one file or the full result set.
-Applying changes uses the existing 32-project-tab budget and 32 KiB per
-source limit. Narrow the scope if needed. **Undo replacement** restores
-the checkpoint if drafts are unchanged. Saving to disk remains explicit.
+Search includes supported text files and retained drafts. Replacements
+respect the 32-tab limit for each editor and the byte limit for each
+file (32 KiB for model sources, 2 MiB for text documents). **Undo replacement**
+restores unchanged drafts together. Saving to disk remains explicit.
 
 **Git** in the project header or **⌘/Ctrl+Shift+G** opens Source control
 in the main work area. Use Changes to compare the index with disk and
@@ -1066,7 +1067,10 @@ or **Use disk version**. Keeping a draft does not write it to disk.
 
 These documents have separate revision-checked read and save routes.
 They are not added to quantum run snapshots, Agent project context,
-project checkpoints or Python/OpenQASM search and replace.
+or project checkpoints. Use the same Explorer actions to create,
+rename, move, copy, trash and restore text files. Undo checks disk
+revisions before reversing a file operation. Editor mode and appearance
+preferences apply across languages and split panes.
 
 Each tab retains its draft and selected Python run. Closing a tab retains its
 cached draft; reopening and refreshing restore it. **Save** and **Save all** write

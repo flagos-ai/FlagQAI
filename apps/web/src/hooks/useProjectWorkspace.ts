@@ -1,4 +1,5 @@
-import type { Documents } from "./useDocuments";
+import { isTextDocument } from "../state/document-language";
+import { documentDirty, type Documents } from "./useDocuments";
 import { pastePaths } from "../state/file-copy";
 import { applyMove } from "../api/project-move";
 import { moveImports, type MovePlan } from "../state/python-move";
@@ -266,6 +267,18 @@ export function useProjectWorkspace(
     previous.current = state;
     if (!autoSave || before.project?.id !== state.project?.id)
       pending.current.clear();
+    // Bulk replacement and rollback leave drafts for explicit review.
+    if (
+      before.checkpoints !== state.checkpoints &&
+      (state.checkpoints?.[0]?.label === "Replace" ||
+        before.checkpoints?.[0]?.label === "Replace")
+    ) {
+      for (const tab of state.projectTabs ?? []) {
+        if (pending.current.get(tab.id) !== tab.source)
+          pending.current.delete(tab.id);
+      }
+      return;
+    }
     if (
       !autoSave ||
       before.activeProjectTab !== state.activeProjectTab ||
@@ -302,8 +315,13 @@ export function useProjectWorkspace(
     perform(async () => {
       const project = latest.current.project;
       if (!project) return;
-      const file = await projectsAPI.save(project.id, path, "");
-      dispatch({ type: "project-open-file", project, file });
+      if (isTextDocument(path)) {
+        const file = await projectsAPI.createDocument(project.id, path, "");
+        await documents.open(path, file);
+      } else {
+        const file = await projectsAPI.save(project.id, path, "");
+        dispatch({ type: "project-open-file", project, file });
+      }
       await refreshFiles(project.id);
     }, report);
   type CopiedFile = { path: string; revision: string; source?: string };
@@ -320,7 +338,11 @@ export function useProjectWorkspace(
         const tab = current.projectTabs?.find(
           (t) => t.path === f.path && t.project.id === id && !t.closed,
         );
-        return { ...f, source: tab?.source };
+        const text = documents.tabs.find((t) => t.file.path === f.path);
+        return {
+          ...f,
+          source: text && text.restored !== "clean" ? text.source : tab?.source,
+        };
       }),
     });
   };
@@ -341,7 +363,9 @@ export function useProjectWorkspace(
       for (const item of copied) {
         if (item.source !== undefined) contents.push(item.source);
         else {
-          const disk = await projectsAPI.read(project.id, item.path);
+          const disk = await (
+            isTextDocument(item.path) ? projectsAPI.document : projectsAPI.read
+          )(project.id, item.path);
           if (disk.revision !== item.revision)
             throw Error("File changed. Copy again: " + item.path);
           contents.push(disk.source);
@@ -352,7 +376,13 @@ export function useProjectWorkspace(
         for (const [i, path] of paths.entries()) {
           if (latest.current.project?.id !== project.id)
             throw Error("Project changed.");
-          saved.push(await projectsAPI.save(project.id, path, contents[i]));
+          saved.push(
+            await (
+              isTextDocument(path)
+                ? projectsAPI.createDocument
+                : projectsAPI.save
+            )(project.id, path, contents[i]),
+          );
         }
       } catch (error) {
         const results = await Promise.allSettled(
@@ -390,7 +420,23 @@ export function useProjectWorkspace(
     setUndo(undefined);
     setFileUndo(actions.length ? { id: project.id, actions } : undefined);
   }
+  function checkDocuments(actions: FileOperation[]) {
+    const paths = new Set(actions.flatMap((a) => [a.path, a.target]));
+    if (
+      [...documents.tabs, ...documents.retained].some(
+        (t) =>
+          paths.has(t.file.path) &&
+          (documentDirty(t) ||
+            t.incoming ||
+            t.saving ||
+            t.error ||
+            actions.some((a) => a.target === t.file.path)),
+      )
+    )
+      throw Error("Save drafts and review pending changes first.");
+  }
   function checkTabs(project: ProjectInfo, actions: FileOperation[]) {
+    checkDocuments(actions);
     const tabs =
       checkpointProject(latest.current).projectTabs?.filter(
         (t) =>
@@ -467,6 +513,10 @@ export function useProjectWorkspace(
       dispatch({ type: "project-select", project: tree, refresh: true });
       const active = latest.current.activeProjectTab;
       for (const [i, op] of plan.actions.entries()) {
+        if (isTextDocument(op.path)) {
+          documents.relocated(op.path, moved[i]);
+          continue;
+        }
         const tab = tabs.find((t) => t.path === op.path);
         if (!tab) continue;
         dispatch({ type: "project-close-tab", id: tab.id });
@@ -496,6 +546,7 @@ export function useProjectWorkspace(
       const tabs =
         state.projectTabs?.filter((t) => t.project.id === project.id) ?? [];
       const paths = new Set(actions.flatMap((a) => [a.path, a.target]));
+      checkDocuments(actions);
       if (
         tabs.some(
           (tab) =>
@@ -506,12 +557,23 @@ export function useProjectWorkspace(
         throw Error("Save drafts and review pending changes first.");
       if (reversing) {
         const tree = await projectsAPI.tree(project.id);
-        const entries = new Map(tree.files?.map((f) => [f.path, f.revision]));
+        const entries = new Map(
+          [...(tree.files ?? []), ...(tree.documents ?? [])].map((f) => [
+            f.path,
+            f.revision,
+          ]),
+        );
         for (const op of actions) {
           if (tree.truncated && op.action !== "restore")
             entries.set(
               op.path,
-              (await projectsAPI.read(project.id, op.path)).revision,
+              (
+                await (
+                  isTextDocument(op.path)
+                    ? projectsAPI.document
+                    : projectsAPI.read
+                )(project.id, op.path)
+              ).revision,
             );
           if (
             op.action !== "restore" &&
@@ -553,6 +615,8 @@ export function useProjectWorkspace(
               });
             rememberFiles(project, [...inverse]);
           }
+          if (isTextDocument(action.path) && action.action !== "restore")
+            documents.relocated(action.path, result.file);
           if (tab && action.action !== "restore")
             dispatch({ type: "project-close-tab", id: tab.id });
           if (result.file && tab && !tab.closed)
@@ -615,7 +679,12 @@ export function useProjectWorkspace(
         if (cached.length + extra.length > 32)
           throw Error("Select fewer files or close tabs first (32 maximum).");
         for (const path of paths) {
+          if (isTextDocument(path)) {
+            await documents.open(path);
+            continue;
+          }
           const file = await projectsAPI.read(project.id, path);
+          documents.activate();
           if (project.id !== latest.current.project?.id) return;
           dispatch({ type: "project-open-file", project, file });
           dispatch({ type: "project-pin", id: file.id });

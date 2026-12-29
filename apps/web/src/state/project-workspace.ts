@@ -12,7 +12,7 @@ export type ProjectInfo = {
   path: string;
   root: string;
   folders?: string[];
-  documents?: {path:string; size:number; kind:"document"; revision?:never}[];
+  documents?: {path:string; size:number; kind:"document"; revision?:string}[];
   files?: {
     path: string;
     size: number;

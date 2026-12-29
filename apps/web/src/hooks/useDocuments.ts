@@ -138,7 +138,7 @@ export function useDocuments(id = "", autoSave = false) {
         : { ...s, active: path, side: path === s.side ? undefined : s.side },
     );
   }
-  function close(path: string) {
+  function close(path: string, deleted = false) {
     update((s) => {
       const tabs = s.tabs.flatMap((t) =>
         t.file.path !== path
@@ -150,7 +150,7 @@ export function useDocuments(id = "", autoSave = false) {
       return {
         ...s,
         tabs,
-        recent: path,
+        recent: deleted ? undefined : path,
         side: s.side === path ? undefined : s.side,
         active:
           s.active === path
@@ -161,7 +161,70 @@ export function useDocuments(id = "", autoSave = false) {
     });
   }
   const tabs = session?.tabs ?? [];
+  const [selection, select] = useState<{
+    id: string;
+    start: number;
+    length: number;
+  }>();
+  type Edit = { file?: ProjectFile; source: string; after: string; id: string };
+  function canReplace(edits: Edit[]) {
+    const extra = edits.filter((e) => !tabs.some((t) => t.file.id === e.id));
+    return (
+      tabs.length + extra.length <= 32 &&
+      edits.every((e) => {
+        const tab = tabs.find((t) => t.file.id === e.id);
+        return (
+          e.file?.project.id === id &&
+          (!tab ||
+            (!tab.error &&
+              !tab.incoming &&
+              !tab.saving &&
+              tab.file.revision === e.file.revision &&
+              (tab.restored === "clean" || tab.source === e.source)))
+        );
+      })
+    );
+  }
+  function replaceDocuments(edits: Edit[]) {
+    if (!edits.length) return;
+    for (const e of edits) queued.current.delete(e.id);
+    update((s) => {
+      const next = s.tabs.slice();
+      for (const e of edits) {
+        const index = next.findIndex((t) => t.file.id === e.id);
+        const replacement = { file: e.file!, source: e.after };
+        if (index < 0) next.push(replacement);
+        else next[index] = replacement;
+      }
+      return { ...s, tabs: next };
+    });
+  }
   const active = tabs.find((t) => t.file.path === session?.active && !t.closed);
+  function relocated(path: string, file?: ProjectFile) {
+    if (!file) return close(path, true);
+    update((s) => {
+      const previous = s.tabs.find((t) => t.file.path === path);
+      if (!previous) return s;
+      return {
+        ...s,
+        active: s.active === path ? file.path : s.active,
+        side: s.side === path ? file.path : s.side,
+        order: s.order?.map((key) =>
+          key === previous.file.id ? file.id : key,
+        ),
+        tabs: s.tabs.map((t) =>
+          t === previous
+            ? {
+                ...t,
+                file,
+                source: documentDirty(t) ? t.source : file.source,
+                restored: undefined,
+              }
+            : t,
+        ),
+      };
+    });
+  }
   function receive(t: Tab, file: ProjectFile): Tab {
     if (t.saving) return t;
     if (t.file.revision === file.revision)
@@ -346,6 +409,11 @@ export function useDocuments(id = "", autoSave = false) {
   }
   return {
     active,
+    all: session?.tabs,
+    selection,
+    select,
+    canReplace,
+    replaceDocuments,
     side,
     ratio:
       typeof session?.ratio === "number"
@@ -357,6 +425,7 @@ export function useDocuments(id = "", autoSave = false) {
     order: session?.order,
     recent: session?.recent,
     saveAll,
+    relocated,
     dirty: tabs.some((t) => !t.closed && documentDirty(t)),
     retained: tabs.filter((t) => t.closed),
     reopen: async (path: string) => {
