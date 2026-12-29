@@ -60,9 +60,15 @@ def handle(control, project, data, sources, incomplete):
     where = ' WHERE project=? AND session=? AND message=?'
     with sqlite3.connect(control.path) as db:
         if action == 'turn-list':
-            return dict(turns=[dict(message=m, stamp=t, status=s) for m,t,s in db.execute(
-                "SELECT message,stamp,status FROM chat_turns WHERE project=? AND session=? "
-                "AND status!='pending' ORDER BY rowid DESC", key[:2])])
+            turns = []
+            for message, stamp, status, contents in db.execute(
+                    "SELECT message,stamp,status,contents FROM chat_turns WHERE project=? AND session=? "
+                    "AND status!='pending' ORDER BY rowid DESC", key[:2]):
+                item = dict(message=message, stamp=stamp, status=status)
+                if status == 'review':
+                    item['paths'] = [c['path'] for c in unpack(contents)['changes']]
+                turns.append(item)
+            return dict(turns=turns)
         if not isinstance(message, str) or not 0 < len(message) <= 128:
             raise ValueError('Invalid chat message.')
         row = db.execute('SELECT status,contents FROM chat_turns'+where, key).fetchone()

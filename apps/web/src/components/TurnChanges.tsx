@@ -43,7 +43,9 @@ export function TurnChanges({
   changes,
   blocked,
   sourceIndex,
+  focusPath,
 }: {
+  focusPath?: string;
   sourceIndex: SourceIndex;
   state: WorkspaceState;
   dispatch: React.Dispatch<WorkspaceAction>;
@@ -64,7 +66,9 @@ export function TurnChanges({
     const saved = data.status === "review" && drafts.get(params.message);
     if (data.status !== "review") drafts.delete(params.message);
     setReview(data);
-    if (saved) select(saved.index);
+    const focused = data.changes.findIndex(f => f.path === focusPath);
+    if (focused >= 0 && !review) select(focused);
+    else if (saved) select(saved.index);
     set(saved ? saved.choices : data.changes.map((_, i) => ({ ...data.picks?.[i] })));
   }
   function remember(next: Record<number, boolean>[], active = index) {

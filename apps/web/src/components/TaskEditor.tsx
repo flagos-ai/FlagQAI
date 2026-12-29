@@ -1,12 +1,18 @@
+import { createPortal } from "react-dom";
 import { useLocale } from "./Locale";
 import { useEffect, useRef, useState } from "react";
 import type { ProjectTask } from "../api/projects";
 import { stringAt } from "../state/agent-code-preview";
-import { reviewBlocks } from "../state/code-diff";
+import { reviewBlocks, selectedSource } from "../state/code-diff";
 import { ChangeBlocks } from "./ChangeBlocks";
 import { CodeDiff } from "./CodeDiff";
 import { CloseButton } from "./CloseButton";
 
+export type InlineTaskReview = {
+  path: string;
+  host: HTMLDivElement | null;
+  close: () => void;
+};
 type Picks = Record<number, boolean>;
 type Action = (action: string, extra?: object) => Promise<void>;
 
@@ -75,6 +81,8 @@ function Timeline({ task }: { task: ProjectTask }) {
 export function TaskEditor({
   task,
   busy,
+  applying,
+  inlineReview,
   blocked,
   error,
   call,
@@ -85,6 +93,8 @@ export function TaskEditor({
 }: {
   task: ProjectTask;
   busy: boolean;
+  applying: boolean;
+  inlineReview?: InlineTaskReview;
   blocked: boolean;
   error: string;
   call: Action;
@@ -93,7 +103,7 @@ export function TaskEditor({
   close: () => void;
   create: () => void;
 }) {
-  const { t: tr } = useLocale();
+  const { t: tr, chinese: cn } = useLocale();
   const storageKey = "fq-task-decisions:" + task.id;
   const [saved] = useState(() => {
     if (task.status === "review")
@@ -128,23 +138,21 @@ export function TaskEditor({
       /* Decisions remain in memory. */
     }
   }, [storageKey, task.status, choices, excluded, pinned]);
-  const [timeline, showTimeline] = useState(true);
+  const [timeline, showTimeline] = useState(false);
   const running = task.status === "running" || !!task.checking,
     review = task.status === "review" && !task.checking;
   const stream = streamedFiles(task.stream);
   const paths = [
     ...new Set([...task.changes.map((c) => c.path), ...stream.keys()]),
   ];
-  const path = paths.includes(pinned)
-    ? pinned
-    : ([...stream.keys()].at(-1) ?? paths[0]);
-  const file = task.changes.find((c) => c.path === path);
-  const live = stream.get(path);
-  const preview = useRef<HTMLPreElement>(null);
+  const focused = inlineReview?.path;
   useEffect(() => {
-    if (!pinned && preview.current)
-      preview.current.scrollTop = preview.current.scrollHeight;
-  }, [path, live, pinned]);
+    if (focused) pin(focused);
+  }, [focused]);
+  const path =
+    (hidden && focused) ||
+    (paths.includes(pinned) ? pinned : ([...stream.keys()].at(-1) ?? paths[0]));
+  const file = task.changes.find((c) => c.path === path);
   const blocks: Record<string, number[]> = {};
   const selected: string[] = [];
   let pending = 0;
@@ -162,6 +170,29 @@ export function TaskEditor({
     }
     selected.push(c.path);
   }
+  const [previewPath, setPreviewPath] = useState("");
+  const diff =
+    review && file?.ranges
+      ? reviewBlocks(file.before ?? "", file.after, file.ranges)
+      : undefined;
+  const picks = choices[path] ?? {};
+  const canPreview =
+    diff &&
+    selected.includes(path) &&
+    (!Object.keys(picks).length ||
+      diff.blocks.every((_, i) => typeof picks[i] === "boolean"));
+  const showing = canPreview && previewPath === path;
+  const live =
+    showing && diff
+      ? Object.keys(picks).length
+        ? selectedSource(diff, picks)
+        : file!.after
+      : stream.get(path);
+  const preview = useRef<HTMLPreElement>(null);
+  useEffect(() => {
+    if (!showing && !pinned && preview.current)
+      preview.current.scrollTop = preview.current.scrollHeight;
+  }, [path, live, pinned, showing]);
   const partial =
     selected.length !== paths.length || Object.keys(blocks).length > 0;
   const latest = stream.size
@@ -174,6 +205,38 @@ export function TaskEditor({
         ?.querySelector("[data-active=true]")
         ?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [path, hidden]);
+  const blocksView = diff && (
+    <fieldset disabled={busy || excluded.includes(path)}>
+      <ChangeBlocks
+        inline
+        diff={diff}
+        choices={choices[path] ?? {}}
+        setChoices={(next) => setChoices({ ...choices, [path]: next })}
+      />
+    </fieldset>
+  );
+  if (hidden && inlineReview?.host && blocksView)
+    return createPortal(
+      <section
+        className="fq-task-editor fq-inline-task"
+        aria-label={cn ? "审阅 Agent 更改" : "Agent changes"}
+      >
+        <div className="te-file-meta">
+          <strong>{path}</strong>
+          <button onClick={() => minimize(false)}>
+            {cn ? "审阅全部" : "Review all"} ({paths.length})
+          </button>
+          <CloseButton
+            label={cn ? "关闭内联审阅" : "Close inline review"}
+            onClick={inlineReview.close}
+          />
+        </div>
+        <div className="te-source" key={path}>
+          {blocksView}
+        </div>
+      </section>,
+      inlineReview.host,
+    );
   if (hidden)
     return (
       <button className="te-resume" onClick={() => minimize(false)}>
@@ -250,7 +313,10 @@ export function TaskEditor({
                 <button
                   aria-pressed={p === path}
                   title={p}
-                  onClick={() => pin(p)}
+                  onClick={() => {
+                    setPreviewPath("");
+                    pin(p);
+                  }}
                 >
                   {p}
                 </button>
@@ -259,11 +325,11 @@ export function TaskEditor({
           </nav>
           <div className="te-file-meta">
             <strong>{path}</strong>
-            {live !== undefined
+            {stream.has(path)
               ? "Streaming · Preview only"
               : file?.before === null
                 ? "New file"
-                : "Modified"}
+                : null}
             {running && pinned && (
               <button onClick={() => pin("")}>Follow Agent</button>
             )}
@@ -276,6 +342,21 @@ export function TaskEditor({
                     file.ranges.length +
                     " reviewed"}
               </span>
+            )}
+            {diff && (
+              <button
+                disabled={!canPreview}
+                aria-pressed={!!showing}
+                onClick={() => setPreviewPath(showing ? "" : path)}
+              >
+                {showing
+                  ? cn
+                    ? "查看差异"
+                    : "Show diff"
+                  : cn
+                    ? "预览所选"
+                    : "Preview selected"}
+              </button>
             )}
             {task.accepted && (
               <span>
@@ -293,21 +374,8 @@ export function TaskEditor({
                   </div>
                 ))}
               </pre>
-            ) : file && review && file.ranges ? (
-              <fieldset disabled={busy || excluded.includes(path)}>
-                <ChangeBlocks
-                  inline
-                  diff={reviewBlocks(
-                    file.before ?? "",
-                    file.after,
-                    file.ranges,
-                  )}
-                  choices={choices[path] ?? {}}
-                  setChoices={(next) =>
-                    setChoices({ ...choices, [path]: next })
-                  }
-                />
-              </fieldset>
+            ) : diff ? (
+              blocksView
             ) : (
               file && (
                 <CodeDiff
@@ -343,26 +411,37 @@ export function TaskEditor({
           </>
         ) : review ? (
           <>
-            <button disabled={busy} onClick={() => void call("discard")}>
-              Reject all
-            </button>
+            {partial && applying ? (
+              <button onClick={() => void call("cancel")}>
+                {cn ? "停止检查" : "Stop checks"}
+              </button>
+            ) : (
+              <button disabled={busy} onClick={() => void call("discard")}>
+                Reject all
+              </button>
+            )}
             <span>
               {blocked
                 ? "Save drafts and resolve incoming changes first."
                 : pending
                   ? pending + " changes still need a decision."
-                  : partial
-                    ? busy
-                      ? "Verifying selection before saving…"
-                      : task.tests
-                        ? "Re-run project tests before saving."
-                        : task.entry
-                          ? "Re-run " + task.entry + " before saving."
-                          : "Recheck Python syntax before saving."
-                    : "All checked files will be saved."}
+                  : applying && partial
+                    ? cn
+                      ? "正在检查…"
+                      : "Checking selection…"
+                    : ""}
             </span>
             <button
               className="primary"
+              title={
+                partial
+                  ? task.tests
+                    ? "Re-run project tests before saving"
+                    : task.entry
+                      ? "Re-run " + task.entry + " before saving"
+                      : "Recheck Python syntax before saving"
+                  : "Save checked files"
+              }
               disabled={busy || blocked || !!pending || !selected.length}
               onClick={() => void call("apply", { paths: selected, blocks })}
             >
@@ -392,7 +471,20 @@ export function TaskEditor({
                     : "Selection not verified."
                   : ""}
             </span>
-            <button className="primary" onClick={create}>
+            {task.resumable && (
+              <button
+                className="primary"
+                disabled={busy || blocked}
+                onClick={() => void call("resume")}
+              >
+                {cn ? "继续任务" : "Resume task"}
+              </button>
+            )}
+            <button
+              disabled={busy}
+              className={task.resumable ? undefined : "primary"}
+              onClick={create}
+            >
               New task
             </button>
           </>

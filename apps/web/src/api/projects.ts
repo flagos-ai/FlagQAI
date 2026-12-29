@@ -143,6 +143,7 @@ export type NotebookEnvironment = {
 };
 
 export type ProjectTask = {
+  project: string;
   id: string;
   status:
     | "running"
@@ -168,6 +169,7 @@ export type ProjectTask = {
   stream?: string;
   partial?: boolean;
   checking?: boolean;
+  resumable?: boolean;
   verified_selection?: string;
   error?: string;
   changes: {

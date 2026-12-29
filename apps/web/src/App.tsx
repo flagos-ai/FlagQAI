@@ -7,6 +7,7 @@ import { isTextDocument } from "./state/document-language";
 import { destinations } from "./state/navigation";
 import { RunConfiguration } from "./components/RunConfiguration";
 import {TurnChanges} from "./components/TurnChanges";
+import { taskRequest } from "./api/projects";
 import { ProjectTaskPanel } from "./components/ProjectTaskPanel";
 import { useProjectIndex } from "./hooks/useProjectIndex";
 import { pythonFailure } from "./state/python-failure";
@@ -159,6 +160,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
   const [gateTarget, setGateTarget] = useState<{id: string; index: number}>();
   const [jobListHost, setJobListHost] = useState<HTMLDivElement | null>(null);
   const [experiments, setExperiments] = useState<ExperimentView>();
+  const [documentRange, setDocumentRange] = useState<{id:string;start:number;end:number;source:string}>();
   const [range, setRange] = useState<{ start: number; end: number }>();
   const [pendingAttachment, setPendingAttachment] = useState<AgentAttachment>();
   const [pendingRepair, setPendingRepair] = useState<PythonRepairRequest>();
@@ -185,6 +187,8 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     setPendingRepair(undefined);
     setPendingAttachment(undefined);
     setRange(undefined);
+    setInline(undefined);
+    setDocumentRange(undefined);
     setAgentDialog(undefined);
   }, [state.project?.id]);
   const [notebookEditor, setNotebookEditor] = useState<{
@@ -280,6 +284,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     setNotebookEditor({ active: true, id });
   };
   const openProjectFile = async (path: string, preview = false) => {
+    clearInline();
     setTaskHidden(true);
     let text = documents.has(path) || isTextDocument(path);
     const opened = text
@@ -309,9 +314,34 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
   const [taskDraft, setTaskDraft] = useState<{project:string; goal:string; entry?:string;tests?:boolean}>();
   const [taskProgress,setTaskProgress]=useState<import("./api/projects").ProjectTask>();
   const [taskHidden, setTaskHidden] = useState(false);
+  const taskMounted = !!taskDraft && taskDraft.project === state.project?.id;
+  useEffect(() => {
+    const id = state.project?.id;
+    if (!id || taskMounted || sshActive) return;
+    let stale = false;
+    void taskRequest(id, "status", {})
+      .then(({ task }) => {
+        if (!stale) setTaskProgress(task?.project === id ? task : undefined);
+      })
+      .catch(() => {
+        /* The task panel reports errors on explicit open. */
+      });
+    return () => {
+      stale = true;
+    };
+  }, [state.project?.id, taskMounted, sshActive]);
+  const [reviewHost, setReviewHost] = useState<HTMLDivElement | null>(null);
+  const [inline, setInline] = useState<{
+    project: string;
+    path: string;
+    task?: string;
+    message?: string;
+  }>();
+  const clearInline = () => setInline(undefined);
   const showTask = (goal="",entry?:string,tests=false) => {
     if(!state.project)return;
     agent.changes.setOpen("");
+    clearInline();
     setTaskProgress(undefined);
     setTaskDraft({project:state.project.id,goal,entry,tests});
     setTaskHidden(false);
@@ -681,13 +711,91 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
   const reviewingTurn = turnVisible && !toolView;
   const editorVisible = modeling && !documentTab && !toolView && !notebookEditor.active &&
     !turnVisible && !bridge.liveCode && !(taskDraft && taskDraft.project === state.project?.id && !taskHidden);
+  const currentTask =
+    taskProgress?.project === state.project?.id ? taskProgress : undefined;
+  const fileReviews = new Map<
+    string,
+    import("./components/ProjectExplorer").AgentFileReview
+  >();
+  const project = state.project;
+  if (project && modeling && !sshActive) {
+    const available = new Set(project.files?.map((f) => f.path));
+    for (const turn of agent.changes.turns) {
+      for (const path of turn.paths ?? []) {
+        if (fileReviews.has(path)) continue;
+        const missing = !available.has(path) && !project.truncated;
+        fileReviews.set(path, {
+          missing,
+          open: async () => {
+            if (missing) {
+              clearInline();
+              setTaskHidden(true);
+              agent.changes.setOpen(turn.message);
+            } else if (await openProjectFile(path)) {
+              agent.changes.setOpen("");
+              setInline({ project: project.id, path, message: turn.message });
+            }
+          },
+        });
+      }
+    }
+    if (currentTask?.status === "review" || currentTask?.status === "applied") {
+      for (const change of currentTask.changes) {
+        const { path } = change;
+        if (
+          currentTask.status === "applied" &&
+          (!currentTask.accepted?.includes(path) ||
+            fileReviews.has(path) ||
+            !available.has(path))
+        )
+          continue;
+        const missing = !available.has(path) && !project.truncated;
+        fileReviews.set(path, {
+          added: change.before === null,
+          missing,
+          open: async () => {
+            agent.changes.setOpen("");
+            if (!taskMounted) setTaskDraft({ project: project.id, goal: "" });
+            if (missing || currentTask.status === "applied") {
+              setTaskHidden(false);
+              setInline({ project: project.id, path, task: currentTask.id });
+            } else if (await openProjectFile(path)) {
+              setInline({ project: project.id, path, task: currentTask.id });
+            }
+          },
+        });
+      }
+    }
+  }
+  const focusedReview =
+    inline &&
+    inline.project === project?.id &&
+    editorVisible &&
+    inline.path === state.editorLink?.project?.path
+      ? inline
+      : undefined;
+  const inlineTask =
+    focusedReview?.task &&
+    focusedReview.task === currentTask?.id &&
+    currentTask.status === "review" &&
+    !currentTask.checking
+      ? focusedReview
+      : undefined;
+  const inlineTurn =
+    focusedReview?.message &&
+    agent.changes.turns.some((t) => t.message === focusedReview.message)
+      ? focusedReview.message
+      : undefined;
   const agentPane = () => (
     <AgentPanel
+      documentTabs={documents.all}
+      activeDocument={!toolView && !turnVisible ? documentTab : undefined}
+      documentRange={documentRange}
       onDiagnostics={() => setDiagnostics(true)}
       key={state.project?.id ?? "workspace"}
       target={activeNotebook || documentTab ? undefined : agentTarget(state,
         state.page === "synthesis" ? synthesisSelection(state, studio, python).current : undefined)}
-      onChanges={()=>{setTaskHidden(true);navigate("model");}}
+      onChanges={()=>{clearInline();setTaskHidden(true);navigate("model");}}
       onProjectTask={(goal,tests)=>showTask(goal,undefined,tests)}
       taskProgress={taskDraft && taskDraft.project===state.project?.id?taskProgress:undefined}
       onShowProgress={()=>{agent.changes.setOpen("");setTaskHidden(false);navigate("model")}}
@@ -715,7 +823,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
         </>
       }
       notebook={activeNotebook}
-      editorVisible={editorVisible}
+      editorVisible={editorVisible && !focusedReview}
       editorIssues={editorIssues?.id === sourceIndex.activeId && editorIssues.source === state.source
         ? editorIssues.issues : undefined}
       runFailure={
@@ -734,7 +842,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
       onAttachmentConsumed={() => setPendingAttachment(undefined)}
       project={state.project}
       references={[
-        ...(range && editorVisible && range.end <= state.source.length
+        ...(range && editorVisible && !focusedReview && range.end <= state.source.length
           ? [
               {
                 id: "selection",
@@ -837,6 +945,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
             <ProjectExplorer key={state.project?.id + ":" + !!state.project?.truncated}
               onRemote={() => openRemote("")}
               welcome={welcome ? <Welcome start={openGuide} dismiss={dismissWelcome} /> : null}
+              reviews={fileReviews}
               documentPath={documentTab?.file.path}
               onGit={openGit}
               onTask={()=>showTask()}
@@ -1337,8 +1446,11 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
               initialGoal={taskDraft.goal}
               initialAgent={taskDraft.goal && (agent.session?.backendId??agent.backend)==="dsh"?"dsh":"codex"}
               hidden={taskHidden}
-              minimize={setTaskHidden}
-              close={()=>setTaskDraft(undefined)}
+              inlineReview={inlineTask ? {path:inlineTask.path,host:reviewHost,close:clearInline}
+                : !taskHidden && inline?.task && inline.task===currentTask?.id
+                  ? {path:inline.path,host:null,close:clearInline} : undefined}
+              minimize={(hidden)=>{clearInline();setTaskHidden(hidden);}}
+              close={()=>{clearInline();setTaskDraft(undefined);}}
             />
           )}
           <WorkspaceBackupNotice
@@ -1383,13 +1495,21 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
                   }
                   if(narrow) closeSearch();
                 }}/>}
-            {documentTab && <DocumentEditor options={editorOptions} monaco={documentMonaco} workspace={projectWorkspace} key={documentTab.file.id} state={state} dispatch={dispatch}/>}
+            {documentTab && <DocumentEditor onSelection={setDocumentRange} options={editorOptions} monaco={documentMonaco} workspace={projectWorkspace} key={documentTab.file.id} state={state} dispatch={dispatch}/>}
             <Activity mode={documentTab?"hidden":"visible"}>
             <ModelPage
               backend={backend}
               configuration={configuration}
               setConfiguration={setConfiguration}
               sourceIndex={sourceIndex}
+              reviewSlot={inlineTask ? <div className="fq-inline-review-host" ref={setReviewHost}/> :
+                inlineTurn ? <TurnChanges key={inlineTurn+":"+focusedReview!.path}
+                  focusPath={focusedReview!.path} state={state} sourceIndex={sourceIndex}
+                  dispatch={dispatch} blocked={agent.view.working||agent.sending}
+                  changes={{...agent.changes,open:inlineTurn,setOpen:(next)=>{
+                    clearInline();
+                    if (next) agent.changes.setOpen(next);
+                  }}}/> : undefined}
               onSelection={setRange}
               onEditorIssues={setEditorIssues}
               agent={agent}

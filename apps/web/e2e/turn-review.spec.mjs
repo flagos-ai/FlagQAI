@@ -280,6 +280,10 @@ for (const backendId of ["dsh", "codex"])
       );
       await expect(page.locator(".fq-project-links")).toContainText("run.py:2");
       await button("Send message").click();
+      await button("Review Agent changes in solver.py").click();
+      const inline = page.locator(".fq-model-center .turn-review");
+      await expect(inline.getByRole("button", {name:"solver.py",exact:true})).toHaveAttribute("aria-pressed","true");
+      await inline.getByRole("button",{name:"Close",exact:true}).click();
       await page.getByRole("button", { name: /Changes · 1 turn/ }).click();
       const panel = page.locator(".turn-review");
       expect(sent[0].text).not.toContain("outside_selection");

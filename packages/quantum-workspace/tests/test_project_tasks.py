@@ -78,6 +78,53 @@ class ProjectTaskTest(TestCase):
         self.assertEqual(self.wait()['status'],'cancelled')
         self.assertEqual(self.file.read_text(),'x = 0')
 
+    def test_resume_interrupted_verification_keeps_proposal(self):
+        from threading import Event
+        checking = Event()
+        def pause(tree, files, entry, stop, emit):
+            checking.set()
+            stop.wait(3)
+            return 'stopped'
+        self.tasks.verify = Mock(side_effect=pause)
+        key = self.start()['id']
+        self.assertTrue(checking.wait(2))
+        self.action('cancel', id=key)
+        paused = self.wait()
+        self.assertTrue(paused['resumable'])
+        self.assertEqual(paused['changes'][0]['after'], 'x = 1')
+        self.file.write_text('x = 9')
+        with self.assertRaises(ProjectConflict):
+            self.action('resume', id=key)
+        self.file.write_text('x = 0')
+        self.tasks.verify = Mock(return_value='')
+        resumed = self.action('resume', id=key)
+        self.assertNotEqual(key, resumed['id'])
+        self.assertEqual(self.wait()['status'], 'review')
+        self.tasks.ask.assert_called_once()
+        self.assertEqual(self.file.read_text(), 'x = 0')
+        with self.assertRaises(ProjectConflict):
+            self.action('resume', id=key)
+
+    def test_resume_repair_after_service_restart(self):
+        self.tasks.ask.side_effect = ['{"files":{"a.py":"x ="}}', RuntimeError('offline')]
+        self.start()
+        interrupted = self.wait()
+        self.assertTrue(interrupted['resumable'])
+        interrupted.update(status='running')
+        interrupted.pop('resumable')
+        self.tasks.store(interrupted)
+        self.assertTrue(self.action('status')['resumable'])
+        self.tasks.ask = Mock(return_value='{"files":{"a.py":"x = 3"}}')
+        self.action('resume', id=interrupted['id'], goal='ignored', backend='codex')
+        task = self.wait()
+        self.assertEqual(task['status'], 'review')
+        request = self.tasks.ask.call_args.args[1]
+        self.assertEqual(request['goal'], 'Change x')
+        self.assertEqual(request['files']['a.py'], 'x =')
+        self.assertTrue(request['diagnostic'])
+        self.assertEqual([c['attempt'] for c in task['checks']], [0, 1])
+        self.assertEqual(self.file.read_text(), 'x = 0')
+
     def test_partial_review_checks_syntax_before_any_write(self):
         self.file.write_text('if True:\n    # same\n    x = 1\n')
         self.tasks.ask.return_value = json.dumps({'files': {
@@ -119,6 +166,21 @@ class ProjectTaskTest(TestCase):
         self.tasks.verify.return_value=''
         self.assertEqual(self.action('apply',id=key,paths=['a.py'])['verified_selection'],'syntax')
 
+    def test_cancel_partial_check_preserves_review_and_disk(self):
+        key = self.start()['id']
+        original = self.wait()['changes']
+        def verify(*args):
+            self.action('cancel', id=key)
+            return ''
+        self.tasks.verify = verify
+        with self.assertRaisesRegex(ValueError, 'cancelled'):
+            self.action('apply', id=key, paths=['a.py'])
+        task = self.action('status')
+        self.assertEqual(task['status'], 'review')
+        self.assertEqual(task['changes'], original)
+        self.assertFalse(task.get('checking'))
+        self.assertEqual(self.file.read_text(), 'x = 0')
+
     def test_change_during_verification(self):
         key = self.start()['id']
         self.wait()
@@ -154,6 +216,22 @@ class ProjectTaskTest(TestCase):
             self.action('apply', id=key, paths=['a.py'])
         self.assertEqual(self.file.read_text(),'x = 0')
         self.assertEqual(self.action('status')['status'],'review')
+
+    def test_suite_confirmation_uses_stdout_only(self):
+        from threading import Lock
+        from workspace_server.task_checks import SUITE
+        self.tasks.check_runner = Mock()
+        self.tasks.runs = Mock()
+        self.tasks.runs.quantum.environments.lock = Lock()
+        logs = [{'stream': 'stderr', 'text': 'test_value ... '},
+                {'stream': 'stdout', 'text': 'FlagQAI tests passed: '},
+                {'stream': 'stderr', 'text': 'ok\n'},
+                {'stream': 'stdout', 'text': '1\n'}]
+        self.tasks.runs.submit.return_value = dict(status='completed', logs=logs)
+        args = (self.projects.tree(self.project), {'test_value.py': 'def test_value(): pass'}, SUITE, None, Mock())
+        self.assertEqual(self.tasks.verify(*args), '')
+        logs[:] = [{'stream': 'stderr', 'text': 'FlagQAI tests passed: 1\n'}]
+        self.assertIn('without confirming', self.tasks.verify(*args))
 
     def test_suite_requires_isolation(self):
         self.tasks.runs = Mock()

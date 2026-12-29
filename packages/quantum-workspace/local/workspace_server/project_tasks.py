@@ -92,7 +92,7 @@ class ProjectTasks:
             return None
         task = json.loads(row[0])
         if task['status'] == 'running' and project not in self.active:
-            task.update(status='failed', error='Service interrupted. Start again.')
+            task.update(status='failed', error='Service interrupted.', resumable=True)
         return task
 
     def store(self, task):
@@ -104,6 +104,14 @@ class ProjectTasks:
         if tree['truncated'] or tree['errors']:
             raise ValueError('Resolve incomplete project scan before continuing.')
         return tree
+
+    def launch(self, task, tree, port):
+        project = task['project']
+        self.store(task)
+        stop = threading.Event()
+        self.active[project] = stop
+        threading.Thread(target=self.work, args=(task, tree, port, stop), daemon=True).start()
+        return {'task': self.read(project)}
 
     def handle(self, project, data, port):
         with self.projects.lock:
@@ -146,11 +154,7 @@ class ProjectTasks:
                 task = dict(id=uuid.uuid4().hex, project=project, backend=backend, model=model, goal=goal, entry=entry, tests=tests, checks=[],
                             hash=tree['snapshot_hash'], status='running', changes=[], stamps=[time.time()], events=[
                                 'Read ' + (', '.join(files) or 'empty Python project')])
-                self.store(task)
-                stop = threading.Event()
-                self.active[project] = stop
-                threading.Thread(target=self.work, args=(task, tree, port, stop), daemon=True).start()
-                return {'task': self.read(project)}
+                return self.launch(task, tree, port)
             if not task or task['id'] != data.get('id'):
                 raise ProjectConflict('Task changed. Refresh first.')
             if action == 'cancel' and project in self.active:
@@ -158,6 +162,20 @@ class ProjectTasks:
                 return {'task': task}
             if project in self.active:
                 raise ProjectConflict('A project task is still running.')
+            if action == 'resume' and task.get('resumable') and task['status'] in ('cancelled', 'failed'):
+                if len(self.active) >= 2:
+                    raise ProjectConflict('A project task is still running.')
+                tree = self.tree(project)
+                if tree['snapshot_hash'] != task['hash']:
+                    raise ProjectConflict('Project changed. Start a new task.')
+                if task.get('tests') or task['entry']:
+                    self.check_runner()
+                task.update(status='running', id=uuid.uuid4().hex)
+                task.pop('error', None)
+                task.pop('resumable')
+                task['events'].append('Resumed task')
+                task['stamps'].append(time.time())
+                return self.launch(task, tree, port)
             if action == 'discard' and task['status'] == 'review':
                 task.update(status='discarded', changes=[])
                 self.store(task)
@@ -299,8 +317,11 @@ class ProjectTasks:
             raise ValueError('Python run cancelled')
         if run['status'] != 'completed':
             return output or run.get('error') or 'Verification failed'
-        if suite and not re.search(r'(?m)^FlagQAI tests passed: [1-9]\d*$', output):
-            return 'Test runner exited without confirming a passing test.'
+        if suite:
+            # stderr progress can arrive between chunks of the stdout marker.
+            stdout = ''.join(line['text'] for line in run['logs'] if line['stream'] == 'stdout')
+            if not re.search(r'(?m)^FlagQAI tests passed: [1-9]\d*$', stdout):
+                return 'Test runner exited without confirming a passing test.'
         return ''
 
     def work(self, task, tree, port, stop):
@@ -309,40 +330,48 @@ class ProjectTasks:
             task['events'].append(message)
             self.store(task)
         try:
-            original = files = tree['sources']
-            diagnostic = ''
+            original = tree['sources']
+            files = {**original, **{c['path']: c['after'] for c in task['changes']}}
+            first = len(task['checks'])
+            diagnostic = task['checks'][-1]['diagnostic'] if first else ''
             tests = task.get('tests', False)
             entry = SUITE if tests else task['entry']
             protected = test_paths(original) if tests else []
-            if protected and not stop.is_set():
+            if protected and not first and not task.get("pending_check") and not stop.is_set():
                 emit('Checking original project')
                 diagnostic = self.verify(tree, original, entry, stop, emit)
                 if diagnostic:
                     emit('Initial checks failed · ' + diagnostic[-1200:])
                 else:
                     emit('Initial tests passed')
-            for i in range(REPAIRS + 1):
+            for i in range(first, REPAIRS + 1):
                 if stop.is_set(): break
-                emit('Generating proposal' if not i else 'Repair '+str(i)+' of '+str(REPAIRS))
-                text = self.ask(port, dict(project=task['project'], cwd=str(self.projects.root), goal=task['goal'], backend=task['backend'],
-                    entry=task['entry'], tests=tests, model=task['model'], files={p:s for p,s in files.items() if p.endswith('.py')},
-                    diagnostic=diagnostic), stop)
-                self.previews.pop(task['project'], None)
-                if stop.is_set(): break
+                # A streamed fragment is never a checkpoint. Recheck a complete
+                # proposal interrupted during verification before asking again.
+                if not task.get('pending_check'):
+                    emit('Generating proposal' if not i else 'Repair '+str(i)+' of '+str(REPAIRS))
+                    text = self.ask(port, dict(project=task['project'], cwd=str(self.projects.root), goal=task['goal'], backend=task['backend'],
+                        entry=task['entry'], tests=tests, model=task['model'], files={p:s for p,s in files.items() if p.endswith('.py')},
+                        diagnostic=diagnostic), stop)
+                    self.previews.pop(task['project'], None)
+                    if stop.is_set(): break
                 try:
-                    candidate = proposal(text, files)
-                    if any(candidate[p] != original[p] for p in protected):
-                        raise ValueError('Keep existing test files unchanged. Repair the implementation or add separate tests.')
-                    files = candidate
-                    paths = [p for p in files if files[p] != original.get(p)]
-                    if not paths:
-                        raise ValueError('No changes proposed.')
-                    task['changes'] = [change(p,original.get(p),files[p]) for p in paths]
-                    emit('Checking Python · ' + ', '.join(paths))
+                    if not task.get('pending_check'):
+                        candidate = proposal(text, files)
+                        if any(candidate[p] != original[p] for p in protected):
+                            raise ValueError('Keep existing test files unchanged. Repair the implementation or add separate tests.')
+                        paths = [p for p in candidate if candidate[p] != original.get(p)]
+                        if not paths:
+                            raise ValueError('No changes proposed.')
+                        files = candidate
+                        task['changes'] = [change(p,original.get(p),files[p]) for p in paths]
+                        task['pending_check'] = True
+                    emit('Checking Python · ' + ', '.join(c['path'] for c in task['changes']))
                     diagnostic = self.verify(tree, files, entry, stop, emit)
                 except ValueError as error:
                     diagnostic = str(error)
                 if stop.is_set(): break
+                task.pop('pending_check', None)
                 task['checks'].append(dict(attempt=i, passed=not diagnostic, diagnostic=diagnostic[-2000:],
                                            files=test_paths(files) if tests else [entry] if entry else []))
                 if not diagnostic:
@@ -355,10 +384,15 @@ class ProjectTasks:
             else:
                 task.update(status='failed', error=f'Checks did not pass after {REPAIRS} repairs. No files saved.')
         except Exception as error:
-            task.update(status='failed', error=str(error)[:500])
+            task.update(status='failed', error=str(error)[:500], resumable=True)
         finally:
             with self.projects.lock:
-                if stop.is_set(): task.update(status='cancelled', changes=[])
+                if stop.is_set():
+                    task.pop('error', None)
+                    if task['checks'] and task['checks'][-1]['passed']:
+                        task['checks'].pop()
+                        task['pending_check'] = True
+                    task.update(status='cancelled', resumable=len(task['checks']) <= REPAIRS)
                 self.previews.pop(task['project'], None)
                 self.active.pop(task['project'], None)
                 self.store(task)

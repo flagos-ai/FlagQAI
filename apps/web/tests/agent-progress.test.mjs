@@ -1,4 +1,4 @@
-import test, { after } from "node:test";
+import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -141,18 +141,25 @@ test("child history paints readable messages/tools and leaves model HTML as data
   );
 });
 const root = fileURLToPath(new URL("../", import.meta.url));
-const temp = await mkdtemp(root + "node_modules/.agent-progress-test-");
-after(() => rm(temp, { recursive: true, force: true }));
-await build({
-  entryPoints: [root + "src/components/AgentProgress.tsx"],
-  bundle: true,
-  format: "esm",
-  platform: "node",
-  jsx: "automatic",
-  external: ["react", "react/jsx-runtime"],
-  outfile: temp + "/render.mjs",
-});
-const { AgentProgress } = await import(pathToFileURL(temp + "/render.mjs"));
+async function renderModule(name) {
+  const temp = await mkdtemp(root + "node_modules/.agent-progress-test-");
+  try {
+    const outfile = temp + "/render.mjs";
+    await build({
+      entryPoints: [root + "src/components/" + name + ".tsx"],
+      bundle: true,
+      format: "esm",
+      platform: "node",
+      jsx: "automatic",
+      external: ["react", "react/jsx-runtime"],
+      outfile,
+    });
+    return await import(pathToFileURL(outfile));
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
+}
+const { AgentProgress } = await renderModule("AgentProgress");
 test("compact progress exposes pending work and failures without falsely completing them", () => {
   const html = renderToStaticMarkup(
     React.createElement(AgentProgress, {
@@ -295,16 +302,7 @@ test("the composer counter includes parallel and older background children but c
   assert.deepEqual(dockChildren(state, []), []);
 });
 
-await build({
-  entryPoints: [root + "src/components/AgentSubagentDock.tsx"],
-  bundle: true,
-  format: "esm",
-  platform: "node",
-  jsx: "automatic",
-  external: ["react", "react/jsx-runtime"],
-  outfile: temp + "/dock.mjs",
-});
-const { AgentSubagentDock } = await import(pathToFileURL(temp + "/dock.mjs"));
+const { AgentSubagentDock } = await renderModule("AgentSubagentDock");
 test("the footer always shows a gray idle dot or a colored parallel count", () => {
   const render = (children) =>
     renderToStaticMarkup(React.createElement(AgentSubagentDock, { children }));

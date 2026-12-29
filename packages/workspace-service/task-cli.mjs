@@ -2,14 +2,14 @@ export const taskUsage = [
   "task start <project> dsh|codex <goal> [--model provider model] [--tests | --run script.py]",
   "task status <project>",
   "task apply <project> <task-id> <file...|--all>",
-  "task cancel|discard|undo <project> <task-id>",
-  "Start sends project Python sources and diagnostics to the Agent. --tests discovers test_*.py, *_test.py and test.py. --run executes one script. Both use the isolated local macOS runner with up to three repairs. A new task replaces the previous undo.",
+  "task cancel|resume|discard|undo <project> <task-id>",
+  "Start and resume send project Python sources and diagnostics to the Agent. --tests discovers test_*.py, *_test.py and test.py. --run executes one script. Both use the isolated local macOS runner with up to three repairs. A new task replaces the previous undo.",
 ].join("\n");
 
 export async function taskCLI(url, [action, path, ...args]) {
   if (
     !path ||
-    !["start", "status", "apply", "cancel", "discard", "undo"].includes(action)
+    !["start", "status", "apply", "cancel", "resume", "discard", "undo"].includes(action)
   )
     throw Error(taskUsage);
   const post = async (route, data) => {
@@ -74,7 +74,7 @@ export async function taskCLI(url, [action, path, ...args]) {
     if (task.id !== id) throw Error("Task replaced.");
     for (const line of task.events.slice(index)) console.log(line);
     index = task.events.length;
-    if (action !== "start" || task.status !== "running") break;
+    if (!["start", "resume"].includes(action) || task.status !== "running") break;
     await new Promise((resolve) => setTimeout(resolve, 750));
     task = await send("status");
   }

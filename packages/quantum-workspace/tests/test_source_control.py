@@ -253,6 +253,9 @@ class ControlTest(TestCase):
             new.write_text('new\n')
             turn('finish')
             changes=turn('show')['changes']
+            summary = turn('list')['turns'][0]
+            self.assertEqual(summary['paths'], [change['path'] for change in changes])
+            self.assertNotIn('changes', summary)
             self.assertEqual([(c['added'],c['removed']) for c in changes], [(2,2),(0,1),(1,0)])
             turn('apply',status='review',picks=[[True,False],[False],[True]])
             self.assertEqual(self.a.read_text(),'A\nb\nc\n')

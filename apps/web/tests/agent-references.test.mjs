@@ -81,3 +81,35 @@ test("live tools surface concurrent reads, edits and commands without dumping fu
     ],
   );
 });
+
+test("mixed folders keep drafts, bound snapshots and omit unread paths from the payload", () => {
+  const paths = ["src/lib.py", "src/ui/view.ts", "src/ui/notes.md"];
+  const view = {
+    id: "project:a:src/ui/view.ts",
+    projectId: "a",
+    name: "view.ts",
+    python: false,
+    source: "const draft = 7;",
+  };
+  const options = contextOptions([doc, view], doc.id, project, [], paths);
+  const child = options.find((r) => r.name.startsWith("src/ui/"));
+  const parent = options.find((r) => r.name.startsWith("src/ ·"));
+  assert.deepEqual(child.unread, ["src/ui/notes.md"]);
+  assert.equal(parent.folder.length, 2);
+  const snap = folderSnapshot(child);
+  assert.equal(snap.truncated, true);
+  const message = attachmentMessage("look", [snap]);
+  assert.match(message, /const draft/);
+  assert.doesNotMatch(message, /notes.md|def square/);
+  const file = attachmentMessage("look", [
+    {
+      id: view.id,
+      source: view.source,
+      kind: "model",
+      name: view.name,
+      documentFormat: "TypeScript",
+    },
+  ]);
+  assert.match(file, /"format":"TypeScript"/);
+  assert.doesNotMatch(file, /OpenQASM/);
+});

@@ -246,6 +246,12 @@ filesystem isolation. Unassigned native history remains available for explicit
 selection. The active object summary contains metadata only. Include code and
 related files with the composer controls.
 
+Use `@` to attach a supported text file, a folder or a selection from
+the editor. Open drafts take precedence. Only selecting a folder loads
+its remaining text documents for the attachment. Preview the snapshot
+before sending. The composer caps ordinary snapshots at 16,000 characters
+and marks partial folders.
+
 In the Agent GitHub menu, select a temporary account or set a project default.
 An explicit login such as `/pr @alice Fix layout` takes precedence. A request
 such as `用工作账号提交 PR` requires a unique matching credential alias.
@@ -1037,6 +1043,26 @@ CI uploads the SDK report plus Playwright HTML, screenshots and traces on failur
 under the `web-sdk-acceptance` artifact. Browser tests have no automatic retries;
 a failure must be investigated instead of being hidden by a second attempt.
 
+
+### Reviewing a project task
+
+Select the change icon beside a file in Explorer to review its Agent edits
+in the editor. Proposed files marked **+** stay off disk until you apply
+the task. **Review all** shares the same decisions across files. Use
+**Undo task** for an applied proposal or **Restore turn** for chat edits.
+Both check for conflicting edits before writing.
+
+Use **Accept** and **Reject** on individual changes, then **Preview selected**
+to see the resulting file before saving. **Show diff** returns to the same
+decisions. Stopping a partial selection check leaves the proposal in review.
+
+**Stop task** keeps completed proposals and checks. **Resume task** (or
+`task resume <project> <task-id>` in the workspace CLI) requires unchanged
+project sources and keeps the original Agent, model, check settings and
+remaining repair budget. Interrupted checks run again. An incomplete Agent
+response is discarded and its turn is requested again, which may incur a
+provider charge. Resuming issues a new task ID. No proposal is written until
+you explicitly apply it.
 
 ### Local project workspace
 
