@@ -1,3 +1,5 @@
+import { documentLanguage } from "../state/document-language";
+import type { useDocuments } from "../hooks/useDocuments";
 import { projectAgentKey } from "../state/agent-recovery";
 import { GitHubIdentity } from "./GitHubIdentity";
 import { githubContext, pullIntent } from "../state/github-identity.ts";
@@ -159,6 +161,7 @@ export function AgentPanel({
   onClose,
   project,
   references = [],
+  activeDocument, documentRange, documentTabs,
   pendingAttachment,
   pendingRepair,
   onRepairConsumed,
@@ -188,6 +191,9 @@ export function AgentPanel({
   onClose: () => void;
   project?: ProjectInfo;
   references?: AgentAttachment[];
+  activeDocument?: ReturnType<typeof useDocuments>["active"];
+  documentTabs?: ReturnType<typeof useDocuments>["all"];
+  documentRange?: {id:string; start:number;end:number;source:string};
   pendingAttachment?: AgentAttachment;
   pendingRepair?: PythonRepairRequest;
   onRepairConsumed?: () => void;
@@ -313,48 +319,141 @@ export function AgentPanel({
   const [reading, setReading] = useState(false);
   const fileRequest = useRef<AbortController | null>(null);
   useEffect(() => () => fileRequest.current?.abort(), [project?.id]);
+  const [listed, setListed] = useState<string[]>();
+  const listing = !!mention && !!project?.truncated;
+  useEffect(() => {
+    if (!listing || !project) return;
+    const c = new AbortController();
+    projectsAPI
+      .names(project.id, undefined, c.signal)
+      .then(({ paths }) => {
+        if (!c.signal.aborted)
+          setListed(paths.filter((p) => documentLanguage(p)));
+      })
+      .catch(() => {
+        if (!c.signal.aborted)
+          setAttachmentError("Unable to list project files.");
+      });
+    return () => c.abort();
+  }, [listing, project?.id]);
+  const paths = useMemo(
+    () => [
+      ...new Set([
+        ...(project?.truncated ? (listed ?? []) : []),
+        ...(project?.files ?? [])
+          .filter((f) => f.kind === "source")
+          .map((f) => f.path),
+        ...(project?.documents ?? []).map((f) => f.path),
+        ...(documentTabs ?? []).map((t) => t.file.path),
+      ]),
+    ],
+    [project, documentTabs, listed],
+  );
+  const texts = useMemo(
+    () =>
+      (documentTabs ?? [])
+        .filter(
+          (t) => t.restored !== "clean" && t.file.project.id === project?.id,
+        )
+        .map((t) => ({
+          id: t.file.id,
+          name: t.file.path,
+          file: t.file,
+          source: t.source,
+          python: false,
+          projectId: t.file.project.id,
+        })),
+    [documentTabs, project?.id],
+  );
   const extraRefs = useMemo(
     () =>
       mention
         ? contextOptions(
-            sourceIndex.index.docs,
-            sourceIndex.activeId,
+            [
+              ...sourceIndex.index.docs.filter(
+                (d) => !texts.some((t) => t.id === d.id),
+              ),
+              ...texts,
+            ],
+            activeDocument?.file.id ?? sourceIndex.activeId,
             project,
             pythonRuns,
+            paths,
           )
         : [],
-    [!!mention, sourceIndex.index, sourceIndex.activeId, project, pythonRuns],
+    [
+      !!mention,
+      sourceIndex.index,
+      sourceIndex.activeId,
+      project,
+      pythonRuns,
+      paths,
+      texts,
+      activeDocument?.file.id,
+    ],
   );
   type Candidate = ContextOption & { unopened?: string; job?: QuantumJob };
+  const textRefs: AgentAttachment[] = texts.map((t) => ({
+    id: t.id,
+    name: project?.name + "/" + t.name,
+    workspaceFile: t.file.workspace_path,
+    source: t.source,
+    kind: "model",
+    documentFormat: documentLanguage(t.name)?.[1],
+  }));
+  const activeText = textRefs.find((t) => t.id === activeDocument?.file.id);
+  let selectedText: AgentAttachment | undefined;
+  if (
+    activeText &&
+    documentRange?.id === activeText.id &&
+    documentRange.source === activeText.source
+  ) {
+    const { source, start, end } = documentRange;
+    const startLine = source.slice(0, start).split("\n").length;
+    const endLine = source.slice(0, end).replace(/\n$/, "").split("\n").length;
+    selectedText = {
+      ...activeText,
+      id: "selection",
+      name: activeText.name + " · L" + startLine,
+      source: source.slice(start, end),
+      selection: { startLine, endLine },
+    };
+  }
   const candidates: Candidate[] = [
+    ...(selectedText ? [selectedText] : []),
+    ...textRefs,
     ...(notebook
       ? [notebookAttachment(notebook)]
-      : [
-          {
-            id: "current",
-            name: modelFilename(name, language),
-            language,
-            source,
-            kind:
-              contextLabel === "CURRENT PROGRAM"
-                ? ("program" as const)
-                : ("model" as const),
-            workspaceFile: editorFile,
-          },
-        ]),
-    ...references.filter((r) => !editorFile || r.workspaceFile !== editorFile),
-    ...(project?.files ?? [])
+      : activeDocument
+        ? []
+        : [
+            {
+              id: "current",
+              name: modelFilename(name, language),
+              language,
+              source,
+              kind:
+                contextLabel === "CURRENT PROGRAM"
+                  ? ("program" as const)
+                  : ("model" as const),
+              workspaceFile: editorFile,
+            },
+          ]),
+    ...references.filter(
+      (r) => activeDocument || !editorFile || r.workspaceFile !== editorFile,
+    ),
+    ...(mention ? paths : [])
       .filter(
-        (f) =>
-          f.kind === "source" &&
-          !references.some((r) => r.name === project?.name + "/" + f.path),
+        (path) =>
+          !textRefs.some((t) => t.name === project?.name + "/" + path) &&
+          !references.some((r) => r.name === project?.name + "/" + path),
       )
-      .map((f) => ({
-        id: "file:" + project!.id + ":" + f.path,
-        name: project!.name + "/" + f.path,
+      .map((path) => ({
+        id: "file:" + project!.id + ":" + path,
+        name: project!.name + "/" + path,
         kind: "model" as const,
         source: "",
-        unopened: f.path,
+        unopened: path,
       })),
     ...extraRefs,
     ...(mention
@@ -405,7 +504,7 @@ export function AgentPanel({
           .join(" ")
           .toLowerCase()
           .includes(mention.query),
-    );
+    ).slice(0, 100);
   useEffect(() => {
     if (referenceIndex >= matches.length) setReferenceIndex(0);
   }, [matches.length, referenceIndex]);
@@ -434,8 +533,8 @@ export function AgentPanel({
       return;
     }
     setAttachmentError("");
-    if (item.folder) item = folderSnapshot(item);
-    if (item.runId || (item.unopened && project)) {
+    if (item.folder && !item.unread?.length) item = folderSnapshot(item);
+    if (item.runId || ((item.unopened || item.unread?.length) && project)) {
       const req = new AbortController();
       fileRequest.current = req;
       setReading(true);
@@ -444,8 +543,33 @@ export function AgentPanel({
           const run = await pythonAPI.read(item.runId, req.signal);
           if (req.signal.aborted || input.current?.value !== draft) return;
           item = runSnapshot(item, run);
+        } else if (item.folder && item.unread && project) {
+          const folder = [...item.folder];
+          const unread = [...item.unread];
+          let size = folder.reduce(
+            (n, d) => n + d.source.length + d.name.length + 10,
+            0,
+          );
+          // Fetch only the chosen directory, stopping at the attachment budget.
+          while (unread.length && size < 16000 && folder.length < 64) {
+            const path = unread.shift()!;
+            const file = await projectsAPI.document(
+              project.id,
+              path,
+              req.signal,
+            );
+            if (req.signal.aborted || input.current?.value !== draft) return;
+            folder.push({
+              id: file.id,
+              name: path,
+              source: file.source,
+              python: path.endsWith(".py"),
+            });
+            size += file.source.length + path.length + 10;
+          }
+          item = folderSnapshot({ ...item, folder, unread });
         } else if (item.unopened && project) {
-          const file = await projectsAPI.read(
+          const file = await projectsAPI.document(
             project.id,
             item.unopened,
             req.signal,
@@ -457,7 +581,7 @@ export function AgentPanel({
             name: item.name,
             workspaceFile: file.workspace_path,
             source: file.source,
-            language: file.path.endsWith(".py") ? "python" : "qasm",
+            documentFormat: documentLanguage(file.path)?.[1],
           };
         }
       } catch (e) {
@@ -477,8 +601,9 @@ export function AgentPanel({
     setCaret(mention.start);
     setReferenceDismissed(true);
     requestAnimationFrame(() => {
-      input.current?.focus();
-      input.current?.setSelectionRange(mention.start, mention.start);
+      if (input.current?.value !== next) return;
+      input.current.focus();
+      input.current.setSelectionRange(mention.start, mention.start);
     });
   };
   const input = useRef<HTMLTextAreaElement>(null),
@@ -1058,7 +1183,7 @@ export function AgentPanel({
             title={preview.name}
             code={preview.source}
             language={
-              preview.kind === "folder" || preview.kind === "result"
+              preview.documentFormat || preview.kind === "folder" || preview.kind === "result"
                 ? "plain"
                 : preview.language || "qasm"
             }

@@ -143,6 +143,7 @@ export type NotebookEnvironment = {
 };
 
 export type ProjectTask = {
+  project: string;
   id: string;
   status:
     | "running"

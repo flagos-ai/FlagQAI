@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useLocale } from "./Locale";
 import { useEffect, useRef, useState } from "react";
 import type { ProjectTask } from "../api/projects";
@@ -7,6 +8,11 @@ import { ChangeBlocks } from "./ChangeBlocks";
 import { CodeDiff } from "./CodeDiff";
 import { CloseButton } from "./CloseButton";
 
+export type InlineTaskReview = {
+  path: string;
+  host: HTMLDivElement | null;
+  close: () => void;
+};
 type Picks = Record<number, boolean>;
 type Action = (action: string, extra?: object) => Promise<void>;
 
@@ -76,6 +82,7 @@ export function TaskEditor({
   task,
   busy,
   applying,
+  inlineReview,
   blocked,
   error,
   call,
@@ -87,6 +94,7 @@ export function TaskEditor({
   task: ProjectTask;
   busy: boolean;
   applying: boolean;
+  inlineReview?: InlineTaskReview;
   blocked: boolean;
   error: string;
   call: Action;
@@ -137,9 +145,13 @@ export function TaskEditor({
   const paths = [
     ...new Set([...task.changes.map((c) => c.path), ...stream.keys()]),
   ];
-  const path = paths.includes(pinned)
-    ? pinned
-    : ([...stream.keys()].at(-1) ?? paths[0]);
+  const focused = inlineReview?.path;
+  useEffect(() => {
+    if (focused) pin(focused);
+  }, [focused]);
+  const path =
+    (hidden && focused) ||
+    (paths.includes(pinned) ? pinned : ([...stream.keys()].at(-1) ?? paths[0]));
   const file = task.changes.find((c) => c.path === path);
   const blocks: Record<string, number[]> = {};
   const selected: string[] = [];
@@ -193,6 +205,38 @@ export function TaskEditor({
         ?.querySelector("[data-active=true]")
         ?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [path, hidden]);
+  const blocksView = diff && (
+    <fieldset disabled={busy || excluded.includes(path)}>
+      <ChangeBlocks
+        inline
+        diff={diff}
+        choices={choices[path] ?? {}}
+        setChoices={(next) => setChoices({ ...choices, [path]: next })}
+      />
+    </fieldset>
+  );
+  if (hidden && inlineReview?.host && blocksView)
+    return createPortal(
+      <section
+        className="fq-task-editor fq-inline-task"
+        aria-label={cn ? "审阅 Agent 更改" : "Agent changes"}
+      >
+        <div className="te-file-meta">
+          <strong>{path}</strong>
+          <button onClick={() => minimize(false)}>
+            {cn ? "审阅全部" : "Review all"} ({paths.length})
+          </button>
+          <CloseButton
+            label={cn ? "关闭内联审阅" : "Close inline review"}
+            onClick={inlineReview.close}
+          />
+        </div>
+        <div className="te-source" key={path}>
+          {blocksView}
+        </div>
+      </section>,
+      inlineReview.host,
+    );
   if (hidden)
     return (
       <button className="te-resume" onClick={() => minimize(false)}>
@@ -331,16 +375,7 @@ export function TaskEditor({
                 ))}
               </pre>
             ) : diff ? (
-              <fieldset disabled={busy || excluded.includes(path)}>
-                <ChangeBlocks
-                  inline
-                  diff={diff}
-                  choices={choices[path] ?? {}}
-                  setChoices={(next) =>
-                    setChoices({ ...choices, [path]: next })
-                  }
-                />
-              </fieldset>
+              blocksView
             ) : (
               file && (
                 <CodeDiff

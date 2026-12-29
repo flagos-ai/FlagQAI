@@ -277,12 +277,36 @@ test("Agent task repairs an invalid proposal, reviews and undoes across clients"
     await expect(
       page.getByLabel("Quantum model code editor", { exact: true }),
     ).toBeVisible();
+    await expect(btn("Review Agent changes in verify.py")).toBeVisible();
+    await btn("Review Agent changes in a.py").click();
+    const inline = page.locator(".fq-model-center .fq-inline-task");
+    await expect(inline.locator(".dr-block")).toHaveCount(2);
+    await inline
+      .getByRole("button", { name: "Accept", exact: true })
+      .last()
+      .click();
+    await inline
+      .getByRole("button", { name: "Reject", exact: true })
+      .last()
+      .click();
+    await expect(
+      inline.getByRole("button", { name: "Reject", exact: true }).last(),
+    ).toHaveAttribute("aria-pressed", "true");
+    await page.screenshot({ path: test.info().outputPath("inline.png") });
+    await btn("Close inline review").click();
+    await expect(
+      page.getByLabel("Quantum model code editor", { exact: true }),
+    ).toHaveValue("x = 0\n# keep\ny = 1\n");
     await page.locator(".te-resume").click();
     await expect(
       panel.getByRole("button", { name: "Reject", exact: true }).last(),
     ).toHaveAttribute("aria-pressed", "true");
     await page.reload();
-    await btn("Project task").click();
+    await btn("Review Agent changes in a.py").click();
+    await expect(
+      inline.getByRole("button", { name: "Reject", exact: true }).last(),
+    ).toHaveAttribute("aria-pressed", "true");
+    await btn("Review all (2)").click();
     await expect(
       panel.getByRole("button", { name: "Reject", exact: true }).last(),
     ).toHaveAttribute("aria-pressed", "true");

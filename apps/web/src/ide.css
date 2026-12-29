@@ -1079,3 +1079,12 @@
 .fq-run-content[data-doc-pair]>.fq-separator{flex:none;order:1}
 .fq-run-content[data-doc-pair="right"]>.fq-document-editor,.fq-run-content[data-doc-pair="left"]>.fq-primary-editor{order:2}
 @media(max-width:760px){.fq-workspace.fq-ui-controls .fq-run-content[data-doc-pair]{flex-direction:column}}
+
+.fq-inline-review-host {display:flex; flex:1; min-height:0; min-width:0}
+.fq-workspace.fq-ui-controls button.fq-agent-file-mark {
+  flex:none; padding:0; width:22px; height:22px; border:0; color:var(--mark);
+  background:transparent; box-shadow:none; font-weight:600
+}
+.fq-workspace.fq-ui-controls button.fq-agent-file-mark:hover {background:var(--tint)}
+
+.fq-model-center:has(.fq-inline-review-host, .turn-review) > :is(.fq-source-bar,.fq-editor-status) {display:none}

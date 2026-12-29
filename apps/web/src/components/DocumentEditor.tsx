@@ -20,11 +20,18 @@ export function DocumentEditor({
   dispatch,
   workspace,
   secondary = false,
+  onSelection,
   options: settings,
   monaco,
 }: {
   workspace: ProjectWorkspace;
   secondary?: boolean;
+  onSelection?: (range?: {
+    id: string;
+    start: number;
+    end: number;
+    source: string;
+  }) => void;
   options: EditorOptions;
   monaco: boolean;
   state: WorkspaceState;
@@ -33,6 +40,12 @@ export function DocumentEditor({
   const docs = useContext(DocumentContext)!;
   const tab = (secondary ? docs.side : docs.active)!;
   const { file, source, incoming, saving } = tab;
+  function select(start: number, end: number) {
+    onSelection?.(
+      end > start ? { id: file.id, start, end, source } : undefined,
+    );
+  }
+  useEffect(() => () => onSelection?.(undefined), [file.id, onSelection]);
   const error = tab.error ?? tab.saveError;
   const { chinese: cn } = useLocale();
   const [language, label] = documentLanguage(file.path)!;
@@ -206,7 +219,13 @@ export function DocumentEditor({
           }}
           wrap={options.wrap ? "soft" : "off"}
           ref={basic}
-          onSelect={(e) => position.capture(e.currentTarget)}
+          onSelect={(e) => {
+            position.capture(e.currentTarget);
+            select(
+              e.currentTarget.selectionStart,
+              e.currentTarget.selectionEnd,
+            );
+          }}
           onScroll={(e) => position.capture(e.currentTarget)}
           aria-label={label}
           spellCheck={false}
@@ -227,7 +246,7 @@ export function DocumentEditor({
           symbols={[]}
           changed={[]}
           reviewing={false}
-          select={() => {}}
+          select={select}
           askTab={async () => ""}
           save={save}
           fallback={() => plain(true)}

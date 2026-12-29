@@ -9,7 +9,7 @@ import {
 } from "../state/circuit-experiment";
 import { sourceControlRequest as request } from "../api/source-control";
 
-type Summary = { message: string; stamp: number; status: string };
+type Summary = { paths?: string[]; message: string; stamp: number; status: string };
 type Tracking = {
   project: string;
   session: string;

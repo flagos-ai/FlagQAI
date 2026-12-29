@@ -118,7 +118,7 @@ export function ModelPage({
   python,
   projectWorkspace,
   onOpenProject,
-  revealSearch, textHit, clearHit,
+  revealSearch, textHit, clearHit, reviewSlot,
   onFindFile,
   onAttachSelection,
   onSelection,
@@ -152,6 +152,7 @@ export function ModelPage({
   projectWorkspace: ProjectWorkspace;
   onOpenProject: () => void;
   revealSearch: (query: string) => void;
+  reviewSlot?: React.ReactNode;
   textHit?:{doc:SearchDoc;start:number;length:number};
   clearHit:()=>void;
   onFindFile: (path?: string) => void;
@@ -1834,7 +1835,7 @@ export function ModelPage({
           split(e.dataTransfer.getData("application/x-flagqai-tab"), drop === "left");
         }}
       >
-        <div className="fq-toolbar fq-model-toolbar fq-source-bar">
+        <div className="fq-toolbar fq-model-toolbar fq-source-bar" inert={!!reviewSlot}>
           <div
             className="fq-language-tabs"
             role="group"
@@ -2305,10 +2306,10 @@ export function ModelPage({
             resize={ratio => dispatch({type:"project-layout", layout:{split:{...pair,ratio}}})}
             close={() => dispatch({type:"project-layout", layout:{split:undefined}})}
             activate={activateOther}>
-            {sourceEditor}
+            {reviewSlot ?? sourceEditor}
           </EditorPair>
-        ) : sourceEditor}
-        <div className="fq-editor-status" inert={!!codePreview}>
+        ) : reviewSlot ?? sourceEditor}
+        <div className="fq-editor-status" inert={!!codePreview || !!reviewSlot}>
           {isPython && tools.status && (
             <small role="status">{tools.status}</small>
           )}

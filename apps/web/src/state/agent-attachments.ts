@@ -6,6 +6,7 @@ export type AgentAttachment = {
   source: string;
   kind: "model" | "program" | "notebook" | "result" | "folder";
   language?: "qasm" | "python";
+  documentFormat?: string;
   workspaceFile?: string;
   reason?: string;
   references?: { path: string; line: number; role: string }[];
@@ -103,7 +104,7 @@ export function attachmentMessage(
   if (!items.length) return text;
   const encoded = items.map((item) => ({
     ...attachmentSnapshot(item),
-    format:
+    format: item.documentFormat ?? (
       item.kind === "folder"
         ? "Project source snapshots"
         : item.id.startsWith("run:")
@@ -114,7 +115,7 @@ export function attachmentMessage(
               ? "Notebook"
               : item.language === "python"
                 ? "Python"
-                : "OpenQASM",
+                : "OpenQASM"),
     ...(item.workspaceFile
       ? {
           editingGuidance:

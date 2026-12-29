@@ -17,6 +17,7 @@ import { TaskEditor } from "./TaskEditor";
 
 export function ProjectTaskPanel({
   hidden,
+  inlineReview,
   minimize,
   initialGoal = "",
   initialEntry,
@@ -28,6 +29,7 @@ export function ProjectTaskPanel({
   close,
 }: {
   hidden: boolean;
+  inlineReview?: import("./TaskEditor").InlineTaskReview;
   minimize: (value: boolean) => void;
   initialGoal?: string;
   initialEntry?: string;
@@ -155,8 +157,10 @@ export function ProjectTaskPanel({
     return () => clearTimeout(timer);
   }, [task, busy, error]);
   useEffect(() => {
-    onProgress?.(form ? undefined : (task ?? undefined));
+    if (task !== undefined)
+      onProgress?.(form ? undefined : (task ?? undefined));
   }, [task, form, onProgress]);
+  if (hidden && task === undefined && !error) return null;
   const count =
     project.files?.filter((f) => f.path.endsWith(".py")).length ?? 0;
   const disclosure = `The selected Agent receives ${count} Python file${count === 1 ? "" : "s"} and diagnostics. ${run ? "Checks run in isolation." : "Syntax only."}`;
@@ -165,6 +169,7 @@ export function ProjectTaskPanel({
       <TaskEditor
         key={task.id}
         task={task}
+        inlineReview={inlineReview}
         hidden={hidden}
         minimize={minimize}
         busy={busy}

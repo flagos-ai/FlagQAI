@@ -15,6 +15,7 @@ import type { ProjectInfo } from "../state/project-workspace";
 import { ProjectFileActions, type SourceEntry } from "./ProjectFileActions";
 import { pathHint, pathIssue } from "../state/project-picker";
 
+export type AgentFileReview = {added?:boolean; missing?:boolean; open:()=>void};
 type File = NonNullable<ProjectInfo["files"]>[number] | NonNullable<ProjectInfo["documents"]>[number];
 function navigateTree(event: React.KeyboardEvent<HTMLDivElement>) {
   const { key, currentTarget, target } = event;
@@ -45,6 +46,7 @@ function navigateTree(event: React.KeyboardEvent<HTMLDivElement>) {
 
 function FileTree({
   files: knownFiles,
+  reviews,
   paths: knownPaths,
   lazy,
   query = "",
@@ -58,6 +60,7 @@ function FileTree({
   searching,
 }: {
   files: File[];
+  reviews: Map<string, AgentFileReview>;
   paths: string[];
   lazy?: string;
   query?: string;
@@ -127,6 +130,7 @@ function FileTree({
             selected={selected}
             marked={marked}
             busy={busy}
+            reviews={reviews}
             onOpen={onOpen}
             rename={rename}
             folders={folders}
@@ -168,6 +172,15 @@ function FileTree({
                 <small title="Read-only experiment">.fqx</small>
               )}
             </button>
+            {reviews.has(file.path) && (
+              <button className="fq-agent-file-mark"
+                aria-label={cn ? "审阅 Agent 更改 " + file.path : "Review Agent changes in " + file.path}
+                title={cn ? "审阅 Agent 更改" : "Review Agent changes"}
+                disabled={busy}
+                onClick={() => reviews.get(file.path)?.open()}>
+                {reviews.get(file.path)?.added ? "+" : <UIIcon name="changes" size={14}/>}
+              </button>
+            )}
             {file.revision && (
               <button
                 className="fq-file-more"
@@ -191,6 +204,7 @@ function FileTree({
 }
 export function ProjectExplorer({
   projectLabel,
+  reviews = new Map<string, AgentFileReview>(),
   documentPath,
   showChooser,
   openProject,
@@ -206,6 +220,7 @@ export function ProjectExplorer({
   state: WorkspaceState;
   workspace: ProjectWorkspace;
   documentPath?:string;
+  reviews?: Map<string, AgentFileReview>;
   projectLabel: (project: ProjectInfo) => string;
   showChooser: () => void;
   openProject: (path: string) => Promise<void>;
@@ -257,7 +272,7 @@ export function ProjectExplorer({
   }
   function selectFile(event: React.MouseEvent<HTMLDivElement>) {
     const target = event.target as Element;
-    if (target.closest(".fq-file-more,input")) return;
+    if (target.closest(".fq-file-more,.fq-agent-file-mark,input")) return;
     const path = target.closest<HTMLElement>("[data-source]")?.dataset.path;
     if (!path) return resetSelection();
     const toggle = event.ctrlKey || event.metaKey;
@@ -373,7 +388,10 @@ export function ProjectExplorer({
   const visible = project?.documents?.length
     ? [...(project.files ?? []), ...project.documents].sort((a,b)=>a.path.localeCompare(b.path))
     : project?.files ?? [];
-  const matchingFiles = visible.filter((item) =>
+  const proposed = [...reviews].filter(([,r])=>r.missing).map(([path])=>({
+    path,kind:"source" as const,size:0
+  }));
+  const matchingFiles = [...visible,...proposed].filter((item) =>
     item.path.toLowerCase().includes(search),
   );
   useEffect(() => {
@@ -748,6 +766,7 @@ export function ProjectExplorer({
               lazy={project.truncated ? project.id : undefined}
               query={search}
               paths={search ? [] : project.folders ?? []}
+              reviews={reviews}
               files={matchingFiles}
               marked={marked}
               rename={action?.mode === "rename" ? { path: action.entry.path, form } : undefined}
@@ -759,7 +778,7 @@ export function ProjectExplorer({
                   ? state.editorLink.project.path
                   : undefined)
               }
-              onOpen={(path, preview) => void workspace.openFile(path, preview)}
+              onOpen={(path, preview) => reviews.get(path)?.missing ? reviews.get(path)!.open() : void workspace.openFile(path, preview)}
             />
           </div>
           {!project.truncated && !!search && !!visible.length && !matchingFiles.length && (
