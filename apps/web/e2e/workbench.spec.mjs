@@ -2077,21 +2077,17 @@ test("native decisions, uncertain stops and reconnect preserve one task without 
     await expect(
       page.getByRole("status", { name: "Working", exact: true }),
     ).toBeVisible();
-    const live = page
+    const activity = page
       .getByRole("log", { name: "Agent conversation" })
-      .getByRole("status")
-      .filter({ hasText: "Working" });
-    await expect(live).toHaveText(/Working.*Read/);
+      .locator(".fq-agent-work-live")
+      .getByRole("status");
+    await expect(activity).toHaveText("Read");
     const beforeStop = await get(page, network);
     await page.getByRole("button", { name: "Stop Agent", exact: true }).click();
     await expect(
       page.getByRole("status", { name: "Stopping…", exact: true }),
     ).toBeVisible();
-    const stopStatus = page
-      .getByRole("log", { name: "Agent conversation" })
-      .getByRole("status")
-      .filter({ hasText: "Stopping…" });
-    await expect(stopStatus).toHaveText(/◌\s*Stopping…$/);
+    await expect(activity).toHaveText("Stopping…");
     await expect(page.locator(".fq-agent-stop-state")).toContainText(
       "Waiting for the native Agent to finish",
     );
@@ -3330,10 +3326,12 @@ for i in range(600):
       baseline.id,
     );
     await expect(logs).toContainText("Loading the selected run");
-    await expect(copyOutput).toBeDisabled();
+    // While switching runs the old log must no longer be copyable.
+    await expect(copyOutput).toHaveCount(0);
     history.release();
     await expect(status).toHaveText("Collecting results…");
     await expect(status).toHaveText("Completed");
+    await expect(copyOutput).toBeEnabled();
     await page.getByRole("button", { name: "Jobs", exact: true }).click();
     await page
       .getByRole("button", { name: `Open job ${record.job.name}`, exact: true })
