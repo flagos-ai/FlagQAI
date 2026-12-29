@@ -1,3 +1,4 @@
+import { CircuitGlyph } from "../components/CircuitGlyph";
 import { useLocale } from "../components/Locale";
 import { CircuitSources } from "../components/CircuitSources";
 import { UIIcon } from "../components/UIIcon";
@@ -201,11 +202,7 @@ export function ProgramPage({
               stroke="currentColor"
               strokeWidth="1.7"
             >
-              <path d="M3 14h29m24 0h69M3 40h122M85 14v26" />
-              <rect x="32" y="2" width="24" height="24" rx="5" />
-              <path d="M40 8v12m8-12v12m-8-6h8" />
-              <circle cx="85" cy="14" r="3" fill="currentColor" />
-              <circle cx="85" cy="40" r="9" />
+              <CircuitGlyph />
             </svg>
             <h1>{tr("Quantum Circuit Visualizer")}</h1>
             <div>

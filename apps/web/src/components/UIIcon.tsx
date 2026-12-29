@@ -1,3 +1,5 @@
+import { CircuitGlyph } from "./CircuitGlyph";
+
 /** Original stroke icons for application controls; circuit symbols have their own semantics. */
 const shapes = {
   attach: (
@@ -126,11 +128,7 @@ const shapes = {
   plug: <path d="M8 3v5m8-5v5M5 8h14m-2 0v3a5 5 0 0 1-10 0V8m5 8v5" />,
   chevron: <path d="m9 5 7 7-7 7" />,
   code: <path d="m8 6-6 6 6 6m8-12 6 6-6 6m-3-16-2 20" />,
-  circuit: (
-    <>
-      <path d="M2 6h6m6 0h8M2 18h12m6 0h2M8 3h6v6H8zm6 12h6v6h-6zM11 9v9" />
-    </>
-  ),
+  circuit: <CircuitGlyph compact />,
   info: (
     <>
       <circle cx="12" cy="12" r="9" />
