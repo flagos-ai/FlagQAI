@@ -55,6 +55,7 @@ export function ProjectTaskPanel({
 
   const [creating, setCreating] = useState(false);
   const lock = useRef(false);
+  const [applying, setApplying] = useState(false);
   const tabs =
     checkpointProject(state).projectTabs?.filter(
       (t) => t.project.id === project.id,
@@ -80,8 +81,21 @@ export function ProjectTaskPanel({
     return () => c.abort();
   }, [form, backend]);
   async function call(action: string, extra: object = {}) {
-    if (lock.current) return;
+    if (lock.current) {
+      // The apply request waits for isolated checks. Only cancellation may
+      // run alongside it. Its response must never replace the apply result.
+      if (action === "cancel" && applying && task) {
+        try {
+          await taskRequest(project.id, "cancel", { id: task.id });
+        } catch (e) {
+          if (lock.current)
+            setError(e instanceof Error ? e.message : "Stop failed");
+        }
+      }
+      return;
+    }
     lock.current = true;
+    setApplying(action === "apply");
     setBusy(true);
     setError("");
     try {
@@ -128,6 +142,7 @@ export function ProjectTaskPanel({
       setError(e instanceof Error ? e.message : "Task unavailable");
     } finally {
       lock.current = false;
+      setApplying(false);
       setBusy(false);
     }
   }
@@ -153,6 +168,7 @@ export function ProjectTaskPanel({
         hidden={hidden}
         minimize={minimize}
         busy={busy}
+        applying={applying}
         blocked={blocked}
         error={error}
         call={call}
@@ -271,7 +287,9 @@ export function ProjectTaskPanel({
       )}
       {form && (
         <footer>
-          {task && <button onClick={() => setCreating(false)}>{tr("Back")}</button>}
+          {task && (
+            <button onClick={() => setCreating(false)}>{tr("Back")}</button>
+          )}
           <span>
             {task?.status === "applied"
               ? "Starting replaces this task’s undo. Its disk checkpoint stays available."

@@ -168,6 +168,7 @@ export type ProjectTask = {
   stream?: string;
   partial?: boolean;
   checking?: boolean;
+  resumable?: boolean;
   verified_selection?: string;
   error?: string;
   changes: {

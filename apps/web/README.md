@@ -1038,6 +1038,20 @@ under the `web-sdk-acceptance` artifact. Browser tests have no automatic retries
 a failure must be investigated instead of being hidden by a second attempt.
 
 
+### Reviewing a project task
+
+Use **Accept** and **Reject** on individual changes, then **Preview selected**
+to see the resulting file before saving. **Show diff** returns to the same
+decisions. Stopping a partial selection check leaves the proposal in review.
+
+**Stop task** keeps completed proposals and checks. **Resume task** (or
+`task resume <project> <task-id>` in the workspace CLI) requires unchanged
+project sources and keeps the original Agent, model, check settings and
+remaining repair budget. Interrupted checks run again. An incomplete Agent
+response is discarded and its turn is requested again, which may incur a
+provider charge. Resuming issues a new task ID. No proposal is written until
+you explicitly apply it.
+
 ### Local project workspace
 
 Open **Project** in the editor header, then open or create a folder beneath

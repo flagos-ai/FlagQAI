@@ -35,6 +35,7 @@ test("Agent task repairs an invalid proposal, reviews and undoes across clients"
       join(repo, "test_value.py"),
       "from a import x\ndef test_value():\n    assert x == 42, 'value mismatch'\n",
     );
+  let interrupt = !run;
   const submitted = [];
   const native = createServer(async (req, res) => {
     let raw = "";
@@ -56,7 +57,7 @@ test("Agent task repairs an invalid proposal, reviews and undoes across clients"
     }
     if (req.url.endsWith("/messages")) {
       submitted.push(data.text);
-      turn++;
+      if (!interrupt) turn++;
       message = data.clientMessageId;
       return reply({ receipt: { accepted: true } }, 202);
     }
@@ -98,6 +99,11 @@ test("Agent task repairs an invalid proposal, reviews and undoes across clients"
           "\n\n",
       );
       res.write(frames.slice(0, 3).join(""));
+      if (interrupt) {
+        interrupt = false;
+        // Leave the first response incomplete until the client stops it.
+        return;
+      }
       if (turn === 1) await new Promise((resolve) => setTimeout(resolve, 1800));
       return res.end(frames.slice(3).join(""));
     }
@@ -213,6 +219,14 @@ test("Agent task repairs an invalid proposal, reviews and undoes across clients"
     await expect(page.locator(".fq-task-pulse")).toContainText(
       "Writing proposed changes",
     );
+    if (!run) {
+      await btn("Stop task").click();
+      await expect(btn("Resume task")).toBeEnabled({ timeout: 12000 });
+      await expect(panel.locator(".te-live")).toHaveCount(0);
+      await page.reload();
+      await btn("Project task").click();
+      await btn("Resume task").click();
+    }
     await expect(btn("Apply selected (2)")).toBeEnabled({ timeout: 12000 });
     await panel.getByRole("button", { name: "a.py", exact: true }).click();
     await panel
@@ -220,11 +234,45 @@ test("Agent task repairs an invalid proposal, reviews and undoes across clients"
       .first()
       .click();
     await expect(btn("Apply selected (2)")).toBeDisabled();
+    await expect(btn("Preview selected")).toBeDisabled();
     await panel
       .getByRole("button", { name: "Reject", exact: true })
       .last()
       .click();
     await expect(btn("Apply selected (2)")).toBeEnabled();
+    await btn("Preview selected").click();
+    await expect(panel.locator(".te-live")).toContainText("x = 42");
+    await expect(panel.locator(".te-live")).toContainText("y = 1");
+    await expect(panel.locator(".te-live")).not.toContainText("y = 9");
+    await btn("Show diff").click();
+    if (!run) {
+      // Hold a selection check open so Stop checks can race the apply request.
+      const endpoint = "**/api/projects/*/task";
+      let release;
+      const stopped = new Promise((resolve) => {
+        release = resolve;
+      });
+      await page.route(endpoint, async (route) => {
+        const { action } = route.request().postDataJSON();
+        if (action === "apply") {
+          await stopped;
+          await route.fulfill({
+            status: 400,
+            json: { error: "Verification cancelled. No files saved." },
+          });
+        } else if (action === "cancel") {
+          await route.fulfill({ json: {} });
+          release();
+        } else await route.continue();
+      });
+      await btn("Apply selected (2)").click();
+      await btn("Stop checks").click();
+      await expect(panel.getByRole("alert")).toContainText(
+        "Verification cancelled",
+      );
+      await expect(btn("Apply selected (2)")).toBeEnabled();
+      await page.unroute(endpoint);
+    }
     await btn("Minimize task").click();
     await expect(
       page.getByLabel("Quantum model code editor", { exact: true }),
@@ -240,7 +288,11 @@ test("Agent task repairs an invalid proposal, reviews and undoes across clients"
     ).toHaveAttribute("aria-pressed", "true");
     await panel.screenshot({ path: test.info().outputPath("review.png") });
     expect(turn).toBe(run ? 3 : 2);
-    if (run) await expect(panel.getByRole("log")).toContainText("checked");
+    await expect(panel.getByRole("log")).toHaveCount(0);
+    if (run) {
+      await panel.getByRole("button", { name: /^Timeline/ }).click();
+      await expect(panel.getByRole("log")).toContainText("checked");
+    }
     expect(session.backendId).toBe("codex");
     expect(await readFile(join(repo, "a.py"), "utf8")).toBe(
       "x = 0\n# keep\ny = 1\n",
