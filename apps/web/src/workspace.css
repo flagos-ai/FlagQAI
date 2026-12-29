@@ -1816,6 +1816,7 @@ body,
   align-self: flex-start;
 }
 .fq-agent-thread {
+  overscroll-behavior: contain;
   flex: 1;
   min-height: 0;
   overflow: auto;
@@ -2330,12 +2331,12 @@ body,
   margin: 14px 0;
 }
 .fq-agent-markdown .fq-code-example {
-  margin: 10px 0;
+  margin: 12px 0;
   min-width: 0;
   padding: 0;
-  border: 1px solid light-dark(#15253610, #ffffff10);
-  border-radius: 7px;
-  background: light-dark(#ffffff, #212225);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--paper);
   overflow: hidden;
 }
 .fq-agent-markdown .fq-code-heading {
@@ -2343,27 +2344,31 @@ body,
   padding: 3px 10px;
   min-height: 30px;
   gap: 8px;
-  border-bottom: 1px solid light-dark(#15253608, #ffffff08);
-  background: light-dark(#15253602, #ffffff02);
+  border-bottom: 1px solid var(--rule);
+  background: var(--wash);
 }
 .fq-agent-markdown .fq-code-heading h3 {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   margin: 0;
-  font:
-    500 9px/1.4 -apple-system,
-    BlinkMacSystemFont,
-    sans-serif;
-  color: light-dark(#505c6c, #9099a6);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--quiet);
+  letter-spacing: normal;
+  text-transform: none;
 }
 .fq-agent-markdown .fq-code-example pre {
   margin: 0;
   padding: 10px 12px;
-  max-height: 360px;
+  max-height: min(360px, 42dvh);
   background: transparent;
   border-radius: 0;
+  overscroll-behavior-x: contain;
   font:
-    11px/1.65 ui-monospace,
+    12px/1.6 ui-monospace,
     "SFMono-Regular",
     Menlo,
     monospace;
@@ -2415,12 +2420,10 @@ body,
   border-radius: 3px;
   background: transparent;
   box-shadow: none;
-  font:
-    11px/1.6 ui-monospace,
-    SFMono-Regular,
-    Consolas,
-    monospace;
-  color: light-dark(#374e72, #cbd2dd);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ink);
   min-width: 0;
 }
 .fq-agent-thread .fq-activity-header:hover {
@@ -2467,9 +2470,8 @@ body,
 .fq-activity-meta {
   margin-left: auto;
   color: light-dark(#505c6c, #8f9aa8);
-  font:
-    9px/1.6 ui-monospace,
-    monospace;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .fq-activity-chevron {
@@ -2585,19 +2587,13 @@ body,
   gap: inherit;
   align-items: center;
 }
-.fq-agent-live-status > span:not(.fq-agent-live-activity),
+.fq-agent-live-status > .fq-activity-marker,
 .fq-agent-live-time {
   flex-shrink: 0;
 }
 .fq-agent-live-time {
   margin-inline-start: auto;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.fq-agent-live-activity {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 @keyframes fq-activity-spin {
@@ -3865,9 +3861,10 @@ body,
   outline-offset: 3px;
   border-radius: 3px;
 }
-.fq-agent-work-count {
-  color: light-dark(#505c6c, #858f9c);
-  font-size: 10px;
+.fq-agent-work-count,
+.fq-agent-work .fq-agent-live-time {
+  color: var(--quiet);
+  font-size: 11px;
 }
 .fq-agent-work > summary svg {
   width: 12px;

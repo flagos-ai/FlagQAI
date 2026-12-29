@@ -41,7 +41,7 @@ test("incomplete streamed fences stay code and close without duplicating the pay
       "```python\nimport flagquantum as fq\nfq.run(circuit)" + suffix,
     );
     assert.match(html, /fq-syntax-keyword/);
-    assert.match(html, /Copy python/);
+    assert.match(html, /Copy Python/);
     assert.equal((html.match(/flagquantum/g) || []).length, 1);
     assert.doesNotMatch(html, /```/);
   }

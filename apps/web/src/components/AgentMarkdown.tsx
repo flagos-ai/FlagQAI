@@ -121,9 +121,11 @@ function render(tokens: Token[], depth = 0): ReactNode {
             title={
               /^(sh|bash|zsh)$/i.test(lang)
                 ? "Shell"
-                : lang === "text"
-                  ? "Code"
-                  : lang
+                : /^(py|python)$/i.test(lang)
+                  ? "Python"
+                  : /^(qasm|openqasm)$/i.test(lang)
+                    ? "OpenQASM"
+                    : lang === "text" ? "Code" : lang
             }
             language={
               /^(py|python)$/i.test(lang)

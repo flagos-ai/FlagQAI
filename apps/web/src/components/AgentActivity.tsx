@@ -7,6 +7,7 @@ import {
   toolPresentation,
   type Tool,
 } from "../state/agent-activity";
+import { useLocale } from "./Locale";
 import { AgentMarkdown } from "./AgentMarkdown";
 function ActivityMarker({
   active,
@@ -25,7 +26,7 @@ function ActivityMarker({
         (active ? "active" : error ? "error" : thinking ? "thought" : "done")
       }
     >
-      {active ? "◌" : error ? "✗" : thinking ? "⚓" : "•"}
+      {active ? "◌" : error ? "✗" : thinking ? "…" : "•"}
     </span>
   );
 }
@@ -253,6 +254,7 @@ export function AgentThinking({
   active: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const { t: tr } = useLocale();
   const preview = row.text.trimEnd().split("\n").slice(-3).join("\n");
   if (!row.text && !row.reasoningTokens) return null;
   return (
@@ -264,7 +266,7 @@ export function AgentThinking({
         onClick={() => setExpanded(!expanded)}
       >
         <ActivityMarker active={active} thinking />
-        <span>{active ? "Thinking…" : "Thought"}</span>
+        <span>{tr(active ? "Thinking…" : "Thought")}</span>
         <span className="fq-activity-meta">
           {row.durationMs !== undefined ? activityDuration(row.durationMs) : ""}
           {row.reasoningTokens

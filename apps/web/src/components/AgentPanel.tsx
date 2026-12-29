@@ -767,6 +767,8 @@ export function AgentPanel({
       return;
     }
     if (!canSend || reading || (useRelated && sourceIndex.loading)) return;
+    // Return focus before Send becomes Stop. Never take it back on a late reply.
+    input.current?.focus({ preventScroll: true });
     const submitted = draft;
     const routing = githubContext(submitted, githubName);
     const snapshot = [...pinned, ...related];
@@ -2049,23 +2051,20 @@ export function AgentPanel({
                   agent.stopping ||
                   agent.view.stop === "stopping"
                 }
-                onClick={() =>
-                  experiment.studies.locked
-                    ? void experiment.studies.control(
-                        "cancel",
-                        experiment.studies.sessionTask?.id,
-                      )
-                    : progress?.busy
-                      ? experiment.stop()
-                      : void agent.stop()
-                }
+                onClick={() => {
+                  input.current?.focus({ preventScroll: true });
+                  if (experiment.studies.locked) {
+                    void experiment.studies.control("cancel", experiment.studies.sessionTask?.id);
+                  } else if (progress?.busy) experiment.stop();
+                  else void agent.stop();
+                }}
                 aria-label="Stop Agent"
                 title={
                   agent.stopping || agent.view.stop === "stopping"
                     ? "Waiting for native stop confirmation"
                     : !ready
                       ? "Reconnect to check the task before stopping"
-                      : "Stop Agent; retain existing code and results"
+                      : tr("Stop Agent; retain existing code and results")
                 }
               >
                 <svg
@@ -2095,7 +2094,7 @@ export function AgentPanel({
                         ? bridge.error || "Connecting workbench controls…"
                         : pending
                           ? "Answer the pending request first"
-                          : "Send (Enter)"
+                          : tr("Send (Enter)")
                 }
               >
                 <svg

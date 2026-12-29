@@ -257,8 +257,20 @@
   padding: 6px 13px;
   min-height: 30px;
 }
+.fq-workspace .fq-agent-composer-actions:has(.fq-agent-send) {
+  flex-wrap: nowrap;
+}
+.fq-workspace .fq-agent-composer-actions:has(.fq-agent-send) .fq-fast-agent {
+  flex: 0 1 auto;
+  min-width: 56px;
+  max-width: 42%;
+}
+.fq-workspace .fq-agent-composer-actions .fq-agent-send {
+  flex: none;
+  margin-inline-start: auto;
+}
 .fq-workspace .fq-agent-composer-actions .fq-composer-model {
-  flex: 1 1 42px;
+  flex: 1 1 68px;
   text-align: left;
   margin: 0 auto 0 0;
 }

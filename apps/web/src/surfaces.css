@@ -301,6 +301,9 @@
   font-weight: 500;
 }
 .fq-live-activity-preview {
+  min-width: 0;
+}
+.fq-activity-detail {
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;

@@ -1112,7 +1112,19 @@
 }
 .fq-workspace .fq-agent-message > .fq-agent-markdown {
   font-size: 14px;
-  line-height: 1.65;
+  line-height: 1.6;
+  color: var(--ink);
+}
+.fq-agent-message .fq-agent-markdown :is(h1, h2, h3) {
+  font-weight: 600;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+.fq-agent-message .fq-agent-markdown h2 {
+  font-size: 16px;
+}
+.fq-agent-message .fq-agent-markdown > :last-child {
+  margin-bottom: 0;
 }
 .fq-workspace .fq-agent-suggestions {
   max-width: 370px;

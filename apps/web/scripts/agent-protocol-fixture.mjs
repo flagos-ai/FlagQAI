@@ -469,10 +469,11 @@ const backend = {
             }
             return;
           }
+          const codeReply = requestText.trim() === "Show a Python circuit example";
           const progressRequested =
             requestText.trim() === "Inspect circuit progress.";
           if (
-            !progressRequested &&
+            !progressRequested && !codeReply &&
             (process.env.FQ_TEST_BRIDGE === "1" ||
               process.env.FQ_TEST_PYTHON === "1" ||
               process.env.FQ_TEST_REPAIR === "1")
@@ -1406,7 +1407,7 @@ const backend = {
             time: Date.now(),
             argsJson: '{"file":"README.md"}',
           });
-          await delay(process.env.FQ_TEST_RECOVERY === "1" ? 20000 : 350);
+          await delay(!codeReply && process.env.FQ_TEST_RECOVERY === "1" ? 20000 : 350);
           emit({
             type: "tool.output",
             callId,
@@ -1467,7 +1468,7 @@ const backend = {
             }
             return;
           }
-          await finish(callId, false, showProgress);
+          await finish(callId, false, showProgress, codeReply);
         })().catch((error) => {
           status = "idle";
           emit(
@@ -1542,6 +1543,7 @@ const backend = {
       callId,
       rejected,
       showProgress = process.env.FQ_TEST_PROGRESS === "1",
+      codeReply = false,
     ) {
       if (cancelled) return;
       emit({
@@ -1561,7 +1563,7 @@ const backend = {
       await streamText(
         rejected
           ? "The read was rejected. No further tool action was taken."
-          : process.env.FQ_TEST_CODE === "1"
+          : codeReply || process.env.FQ_TEST_CODE === "1"
             ? [
                 "## Local workflow",
                 "",
