@@ -1,3 +1,4 @@
+import { ProjectFileIcon } from "./ProjectFileIcon";
 import { useContext } from "react";
 import { DocumentContext, documentDirty } from "../hooks/useDocuments";
 import { FileMenu } from "./FileMenu";
@@ -142,9 +143,19 @@ export function ProjectTabs({
         : (state.activeProjectTab ?? state.activeLibraryTab);
   const bar = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    bar.current
-      ?.querySelector(".selected")
-      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const strip = bar.current;
+    if (!strip) return;
+    const reveal = () => {
+      const selected = strip.querySelector<HTMLElement>(":scope > .selected");
+      if (!selected || !strip.clientWidth) return;
+      const bounds = strip.getBoundingClientRect();
+      const tab = selected.getBoundingClientRect();
+      if (tab.left < bounds.left) strip.scrollLeft += tab.left - bounds.left;
+      else if (tab.right > bounds.right) strip.scrollLeft += tab.right - bounds.right;
+    };
+    const observer = new ResizeObserver(reveal);
+    observer.observe(strip);
+    return () => observer.disconnect();
   }, [active]);
   const index = open.findIndex((t) => t.id === menu?.id);
   const right = open.slice(index + 1).filter((t) => !pins.includes(t.id));
@@ -280,6 +291,7 @@ export function ProjectTabs({
               {pins.includes(tab.id) && (
                 <span aria-label={cn ? "已固定" : "Pinned"}>◆ </span>
               )}
+              <ProjectFileIcon path={tab.path} />
               {names[i]}
               {names.indexOf(names[i]) !== names.lastIndexOf(names[i]) && (
                 <span className="fq-tab-parent">

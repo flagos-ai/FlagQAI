@@ -199,9 +199,6 @@
 .fq-workspace .fq-agent-composer {
   padding: var(--panel-gap) 12px 12px;
 }
-.fq-workspace .fq-agent-input {
-  border-radius: var(--control-radius);
-}
 .fq-workspace .fq-agent-input > .fq-agent-composer-actions {
   padding: 2px 8px 8px;
   gap: 2px;
@@ -841,7 +838,9 @@
   flex: none;
   align-items: center;
   gap: 6px;
-  padding: 7px 12px;
+  height: 32px;
+  padding: 0 12px;
+  background: var(--wash);
   border-bottom: 1px solid var(--rule);
   color: var(--quiet);
   font-size: 12px;
@@ -852,8 +851,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.fq-agent-project strong { color: var(--ink); font-weight: 500; }
-.fq-agent-project span { border-inline-start: 1px solid var(--rule); padding-inline-start: 6px; }
+.fq-agent-project strong { flex: none; max-width: 42%; color: var(--ink); font-weight: 500; }
+.fq-agent-project span { flex: 0 1 auto; min-width: 0; border-inline-start: 1px solid var(--rule); padding-inline-start: 6px; }
 
 .fq-run-context,
 .fq-run-target {

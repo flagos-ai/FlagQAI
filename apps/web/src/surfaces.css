@@ -478,13 +478,21 @@
     display: none;
   }
 }
-@container (max-width: 400px) {
+@container (340px < width <= 420px) {
+  .fq-model-center > .fq-errors .fq-python-console > .fq-pane-title {
+    grid-template-columns: auto minmax(0, 1fr) max-content 38%;
+    gap: 4px;
+  }
+}
+@container (max-width: 340px) {
   .fq-model-center > .fq-errors .fq-python-console > .fq-pane-title {
     grid-template-columns: auto minmax(0, 1fr) max-content;
   }
   .fq-model-center .fq-python-console .fq-pane-title > select {
     grid-column: 1 / -1;
   }
+}
+@container (max-width: 400px) {
   .fq-model-commands {
     gap: 4px;
   }

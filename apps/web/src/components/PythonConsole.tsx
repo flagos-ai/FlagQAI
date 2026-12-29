@@ -241,7 +241,7 @@ export function PythonConsole({
               <UIIcon name={compact ? "expand" : "restore"} size={14} />
             </button>
           )}
-          {!showCompilation && !idle && (
+          {!showCompilation && !idle && (run || outputText) && (
             <>
               <button
                 className="fq-console-icon"

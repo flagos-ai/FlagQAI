@@ -48,3 +48,35 @@ test("Model panel stays accessible beside Agent and remembers collapse without c
   await button("Problems").click();
   await expect(button("Problems")).toHaveAttribute("aria-pressed", "true");
 });
+
+test("narrowing the editor keeps the active file and chat action visible", async ({ page }) => {
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await page.setViewportSize({ width: 1366, height: 780 });
+  await page.goto("/#model");
+  await page.locator(".fq-project-explorer").getByRole("button", {
+    name: "Open project", exact: true,
+  }).click();
+  await button("Create new").click();
+  await page.getByLabel("Project directory", { exact: true }).fill("layout-" + Date.now());
+  await button("Create folder").click();
+  for (const name of ["bell_state.qasm", "quantum_simulation.py"]) {
+    await button("New file").click();
+    await page.getByLabel("New project file", { exact: true }).fill(name);
+    await button("Create project file").click();
+    await expect(button("Switch to " + name)).toBeVisible();
+  }
+  const more = button("File actions for bell_state.qasm");
+  await page.mouse.move(0, 0);
+  await expect(more).toHaveCSS("opacity", "0");
+  await more.focus();
+  await expect(more).toHaveCSS("opacity", "1");
+  const agent = page.locator(".fq-nav").getByRole("button", { name: "FlagQAI Agent" });
+  if (await agent.getAttribute("aria-expanded") !== "true") await agent.click();
+  await page.setViewportSize({ width: 750, height: 780 });
+  const strip = page.locator(".fq-project-tabs");
+  await expect(strip.locator(":scope > .selected")).toBeInViewport({ ratio: 0.99 });
+  await expect(page.locator(".fq-chat-start")).toBeVisible();
+  const start = await page.locator(".fq-chat-start").boundingBox();
+  const picker = await page.locator(".fq-fast-agent").boundingBox();
+  expect(Math.abs(start.y - picker.y)).toBeLessThan(10);
+});

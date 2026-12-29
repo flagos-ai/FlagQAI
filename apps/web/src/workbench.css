@@ -826,10 +826,6 @@
   font-size: 13px;
   font-weight: 600;
 }
-.fq-workspace .fq-project-tabs > div.selected {
-  box-shadow: inset 0 -2px var(--mark);
-  background: var(--tint) !important;
-}
 .fq-workspace.fq-ui-controls .fq-model-center > .fq-editor {
   border: 0;
   border-radius: 0;
@@ -959,12 +955,12 @@
 .fq-workspace .fq-agent-input {
   background: var(--paper);
   border: 1px solid var(--rule);
-  border-radius: 19px;
-  box-shadow: 0 4px 16px #1523450c;
+  border-radius: 8px;
+  box-shadow: none;
 }
 .fq-workspace.fq-ui-controls .fq-agent-input:focus-within {
   border-color: var(--mark);
-  box-shadow: 0 0 0 3px var(--tint);
+  box-shadow: 0 0 0 2px var(--tint);
 }
 .fq-workspace .fq-agent-input textarea {
   font-size: 14px;

@@ -511,7 +511,16 @@
   border-radius: var(--control-radius);
   cursor: pointer;
 }
+.fq-agent-composer-actions:has(.fq-chat-start) .fq-fast-agent {
+  max-width: clamp(56px, 100% - 156px, 180px);
+}
+.fq-fast-agent span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .fq-fast-agent svg {
+  flex: none;
   transform: rotate(90deg);
 }
 .fq-fast-agent:hover,
@@ -774,6 +783,16 @@
 .fq-workspace .fq-project-context button{
  min-height:22px;padding:3px 6px;border-radius:7px;white-space:nowrap;font-size:11px;overflow:hidden;text-overflow:ellipsis
 }
+.fq-workspace .fq-project-context > button[aria-pressed] {
+  border: 0;
+  border-radius: var(--control-radius);
+  box-shadow: none;
+  font-size: 12px;
+}
+.fq-workspace .fq-project-context > button[aria-pressed=false]:not(:hover) {
+  background: transparent;
+  color: var(--quiet);
+}
 .fq-project-context small{color:var(--quiet);font-size:11px}
 .fq-workspace .fq-project-context button[aria-pressed=true]{color:var(--mark);background:var(--tint)}
 .fq-project-context > div{display:flex;width:100%;min-width:0}
@@ -823,6 +842,7 @@
   color: var(--quiet);
   font-size: 12px;
 }
+.fq-project-heading .fq-sc-trigger span:lang(en) { margin-inline-end: 0.25em; }
 @container project-heading (max-width: 194px) {
   .fq-project-heading .fq-sc-trigger span { display: none; }
   .fq-workspace.fq-ui-controls .fq-project-heading button.fq-sc-trigger { padding-inline: 3px; }
@@ -1023,8 +1043,8 @@
 .fq-group-tabs { display:flex; align-items:center; min-width:0; background:var(--wash); border-bottom:1px solid var(--rule) }
 .fq-group-tabs .fq-project-tabs { flex:1; min-width:0; border-bottom:none }
 .fq-group-tabs > .fq-icon-close { flex:none }
-.fq-workspace .fq-group-tabs .fq-project-tabs > div.selected[data-split=true] { box-shadow:inset 0 -2px var(--rule); background:var(--paper) !important }
-.fq-project-tabs [data-split=true] { box-shadow:inset 0 -2px var(--rule) }
+.fq-workspace .fq-group-tabs .fq-project-tabs > div.selected[data-split=true] { box-shadow:inset 0 2px var(--rule); background:var(--paper) !important }
+.fq-project-tabs [data-split=true] { box-shadow:inset 0 2px var(--rule) }
 .fq-model-center[data-drop] { position:relative }
 .fq-model-center[data-drop]::after { content:""; position:absolute; pointer-events:none; top:72px; bottom:0; width:50%; background:var(--tint); opacity:.68; z-index:8; outline:2px solid var(--mark) }
 .fq-model-center[data-drop=left]::after { left:0 }
