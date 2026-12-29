@@ -3537,35 +3537,6 @@ body,
   flex: 0;
   color: light-dark(#295c7f, #91bddb);
 }
-.fq-agent-ctx {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  color: light-dark(#505c6c, #9aa5b4);
-  font-size: 9px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.fq-agent-ctx-track {
-  display: block;
-  width: 36px;
-  height: 3px;
-  border-radius: 2px;
-  background: light-dark(#15253614, #ffffff14);
-  overflow: hidden;
-}
-.fq-agent-ctx-track i {
-  display: block;
-  height: 100%;
-  background: #89b7d9;
-}
-.fq-agent-ctx.high {
-  color: light-dark(#825626, #dbb184);
-}
-.fq-agent-ctx.high .fq-agent-ctx-track i {
-  background: #dbb184;
-}
 .fq-agent-draft-meta > button {
   margin-left: auto;
 }

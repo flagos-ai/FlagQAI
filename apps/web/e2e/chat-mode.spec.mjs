@@ -54,7 +54,7 @@ test("switch modes, gate execution and use a plan without sending it", async ({
                     "\n\n",
                 ),
               );
-            window.projectMessages = (sent) => {
+            window.projectMessages = (sent, context) => {
               const rows = sent.flatMap((m, i) => [
                 { kind: "user", id: 2 * i + 1, seq: 2 * i + 1, text: m.text },
                 {
@@ -68,6 +68,7 @@ test("switch modes, gate execution and use a plan without sending it", async ({
                 type: "session.view",
                 reset: true,
                 working: false,
+                context,
                 rows,
                 order: rows.map((r) => r.id),
               });
@@ -88,6 +89,15 @@ test("switch modes, gate execution and use a plan without sending it", async ({
   await page.route("**/v1/sessions/mode-test/**", async (r) => {
     const suffix = new URL(r.request().url()).pathname.split("/").at(-1);
     const data = r.request().postDataJSON();
+    if (suffix === "compact") {
+      await page.evaluate(() =>
+        window.projectMessages([], {
+          compactSupported: true,
+          compaction: { phase: "summary" },
+        }),
+      );
+      return r.fulfill({ json: { outcome: "requested" } });
+    }
     if (suffix === "messages") {
       sent.push(data);
       await page.evaluate((messages) => window.projectMessages(messages), sent);
@@ -121,6 +131,33 @@ test("switch modes, gate execution and use a plan without sending it", async ({
   };
   const input = page.locator("#fq-agent-request");
   await expect(mode).toHaveCount(0);
+  const meter = button("Conversation options");
+  await expect(meter).toHaveText("—");
+  const report = (usedTokens, source) =>
+    page.evaluate(
+      ([usedTokens, source]) =>
+        window.projectMessages([], {
+          compactSupported: true,
+          occupancy: { usedTokens, contextWindow: 128000, source },
+          autoPolicy: { enabled: true, thresholdRatio: 0.8 },
+        }),
+      [usedTokens, source],
+    );
+  await report(115200, "backend");
+  await expect(meter).toHaveText("90%");
+  await expect(meter).toHaveAttribute("data-high", "true");
+  await meter.click();
+  await expect(
+    page.getByRole("progressbar", { name: "Context window usage" }),
+  ).toHaveAttribute("aria-valuenow", "90");
+  await expect(page.getByText("115,200 / 128,000 tokens")).toBeVisible();
+  await expect(button("Configure automatic compaction")).toContainText("80%");
+  await button("Compact context").click();
+  await expect(meter).toHaveText("Compacting");
+  await expect(button("Send message")).toBeInViewport({ ratio: 1 });
+  await expect(page.locator(".fq-agent-compact-notice")).toHaveCount(0);
+  await report(32000, "sample");
+  await expect(meter).toHaveText("≈25%");
   await page.screenshot({ path: test.info().outputPath("agent-ready.png") });
   await button("Conversation options").click();
   await expect(mode).toHaveValue("agent");

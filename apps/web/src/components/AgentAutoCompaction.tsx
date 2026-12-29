@@ -42,35 +42,38 @@ export function AgentAutoCompaction({
     });
     if (updated) {
       setPolicy(updated);
-      setNotice("Saved to this session's native policy.");
-    } else setNotice("Not saved. Check the session status and retry.");
+      setNotice(tr("Saved to this session's native policy."));
+    } else setNotice(tr("Not saved. Check the session status and retry."));
     setSaving(false);
   };
   return (
     <Modal
       className="fq-auto-compaction-dialog"
-      label="Automatic context compaction"
+      label={tr("Automatic context compaction")}
       onClose={onClose}
     >
       <header>
-        <h2>Automatic compaction</h2>
-        <CloseButton label="Close compaction settings" onClick={onClose} />
+        <h2>{tr("Automatic compaction")}</h2>
+        <CloseButton
+          label={tr("Close compaction settings")}
+          onClick={onClose}
+        />
       </header>
       <div className="fq-auto-current">
-        Current:{" "}
+        {tr("Current")}{" "}
         {policy
-          ? `${policy.enabled ? "On" : "Off"} · ${Math.round(policy.thresholdRatio * 100)}% ctx`
+          ? `${policy.enabled ? tr("On") : tr("Off")} · ${Math.round(policy.thresholdRatio * 100)}%`
           : error
-            ? "Unavailable"
+            ? tr("Unavailable")
             : tr("Loading…")}
       </div>
       {error && <p role="alert">{error}</p>}
       <label className="fq-auto-toggle">
-        <span>Automatically compact context</span>
+        <span>{tr("Automatically compact context")}</span>
         <input
           type="checkbox"
           role="switch"
-          aria-label="Automatic compaction"
+          aria-label={tr("Automatic compaction")}
           checked={enabled}
           disabled={!policy || locked}
           onChange={(event) => {
@@ -80,13 +83,13 @@ export function AgentAutoCompaction({
         />
       </label>
       <label className="fq-auto-threshold">
-        Trigger at ctx
+        {tr("Compaction threshold")}
         <input
           type="number"
           min="50"
           max="95"
           step="1"
-          aria-label="Compaction threshold percent"
+          aria-label={tr("Compaction threshold percent")}
           value={threshold}
           disabled={!policy || locked}
           onChange={(event) => {
@@ -99,11 +102,11 @@ export function AgentAutoCompaction({
       <footer>
         <span role="status">{notice}</span>
         <button
-          title="Summarization may use model tokens"
+          title={tr("Summarization may use model tokens")}
           onClick={() => void save()}
           disabled={!policy || locked || !valid}
         >
-          {saving ? "Saving…" : tr("Save")}
+          {saving ? tr("Saving…") : tr("Save")}
         </button>
       </footer>
     </Modal>

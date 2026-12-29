@@ -72,7 +72,7 @@ import {
 import { AgentHistory } from "./AgentHistory";
 import { AgentSettings } from "./AgentSettings";
 import { AgentAutoCompaction } from "./AgentAutoCompaction";
-import { AgentContextUsage } from "./AgentContextUsage";
+import { AgentContextButton, AgentContextUsage } from "./AgentContextUsage";
 import { AgentTranscript } from "./AgentTranscript";
 import type { PythonRepairRequest } from "../state/python-failure";
 const DRAFT_KEY = "fq-agent-prompt-draft-v1";
@@ -2000,16 +2000,24 @@ export function AgentPanel({
                 <UIIcon name="follow" size={15} />
               </button>
             )}
-            <button
-              type="button"
-              className="fq-chat-options"
-              aria-label="Conversation options"
-              aria-haspopup="dialog"
-              title="Connection, context usage and automatic compaction"
-              onClick={() => setDetails(true)}
-            >
-              <UIIcon name="more" size={16} />
-            </button>
+            {agent.session ? (
+              <AgentContextButton
+                view={agent.view}
+                compacting={agent.compacting}
+                onClick={() => setDetails(true)}
+              />
+            ) : (
+              <button
+                type="button"
+                className="fq-chat-options"
+                aria-label={tr("Conversation options")}
+                aria-haspopup="dialog"
+                title={tr("Conversation options")}
+                onClick={() => setDetails(true)}
+              >
+                <UIIcon name="more" size={16} />
+              </button>
+            )}
             {startChat ? (
               <button
                 type="button"
@@ -2120,23 +2128,45 @@ export function AgentPanel({
         </div>
         {agent.compactionNotice && (
           <small className="fq-agent-compact-notice" role="status">
-            {agent.compactionNotice}
+            {tr(agent.compactionNotice)}
           </small>
         )}
         {details && (
           <Modal
             className="fq-agent-connection-dialog"
-            label="Agent connection"
+            label={tr("Agent connection")}
             onClose={() => setDetails(false)}
           >
             <header>
-              <h2>Agent connection</h2>
+              <h2>{tr("Conversation options")}</h2>
               <CloseButton
-                label="Close connection details"
+                label={tr("Close connection details")}
                 onClick={() => setDetails(false)}
               />
             </header>
             <div className="fq-agent-connection-details">
+              {agent.session && (
+                <AgentContextUsage
+                  view={agent.view}
+                  onCompact={() => {
+                    setDetails(false);
+                    void agent.compact();
+                  }}
+                  onConfigure={() => {
+                    setDetails(false);
+                    setAutoCompactionOpen(true);
+                  }}
+                  compacting={agent.compacting}
+                  disabled={
+                    !ready ||
+                    agent.busy ||
+                    agent.sending ||
+                    running ||
+                    !!pending ||
+                    !!agent.view.context?.compaction
+                  }
+                />
+              )}
               <div className="fq-agent-connection-summary">
                 <p role="status">{statusLabel}</p>
                 <button
@@ -2172,30 +2202,9 @@ export function AgentPanel({
                   </select>
                 </label>
               )}
-              {agent.session && (
-                <section className="fq-usage-controls">
-                  <strong>Context window</strong>{" "}
-                  <AgentContextUsage
-                    view={agent.view}
-                    onCompact={() => void agent.compact()}
-                    onConfigure={() => {
-                      setDetails(false);
-                      setAutoCompactionOpen(true);
-                    }}
-                    compacting={agent.compacting}
-                    disabled={
-                      !ready ||
-                      agent.busy ||
-                      running ||
-                      !!pending ||
-                      !!agent.view.context?.compaction
-                    }
-                  />
-                </section>
-              )}
               <div className="fq-agent-connection-workspace">
                 <span>{tr("Workspace")}</span>
-                <p>{agent.cwd || "Workspace configuration unavailable"}</p>
+                <p>{agent.cwd || tr("Workspace configuration unavailable")}</p>
               </div>
             </div>
             <footer>
@@ -2205,19 +2214,19 @@ export function AgentPanel({
                   setSettingsTab("providers");
                 }}
               >
-                Models & providers
+                {tr("Models & providers")}
               </button>
               <button
                 className="fq-agent-copy"
                 disabled={!draft.trim()}
                 onClick={() => void copy()}
-                aria-label="Copy agent request"
+                aria-label={tr("Copy agent request")}
               >
-                {copied ? "Copied ✓" : "Copy draft"}
+                {copied ? tr("Copied") + " ✓" : tr("Copy draft")}
               </button>
               {draft && (
                 <button className="link" onClick={() => setDraft("")}>
-                  Clear draft
+                  {tr("Clear draft")}
                 </button>
               )}
             </footer>

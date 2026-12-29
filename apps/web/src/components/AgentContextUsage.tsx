@@ -1,5 +1,106 @@
 import type { AgentView } from "../state/agent-view";
 import { contextUsage } from "../state/agent-context";
+import { useLocale } from "./Locale";
+
+function useContextDisplay(view: AgentView, compacting: boolean) {
+  const { t, language } = useLocale();
+  const usage = contextUsage(view);
+  const policy = view.context?.autoPolicy;
+  const threshold = policy?.enabled
+    ? Math.round(policy.thresholdRatio * 100)
+    : undefined;
+  const percent =
+    usage.percent === undefined
+      ? "—"
+      : (usage.sampled ? "≈" : "") + usage.percent + "%";
+  const tokens =
+    usage.used === undefined && usage.capacity === undefined
+      ? t("Usage unavailable")
+      : (usage.sampled ? "≈" : "") +
+        (usage.used?.toLocaleString(language) ?? "—") +
+        " / " +
+        (usage.capacity?.toLocaleString(language) ?? "—") +
+        " tokens";
+  const auto =
+    t("Automatic compaction") +
+    (threshold !== undefined
+      ? " · " + threshold + "%"
+      : policy
+        ? " · " + t("Off")
+        : "");
+  const active = compacting || usage.compacting;
+  const title = [
+    t("Context window") + " · " + percent,
+    tokens,
+    usage.sampled && t("Last request sample"),
+    active ? t("Compacting…") : policy && auto,
+  ]
+    .filter(Boolean)
+    .join("\n");
+  return {
+    ...usage,
+    active,
+    tokens,
+    auto,
+    percentLabel: percent,
+    title,
+    threshold,
+  };
+}
+
+export function AgentContextButton({
+  view,
+  compacting,
+  onClick,
+}: {
+  view: AgentView;
+  compacting: boolean;
+  onClick: () => void;
+}) {
+  const { t } = useLocale();
+  const usage = useContextDisplay(view, compacting);
+  return (
+    <button
+      type="button"
+      className="fq-chat-options fq-context-meter"
+      aria-label={t("Conversation options")}
+      aria-description={usage.title}
+      aria-haspopup="dialog"
+      title={usage.title + "\n" + t("Conversation options")}
+      data-high={(usage.fill ?? 0) >= 90 || undefined}
+      data-active={usage.active || undefined}
+      onClick={onClick}
+    >
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 20 20"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        aria-hidden="true"
+      >
+        <circle cx="10" cy="10" r="8" opacity=".24" />
+        <circle
+          cx="10"
+          cy="10"
+          r="8"
+          pathLength="100"
+          transform="rotate(-90 10 10)"
+          strokeDasharray={
+            usage.active
+              ? "32 68"
+              : usage.fill === undefined
+                ? "3 7"
+                : usage.fill + " 100"
+          }
+        />
+      </svg>
+      {usage.active ? t("Compacting") : usage.percentLabel}
+    </button>
+  );
+}
+
 export function AgentContextUsage({
   view,
   onCompact,
@@ -13,65 +114,65 @@ export function AgentContextUsage({
   disabled: boolean;
   compacting: boolean;
 }) {
-  const usage = contextUsage(view);
-  const detail =
-    usage.used === undefined
-      ? "Context usage is not available from the native service yet."
-      : `${usage.used.toLocaleString("en-US")} / ${usage.capacity?.toLocaleString("en-US") ?? "unknown capacity"} tokens · ${usage.sampled ? "Last request sample" : "Native context occupancy"}`;
-  const label = `ctx ${usage.percent === undefined ? "—" : (usage.sampled ? "~" : "") + usage.percent + "%"}`;
+  const { t } = useLocale();
+  const usage = useContextDisplay(view, compacting);
   return (
-    <div
-      className={
-        "fq-agent-ctx " +
-        (usage.percent !== undefined && usage.percent >= 90 ? "high" : "")
-      }
-      title={detail + (usage.compacting ? " · Compacting context…" : "")}
-    >
-      <span aria-label={label + ". " + detail}>{label}</span>
+    <section className="fq-usage-controls">
+      <div className="fq-context-reading">
+        <strong>
+          {t("Context window")} · {usage.percentLabel}
+        </strong>
+        <span title={usage.sampled ? t("Last request sample") : undefined}>
+          {usage.tokens}
+        </span>
+      </div>
       {usage.fill !== undefined && (
-        <span
+        <div
           className="fq-agent-ctx-track"
           role="progressbar"
-          aria-label="Context window usage"
+          aria-label={t("Context window usage")}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={usage.fill}
-          aria-valuetext={label}
+          aria-valuetext={usage.percentLabel}
+          data-high={usage.fill >= 90 || undefined}
         >
           <i style={{ width: usage.fill + "%" }} />
-        </span>
+          {usage.threshold !== undefined && (
+            <b style={{ left: usage.threshold + "%" }} />
+          )}
+        </div>
       )}
-      <button
-        className="fq-agent-auto-policy"
-        onClick={onConfigure}
-        aria-label="Configure automatic compaction"
-        title="Native automatic compaction settings for this session"
-      >
-        {view.context?.autoPolicy
-          ? view.context.autoPolicy.enabled
-            ? `Auto ${Math.round(view.context.autoPolicy.thresholdRatio * 100)}%`
-            : "Auto off"
-          : "Auto —"}
-      </button>
-      {usage.compacting || compacting ? (
-        <small role="status">Compacting…</small>
-      ) : (
-        view.context?.compactSupported && (
-          <button
-            className="fq-agent-compact"
-            disabled={disabled}
-            onClick={onCompact}
-            aria-label="Compact context"
-            title={
-              disabled
-                ? "Finish the current turn and pending decisions before compacting."
-                : "Compact context using the native Harness. Summarization may use model tokens."
-            }
-          >
-            Compact
-          </button>
-        )
-      )}
-    </div>
+      <div className="fq-agent-ctx">
+        <button
+          className="fq-agent-auto-policy"
+          onClick={onConfigure}
+          aria-label={t("Configure automatic compaction")}
+        >
+          {usage.auto}
+        </button>
+        {usage.active ? (
+          <span role="status">{t("Compacting…")}</span>
+        ) : (
+          view.context?.compactSupported && (
+            <button
+              className="fq-agent-compact"
+              disabled={disabled}
+              onClick={onCompact}
+              aria-label={t("Compact context")}
+              title={
+                disabled
+                  ? t(
+                      "Finish the current turn and pending decisions before compacting.",
+                    )
+                  : t("Summarization may use model tokens")
+              }
+            >
+              {t("Compact now")}
+            </button>
+          )
+        )}
+      </div>
+    </section>
   );
 }

@@ -342,10 +342,61 @@
   gap: var(--panel-gap);
   font-size: 13px;
 }
-.fq-usage-controls .fq-agent-ctx {
+.fq-workspace.fq-ui-controls .fq-agent-composer-actions .fq-context-meter {
+  width: auto;
+  padding-inline: 4px;
+  gap: 4px;
+  font-size: var(--label-text);
+  font-variant-numeric: tabular-nums;
+}
+.fq-workspace.fq-ui-controls .fq-context-meter[data-high] {
+  color: var(--ui-warning);
+}
+.fq-workspace.fq-ui-controls .fq-context-meter[data-active] {
+  color: var(--mark);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fq-context-meter[data-active] svg {
+    animation: fq-activity-spin 1s linear infinite;
+  }
+}
+.fq-agent-connection-details .fq-chat-mode {
+  justify-content: space-between;
+  margin: 0;
+}
+.fq-context-reading, .fq-agent-ctx {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.fq-context-reading span, .fq-agent-ctx {
   font-size: var(--control-text);
   color: var(--quiet);
+}
+.fq-agent-ctx-track {
+  position: relative;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--rule);
+  overflow: hidden;
+}
+.fq-agent-ctx-track i {
+  display: block;
+  height: 100%;
+  background: var(--mark);
+}
+.fq-agent-ctx-track[data-high] i {
+  background: var(--ui-warning);
+}
+.fq-agent-ctx-track b {
+  position: absolute;
+  inset-block: 0;
+  width: 2px;
+  background: var(--ink);
+  box-shadow: 0 0 0 1px var(--paper);
 }
 .fq-workspace.fq-ui-controls .fq-usage-controls .fq-agent-ctx button {
   font-size: var(--control-text);
