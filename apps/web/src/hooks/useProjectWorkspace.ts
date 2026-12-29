@@ -510,7 +510,29 @@ export function useProjectWorkspace(
       )
         throw Error("Project changed. Review files before continuing.");
       const tabs = checkTabs(project, plan.actions);
-      const { tree, files, moved, undo: inverse } = await applyMove(plan);
+      let applied: Awaited<ReturnType<typeof applyMove>>;
+      try {
+        applied = await applyMove(plan);
+      } catch (error) {
+        const restored = (
+          error as Error & {
+            restored?: {
+              id: string;
+              path: string;
+              revision: string;
+              source: string;
+              expected: string;
+            }[];
+          }
+        ).restored;
+        if (restored) {
+          dispatch({ type: "disk-reviewed", files: restored, time: Date.now(), move: true });
+          const tree = await projectsAPI.tree(plan.id).catch(() => undefined);
+          if (tree) dispatch({ type: "project-select", project: tree, refresh: true });
+        }
+        throw error;
+      }
+      const { tree, files, moved, undo: inverse } = applied;
       setFileUndo(undefined);
       setUndo(plan === undo ? undefined : inverse);
       dispatch({ type: "disk-reviewed", files, time: Date.now(), move: true });
