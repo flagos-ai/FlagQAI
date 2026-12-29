@@ -34,6 +34,7 @@ import { MonacoSource, type EditorHandle } from "../components/MonacoSource";
 import { Terminal } from "../components/Terminal";
 import { pythonFailure } from "../state/python-failure";
 type BottomPanel = "Output" | "Terminal" | "Problems";
+import { FileMenu } from "../components/FileMenu";
 import { ToolbarMenu } from "../components/ToolbarMenu";
 import type { NotebookContext } from "../state/notebook-context";
 import { NotebookWorkspace } from "../components/NotebookWorkspace";
@@ -276,6 +277,12 @@ export function ModelPage({
       language: state.language === "python" ? "python" : "qasm",
     });
   };
+  const openSelectionMenu = (field: HTMLTextAreaElement, x: number, y: number) => {
+    if (field.selectionEnd <= field.selectionStart) return false;
+    setSelection({ start: field.selectionStart, end: field.selectionEnd });
+    setContextMenu({ x, y });
+    return true;
+  };
   const sendSelection = () => {
     if (selection.end <= selection.start) return;
     onAttachSelection(
@@ -286,16 +293,6 @@ export function ModelPage({
     );
     setContextMenu(null);
   };
-  useEffect(() => {
-    if (!contextMenu) return;
-    const close = () => setContextMenu(null);
-    window.addEventListener("pointerdown", close);
-    window.addEventListener("keydown", close);
-    return () => {
-      window.removeEventListener("pointerdown", close);
-      window.removeEventListener("keydown", close);
-    };
-  }, [contextMenu]);
   const stacked = useStackedPanels();
   const runOpen = state.page === "execution";
   const setRunOpen = (open: boolean) => {
@@ -1531,20 +1528,8 @@ export function ModelPage({
                 });
               }}
               onContextMenu={(event) => {
-                if (
-                  event.currentTarget.selectionEnd <=
-                  event.currentTarget.selectionStart
-                )
-                  return;
-                event.preventDefault();
-                setSelection({
-                  start: event.currentTarget.selectionStart,
-                  end: event.currentTarget.selectionEnd,
-                });
-                setContextMenu({
-                  x: Math.min(event.clientX, window.innerWidth - 220),
-                  y: Math.min(event.clientY, window.innerHeight - 48),
-                });
+                if (openSelectionMenu(event.currentTarget, event.clientX, event.clientY))
+                  event.preventDefault();
               }}
               value={state.source}
               aria-label={tr("Quantum model code editor")}
@@ -1612,6 +1597,14 @@ export function ModelPage({
               }}
               onKeyDown={(e) => {
                 if (!e.nativeEvent.isComposing) {
+                  if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    if (openSelectionMenu(e.currentTarget, rect.left + 56, rect.top + 12)) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      return;
+                    }
+                  }
                   if (pendingTab.current) {
                     const field = e.currentTarget;
                     if (["Meta", "Control", "Shift", "Alt"].includes(e.key))
@@ -2311,19 +2304,19 @@ export function ModelPage({
           />
         )}
         {contextMenu && (
-          <div
-            className="fq-editor-context-menu"
-            role="menu"
-            style={{ left: contextMenu.x, top: contextMenu.y }}
-            onPointerDown={(event) => event.stopPropagation()}
+          <FileMenu
+            {...contextMenu}
+            origin={editor.current}
+            label={tr("Editor tools")}
+            close={() => setContextMenu(null)}
           >
-            <button role="menuitem" onClick={() => startEdit()}>
+            <button role="menuitem" autoFocus onClick={() => startEdit()}>
               {tr("Edit with Agent")}
             </button>
             <button role="menuitem" onClick={sendSelection}>
               {tr("Send selection to Agent")}
             </button>
-          </div>
+          </FileMenu>
         )}
 
         {projectWorkspace.error &&

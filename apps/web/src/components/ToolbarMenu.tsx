@@ -27,6 +27,7 @@ export function ToolbarMenu({
     };
     const escape = (event: KeyboardEvent) => {
       if (
+        !event.isComposing &&
         event.key === "Escape" &&
         menu.current?.open &&
         (!document.querySelector("dialog[open]") ||
@@ -47,8 +48,12 @@ export function ToolbarMenu({
   }, []);
   return (
     <details
+      onBlur={(event) => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget))
+          event.currentTarget.open = false;
+      }}
       onKeyDown={(event) => {
-        if (disabled) return;
+        if (disabled || event.nativeEvent.isComposing) return;
         const root = event.currentTarget;
         if (
           event.target instanceof Element &&

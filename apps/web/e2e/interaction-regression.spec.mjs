@@ -736,3 +736,42 @@ test("file tree undo restores a rename and a deletion and protects changed copie
   await expect(b("Open a.py")).toBeVisible();
   await expect(editor(page)).toHaveValue("# changed");
 });
+
+test("selection menu preserves the draft, follows viewport changes and restores focus", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 780 });
+  await page.goto("/#model");
+  const field = editor(page);
+  const draft = "print('keep this selection')";
+  await field.fill(draft);
+  await field.selectText();
+  await field.press("Shift+F10");
+  const menu = page.getByRole("menu", { name: "Editor tools" });
+  await expect(menu.getByRole("menuitem").first()).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("menuitem").last()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue(draft);
+  expect(await field.evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd))).toBe(draft);
+  await field.dispatchEvent("contextmenu", { clientX: 1365, clientY: 779 });
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 1060, height: 620 });
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+});
+
+test("keyboard navigation out of the editor toolbar dismisses its menu", async ({ page }) => {
+  await page.goto("/#model");
+  await page.setViewportSize({ width: 750, height: 955 });
+  const tools = button(page, "Editor tools");
+  await tools.press("ArrowDown");
+  const panel = page.locator(".fq-editor-tools .fq-toolbar-menu-items");
+  await expect(panel).toBeVisible();
+  await expect(panel).toBeInViewport({ ratio: 1 });
+  expect(await panel.evaluate(el => el.scrollHeight <= el.clientHeight)).toBe(true);
+  await page.keyboard.press("Shift+Tab");
+  await expect(tools).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(panel).toBeHidden();
+});

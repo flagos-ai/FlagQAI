@@ -124,8 +124,7 @@
   border-top: 1px solid var(--rule);
   padding: 6px 0;
 }
-.fq-workspace .fq-commands button,
-.fq-workspace .fq-tab-overlay button {
+.fq-workspace .fq-commands button {
   display: flex;
   width: 100%;
   padding: 9px 12px;
@@ -139,8 +138,7 @@
   font-size: 14px;
 }
 .fq-workspace .fq-commands button[aria-selected="true"],
-.fq-workspace .fq-commands button:hover,
-.fq-workspace .fq-tab-overlay button:hover {
+.fq-workspace .fq-commands button:hover {
   background: var(--tint);
   color: var(--mark);
 }
@@ -151,15 +149,31 @@
 }
 .fq-tab-overlay [role="menu"] {
   position: absolute;
-  min-width: 190px;
+  width: max-content;
+  min-width: min(196px, calc(100vw - 12px));
+  max-width: calc(100vw - 12px);
+  max-height: calc(100dvh - 12px);
+  overflow: auto;
+  overscroll-behavior: contain;
   padding: 5px;
   border: 1px solid var(--rule);
   background: var(--paper);
-  border-radius: var(--dialog-radius);
-  box-shadow: var(--popup-shadow);
 }
-.fq-workspace .fq-tab-overlay button {
-  font-size: 13px;
+.fq-workspace.fq-ui-controls .fq-tab-overlay button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: auto;
+  padding: 5px 9px;
+  line-height: 18px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  box-shadow: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
 }
 .fq-project-tabs [draggable="true"] button:first-child {
   cursor: grab;
@@ -980,10 +994,6 @@
   color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.fq-tab-overlay [role="menu"] {
-  max-height: 100dvh;
-  overflow-y: auto;
 }
 .fq-batch-paths {
   max-height: 32vh;

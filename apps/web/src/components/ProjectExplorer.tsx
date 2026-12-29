@@ -475,6 +475,7 @@ export function ProjectExplorer({
                 void paste(menu.entry.path.split("/").slice(0, -1).join("/"))}>
                 {cn ? "粘贴" : "Paste"}
               </button>}
+              <hr />
               {!menu.batch && <button role="menuitem" onClick={() => setAction({ entry: menu.entry, mode: "rename" })}>
                 {cn ? "重命名" : "Rename"}<kbd>F2</kbd>
               </button>}

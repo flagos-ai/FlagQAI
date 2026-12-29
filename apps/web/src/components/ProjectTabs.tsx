@@ -365,6 +365,7 @@ export function ProjectTabs({
           >
             {cn ? "打开文件" : "Open file"}
           </button>
+          <hr />
           {[-1, 1].map((n) => (
             <button
               key={n}
@@ -415,6 +416,7 @@ export function ProjectTabs({
                 ? "固定标签页"
                 : "Pin tab"}
           </button>
+          <hr />
           <button
             role="menuitem"
             onClick={() => dispatch({ type: "project-close-tab", id: menu.id })}

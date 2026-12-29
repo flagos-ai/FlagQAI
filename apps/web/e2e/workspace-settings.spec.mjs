@@ -12,7 +12,10 @@ test("preferences persist and switching language preserves the editor", async ({
     .fill(draft);
   await button("Workspace settings").click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "简体中文" }).click();
+  await button("English").press("ArrowRight");
+  await expect(button("简体中文")).toBeFocused();
+  await expect(button("English")).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Enter");
   await expect(dialog).toHaveAccessibleName("工作台设置");
   for (const name of ["深色", "仅图标", "左侧", "折叠"]) {
     await button(name).click();

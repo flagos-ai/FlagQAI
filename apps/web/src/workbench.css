@@ -1029,7 +1029,7 @@
   padding: 5px 9px;
   color: var(--ink);
 }
-.fq-editor-tools kbd {
+.fq-tab-overlay kbd, .fq-editor-tools kbd {
   margin-inline-start: auto;
   font: inherit;
   font-size: var(--label-text);

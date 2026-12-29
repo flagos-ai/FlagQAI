@@ -56,6 +56,13 @@ function Choice({
           <button
             key={i}
             aria-pressed={selected === !!i}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing || event.altKey || event.metaKey || event.ctrlKey) return;
+              if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+              event.preventDefault();
+              const sibling = i ? event.currentTarget.previousElementSibling : event.currentTarget.nextElementSibling;
+              if (sibling instanceof HTMLButtonElement) sibling.focus();
+            }}
             onClick={() => choose(!!i)}
           >
             {name}
