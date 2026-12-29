@@ -75,7 +75,7 @@ export function EditorPair({ monaco, children, tabs, otherTabs, other, left, rat
           save={()=>{}} askTab={async()=>""} fallback={()=>fallback(true)}/> :
         <div className="fq-editor" style={{fontSize: options.size || undefined,
           fontFamily: fonts[options.font], lineHeight: options.height + "px",
-          "--fq-indent": options.indent} as React.CSSProperties}>
+          "--fq-indent": options.indent, "--fq-digits": String(rows.length).length} as React.CSSProperties}>
           <div className="fq-line-numbers" aria-hidden="true"
             style={{transform: `translateY(${-scroll.top}px)`, lineHeight: options.height+"px"}}>
             {rows.map((_, i) => <div key={i}>{i+1}</div>)}

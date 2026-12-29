@@ -145,10 +145,15 @@ test.describe("desktop display preferences", () => {
       await page.setViewportSize({ width, height: 540 });
       await expect(panel).toBeInViewport({ ratio: 1 });
       await page.keyboard.press("End");
+      const style = panel.getByRole("combobox", { name: "Python authoring style" });
+      await expect(style).toBeFocused();
+      await expect(style).toBeInViewport({ ratio: 1 });
+      // Home belongs to the native select while it has focus.
+      await page.keyboard.press("Shift+Tab");
       const focused = panel.locator("button:focus-visible");
-      await expect(focused).toBeInViewport({ ratio: 1 });
       await expect(focused).toHaveAccessibleName(/\S/);
       await page.keyboard.press("Home");
+      await expect(panel.getByRole("button", { name: "Use Monaco Editor" })).toBeFocused();
       await expect(focused).toBeInViewport({ ratio: 1 });
     }
     await page.keyboard.press("Escape");

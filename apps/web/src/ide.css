@@ -590,12 +590,35 @@
   pointer-events: auto;
   font: inherit;
   line-height: inherit;
-  color: var(--danger);
-  text-decoration: underline wavy;
+  color: light-dark(#bd302b, #ff9290);
+  display: block;
+  position: relative;
+  width: 100%;
+  height: var(--fq-line-height);
+  text-align: right;
+  box-shadow: none;
   padding: 0;
   border: 0;
   background: none;
   min-height: 0;
+}
+.fq-line-error::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 8px;
+  transform: translateY(-50%);
+  width: 7px;
+  height: 7px;
+  background: currentColor;
+  border-radius: 50%;
+}
+.fq-line-warning .fq-line-error::before {
+  border-radius: 0;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.fq-workspace .fq-editor .fq-line-error:hover {
+  background: var(--tint);
 }
 .fq-problem-row {
   display: flex;
@@ -762,7 +785,7 @@
 .fq-results article>button code{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:pre}
 .fq-results mark{background:light-dark(#fde68a,#815601);color:inherit}
 .fq-ghost{white-space:pre;color:var(--quiet);pointer-events:none;font-style:italic}
-.fq-ghost-lines{position:absolute;z-index:1;left:58px;right:0;min-width:max-content;margin-top:14px;background:var(--ui-field);box-shadow:0 2px 0 var(--rule);padding-right:12px}
+.fq-ghost-lines{position:absolute;z-index:1;left:calc(var(--fq-gutter) + 10px);right:0;min-width:max-content;margin-top:14px;background:var(--ui-field);box-shadow:0 2px 0 var(--rule);padding-right:12px}
 .fq-next-call{display:flex;align-items:center;gap:8px;padding:4px 10px;margin:5px 12px 0;background:var(--tint);color:var(--mark);border-radius:7px;font-size:12px}
 .fq-next-call strong{white-space:nowrap;font-weight:600}
 .fq-workspace.fq-ui-controls .fq-next-call button{font-size:12px;color:inherit;min-height:24px;background:transparent;border:0;box-shadow:none;padding:2px 5px}

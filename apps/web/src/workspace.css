@@ -478,9 +478,14 @@ body,
   overflow-wrap: normal !important;
 }
 .code-error {
-  text-decoration: underline wavy #f48686;
+  text-decoration: underline wavy light-dark(#bd302b, #ff9290);
+  text-underline-offset: 3px;
   text-decoration-skip-ink: none;
-  background: light-dark(#b4181811, #ed777711);
+}
+.code-warning {
+  text-decoration: underline dotted light-dark(#995400, #ffcb79);
+  text-underline-offset: 3px;
+  text-decoration-skip-ink: none;
 }
 .fq-editor-status {
   background: light-dark(#ffffff, #25262a);
@@ -4630,9 +4635,7 @@ body,
   color: light-dark(#377248, #a0c5ab);
 }
 .fq-line-numbers .fq-line-removed {
-  border-bottom: 2px solid light-dark(#9c4a40, #cd8d85);
-  height: 22px;
-  box-sizing: border-box;
+  box-shadow: inset 0 2px light-dark(#9c4a40, #cd8d85);
 }
 .fq-source-version {
   display: flex;
@@ -4666,10 +4669,6 @@ body,
   margin: 0 0 0 8px;
 }
 
-.fq-line-numbers .fq-line-removed {
-  border-bottom: 0;
-  border-top: 2px solid light-dark(#9c4a40, #cd8d85);
-}
 .fq-workspace .fq-diff-more {
   display: block;
   margin: 8px auto;

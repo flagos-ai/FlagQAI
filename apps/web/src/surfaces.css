@@ -401,7 +401,7 @@
 }
 .fq-workspace.fq-ui-controls .fq-model-center > .fq-editor {
   margin: 8px 12px 0;
-  background: var(--ui-field);
+  background-color: var(--ui-field);
   border: 1px solid var(--ui-line);
   border-radius: var(--control-radius);
 }
@@ -412,7 +412,7 @@
   content: "";
   position: absolute;
   inset: 0 auto 0 0;
-  width: 48px;
+  width: var(--fq-gutter);
   background: inherit;
   z-index: 1;
   pointer-events: none;
@@ -422,14 +422,15 @@
 }
 .fq-workspace.fq-ui-controls .fq-model-center > .fq-editor > textarea,
 .fq-workspace.fq-ui-controls .fq-model-center > .fq-editor > .fq-highlight {
-  padding: 14px 16px 32px 58px !important;
+  padding: 14px 16px 32px calc(var(--fq-gutter) + 10px) !important;
 }
 .fq-model-center > .fq-editor > .fq-line-numbers {
   top: 14px;
-  width: 40px;
+  width: calc(var(--fq-gutter) - 8px);
   z-index: 2;
   color: light-dark(#505c6c, #7f8997);
-  font-size: 11px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 .fq-model-center > .fq-editor-status {
   padding: 4px 14px;

@@ -1177,9 +1177,21 @@
 }
 
 /* Daylight code palette. Keep the textarea and its painted text on one grid. */
-.fq-workspace[data-theme="light"] .fq-editor {
+.fq-workspace .fq-editor {
+  --fq-gutter: max(48px, calc(26px + var(--fq-digits, 2) * 8px));
   font-size: 14px;
   font-variant-ligatures: none;
+}
+.fq-workspace .fq-editor:has(> textarea:focus) {
+  --line-tint: color-mix(in srgb, var(--mark) 6%, transparent);
+  background-image: linear-gradient(var(--line-tint), var(--line-tint));
+  background-repeat: no-repeat;
+  background-size: 100% var(--fq-line-height, 0px);
+  background-position: 0 calc(14px + var(--fq-caret-y, 0px));
+}
+.fq-workspace .fq-editor:focus-within .fq-line-numbers [data-current] {
+  color: var(--ink);
+  font-weight: 600;
 }
 .fq-workspace[data-theme="light"]
   :is(.fq-editor, .fq-notebook-source)

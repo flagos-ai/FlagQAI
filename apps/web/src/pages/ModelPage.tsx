@@ -56,7 +56,7 @@ import { LivePythonPreview } from "../components/LivePythonPreview";
 import type { AgentCodePreview } from "../state/agent-code-preview";
 import { UIIcon } from "../components/UIIcon";
 import { EditorFind } from "../components/EditorFind";
-import { markCodeMatch, type CodeMatch } from "../state/editor-find";
+import { markCodeMatch, markDiagnostic, type CodeMatch } from "../state/editor-find";
 import { CloseButton } from "../components/CloseButton";
 import { useEditorPosition } from "../hooks/useEditorPosition";
 import { workspaceShortcut } from "../state/workspace-continuity";
@@ -216,7 +216,14 @@ export function ModelPage({
     setFindRequest(null);
     setFindMatch(null);
   }, [monaco, state.language, state.activeProjectTab, state.name]);
-  const [selection, setSelection] = useState({ start: 0, end: 0 });
+  const [selection, setSelection] = useState<CodeMatch & { backward?: boolean }>({ start: 0, end: 0 });
+  const readSelection = (field: HTMLTextAreaElement) => {
+    setSelection({
+      start: field.selectionStart,
+      end: field.selectionEnd,
+      backward: field.selectionDirection === "backward",
+    });
+  };
   const [findRequest, setFindRequest] = useState<{
     sequence: number;
     seed: string;
@@ -279,7 +286,7 @@ export function ModelPage({
   };
   const openSelectionMenu = (field: HTMLTextAreaElement, x: number, y: number) => {
     if (field.selectionEnd <= field.selectionStart) return false;
-    setSelection({ start: field.selectionStart, end: field.selectionEnd });
+    readSelection(field);
     setContextMenu({ x, y });
     return true;
   };
@@ -415,7 +422,7 @@ export function ModelPage({
     !monaco && !codePreview && !notebookEditor.active,
     (view) => {
       setScroll({ top: view.top, left: view.left });
-      setSelection({ start: view.start, end: view.end });
+      setSelection({ start: view.start, end: view.end, backward: view.direction === "backward" });
     },
     !!other,
   );
@@ -444,7 +451,7 @@ export function ModelPage({
     textarea.scrollTop = view.top;
     textarea.scrollLeft = view.left;
     capturePosition(textarea);
-    setSelection({ start: view.start, end: view.end });
+    setSelection({ start: view.start, end: view.end, backward: view.direction === "backward" });
     setScroll({ top: textarea.scrollTop, left: textarea.scrollLeft });
   }, [state.source]);
   const isPython = state.language === "python";
@@ -633,16 +640,17 @@ export function ModelPage({
       return start;
     });
   }, [state.source]);
+  const caret = Math.min(state.source.length, selection.backward ? selection.start : selection.end);
   const cursorLine = useMemo(() => {
     let low = 0,
       high = lineStarts.length;
     while (low + 1 < high) {
       const mid = (low + high) >>> 1;
-      if (lineStarts[mid] <= selection.end) low = mid;
+      if (lineStarts[mid] <= caret) low = mid;
       else high = mid;
     }
     return low;
-  }, [lineStarts, selection.end]);
+  }, [lineStarts, caret]);
   useEffect(() => {
     if (focus || notebookEditor.active) return;
     function toggle(e: KeyboardEvent) {
@@ -1366,7 +1374,7 @@ export function ModelPage({
             language={isPython ? "python" : "qasm"}
             issues={issues}
             change={(source) => dispatch({ type: "edit", source })}
-            select={(start, end) => setSelection({ start, end })}
+            select={(start, end, backward) => setSelection({ start, end, backward })}
             run={runCurrent}
             save={() => {
               if (!projectWorkspace.busy && !python.submitting)
@@ -1382,6 +1390,9 @@ export function ModelPage({
                 fontFamily: fonts[options.font],
                 lineHeight: options.height + "px",
                 "--fq-indent": options.indent,
+                "--fq-digits": String(lines.length).length,
+                "--fq-line-height": options.height + "px",
+                "--fq-caret-y": cursorLine * options.height - scroll.top + "px",
               } as React.CSSProperties
             }
           >
@@ -1421,6 +1432,7 @@ export function ModelPage({
               {lines.map((_, i) => (
                 <div
                   key={i}
+                  data-current={i === cursorLine || undefined}
                   className={[
                     issueLines.get(i + 1)?.severity === "error"
                       ? "invalid"
@@ -1435,13 +1447,13 @@ export function ModelPage({
                   {issueLines.has(i + 1) ? (
                     <button
                       className="fq-line-error"
-                      title={
-                        issueLines.get(i + 1)!.message + " · Show problems"
-                      }
+                      aria-label={`${chinese ? "行" : "Line"} ${i + 1} · ${issueLines.get(i + 1)!.message}`}
+                      title={issueLines.get(i + 1)!.message + (chinese ? " · 查看问题" : " · Show problems")}
                       onClick={() => {
                         setFocus(false);
                         setBottom("Problems");
-                        locate(issueLines.get(i + 1)!.start, 1);
+                        const issue = issueLines.get(i + 1)!;
+                        locate(issue.start, Math.max(1, issue.length));
                       }}
                     >
                       {i + 1}
@@ -1460,57 +1472,57 @@ export function ModelPage({
                 transform: `translate(${-scroll.left}px,${-scroll.top}px)`,
               }}
             >
-              {highlightedLines.map((tokens, i) => (
-                <span
-                  data-editor-line={i + 1}
-                  key={(state.editorLink?.updated || 0) + ":" + i}
-                  className={[
-                    issueLines.get(i + 1)?.severity === "error"
-                      ? "code-error"
-                      : "",
-                    agentLines.added.has(i + 1) ||
-                    agentLines.removedAt.has(i + 1)
-                      ? "fq-agent-changed-line"
-                      : "",
-                  ].join(" ")}
-                >
-                  {markCodeMatch(
-                    tokens.length ? tokens : [{ text: " ", kind: "plain" }],
-                    findMatch?.source === state.source
-                      ? findMatch.start - lineStarts[i]
-                      : -1,
-                    findMatch?.source === state.source
-                      ? findMatch.end - lineStarts[i]
-                      : -1,
-                  ).map((token, j) => (
-                    <span key={j} className={"fq-token-" + token.kind}>
-                      {token.matched ? (
-                        <mark className="fq-code-search-match">
-                          {token.text}
-                        </mark>
-                      ) : (
-                        token.text
-                      )}
-                    </span>
-                  ))}
-                  {ghost &&
-                    ghost.source === state.source &&
-                    ghost.line === i + 1 && (
-                      <span className="fq-ghost">
-                        {ghost.text.split("\n")[0]}
-                        {ghost.text.includes("\n") && (
-                          <span
-                            className="fq-ghost-lines"
-                            style={{ top: options.height * ghost.line }}
-                          >
-                            {ghost.text.slice(ghost.text.indexOf("\n") + 1)}
-                          </span>
+              {highlightedLines.map((tokens, i) => {
+                const issue = issueLines.get(i + 1);
+                const parts = markCodeMatch(
+                  tokens.length ? tokens : [{ text: " ", kind: "plain" }],
+                  findMatch?.source === state.source ? findMatch.start - lineStarts[i] : -1,
+                  findMatch?.source === state.source ? findMatch.end - lineStarts[i] : -1,
+                );
+                const painted = issue
+                  ? markDiagnostic(parts, lines[i], issue.start - lineStarts[i], issue.length)
+                  : parts;
+                return (
+                  <span
+                    data-editor-line={i + 1}
+                    key={(state.editorLink?.updated || 0) + ":" + i}
+                    className={[
+                      agentLines.added.has(i + 1) ||
+                      agentLines.removedAt.has(i + 1)
+                        ? "fq-agent-changed-line"
+                        : "",
+                    ].join(" ")}
+                  >
+                    {painted.map((token, j) => (
+                      <span key={j} className={"fq-token-" + token.kind + (token.problem ? " code-" + issue?.severity : "")}>
+                        {token.matched ? (
+                          <mark className="fq-code-search-match">
+                            {token.text}
+                          </mark>
+                        ) : (
+                          token.text
                         )}
                       </span>
-                    )}
-                  <br />
-                </span>
-              ))}
+                    ))}
+                    {ghost &&
+                      ghost.source === state.source &&
+                      ghost.line === i + 1 && (
+                        <span className="fq-ghost">
+                          {ghost.text.split("\n")[0]}
+                          {ghost.text.includes("\n") && (
+                            <span
+                              className="fq-ghost-lines"
+                              style={{ top: options.height * ghost.line }}
+                            >
+                              {ghost.text.slice(ghost.text.indexOf("\n") + 1)}
+                            </span>
+                          )}
+                        </span>
+                      )}
+                    <br />
+                  </span>
+                );
+              })}
             </pre>
             <textarea
               ref={editor}
@@ -1523,10 +1535,7 @@ export function ModelPage({
               aria-hidden={codePreview ? true : undefined}
               onSelect={(event) => {
                 capturePosition(event.currentTarget);
-                setSelection({
-                  start: event.currentTarget.selectionStart,
-                  end: event.currentTarget.selectionEnd,
-                });
+                readSelection(event.currentTarget);
               }}
               onContextMenu={(event) => {
                 if (openSelectionMenu(event.currentTarget, event.clientX, event.clientY))
@@ -1564,10 +1573,7 @@ export function ModelPage({
               }}
               spellCheck={false}
               onChange={(e) => {
-                setSelection({
-                  start: e.currentTarget.selectionStart,
-                  end: e.currentTarget.selectionEnd,
-                });
+                readSelection(e.currentTarget);
                 capturePosition(e.currentTarget);
                 if (!(e.nativeEvent as InputEvent).isComposing) {
                   suggest(e.currentTarget);
@@ -1583,10 +1589,7 @@ export function ModelPage({
                 cancelTab();
                 setHint(undefined);
                 capturePosition(e.currentTarget);
-                setSelection({
-                  start: e.currentTarget.selectionStart,
-                  end: e.currentTarget.selectionEnd,
-                });
+                readSelection(e.currentTarget);
               }}
               onKeyUp={(e) => capturePosition(e.currentTarget)}
               onScroll={(e) => {
@@ -2432,25 +2435,30 @@ export function ModelPage({
             selection.end > selection.start && (
               <>
                 <button
-                  className="fq-selection-action"
+                  className="fq-selection-action compact-action"
+                  aria-label={tr("Edit with Agent")}
                   title={`${chinese ? "编辑选区" : "Edit selection"} (${mac ? "⌘" : "Ctrl+"}I)`}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => startEdit()}
                 >
-                  {tr("Edit with Agent")}
+                  <UIIcon name="edit" size={15} />
+                  <span>{tr("Edit with Agent")}</span>
                 </button>
                 <button
-                  className="fq-selection-action"
+                  className="fq-selection-action compact-action"
+                  aria-label={tr("Send selection to Agent")}
+                  title={tr("Send selection to Agent")}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={sendSelection}
                 >
-                  {tr("Send selection to Agent")} ↗
+                  <UIIcon name="arrow" size={15} />
+                  <span>{tr("Send selection to Agent")} ↗</span>
                 </button>
               </>
             )}
           <span className="fq-caret-position" title={chinese ? "行和列" : "Line and column"}>
-            Ln {cursorLine + 1}, Col{" "}
-            {selection.end - lineStarts[cursorLine] + 1}
+            {chinese ? "行" : "Ln"} {cursorLine + 1}, {chinese ? "列" : "Col"}{" "}
+            {caret - lineStarts[cursorLine] + 1}
           </span>
           {!notebookEditor.active && !target && (
             <RunContext

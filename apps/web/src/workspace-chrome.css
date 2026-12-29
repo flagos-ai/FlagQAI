@@ -87,6 +87,21 @@
 .fq-workspace.fq-ui-controls .fq-model-toolbar .fq-open-edit:hover {
   background: var(--wash);
 }
+.fq-editor-status .compact-action > svg {
+  display: none;
+}
+@container (max-width: 760px) {
+  .fq-workspace .fq-editor-status .compact-action {
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    flex: none;
+    display: grid;
+    place-items: center;
+  }
+  .fq-editor-status .compact-action > svg { display: block; }
+  .fq-editor-status .compact-action > span { display: none; }
+}
 .fq-workspace .fq-editor-status .fq-caret-position {
   font-size: var(--label-text);
   white-space: nowrap;
@@ -1116,6 +1131,7 @@
   text-overflow: ellipsis;
 }
 @container (max-width: 540px) {
+  .fq-workspace .fq-editor-status:has(.compact-action) .fq-filename:not(:has(button)),
   .fq-editor-status .fq-run-state[data-idle="true"] {
     display: none;
   }
