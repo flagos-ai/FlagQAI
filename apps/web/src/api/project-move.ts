@@ -34,15 +34,18 @@ export async function applyMove({ id, hash, edits, actions }: MovePlan) {
   } catch (error) {
     // Compensate only confirmed writes, using their revisions even if the
     // project has since changed. Never restore an entire project snapshot.
+    let restored: Saved[];
     try {
       for (const op of reverse) await projectsAPI.changeFile(id, op);
       const tree = await projectsAPI.tree(id);
-      await save(tree.snapshot_hash!, files.map(f => ({
+      restored = (await save(tree.snapshot_hash!, files.map(f => ({
         path: f.path, revision: f.revision, source: edits.find(e => e.path === f.path)!.before,
-      })));
+      })))).files;
     } catch {
       throw Error("Could not roll back the move. Review project files before continuing.");
     }
-    throw error;
+    const failure = error instanceof Error ? error : Error("Move failed.");
+    (failure as Error & { restored?: Saved[] }).restored = restored;
+    throw failure;
   }
 }
