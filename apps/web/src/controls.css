@@ -344,44 +344,83 @@
   padding: 8px 10px;
   margin: 4px 0;
 }
-.fq-workspace.fq-ui-controls .fq-agent-connection-dialog {
-  width: min(480px, calc(100vw - 32px));
-  max-height: calc(100dvh - 40px);
-  overflow: auto;
-}
-.fq-workspace.fq-ui-controls
-  .fq-agent-connection-dialog
-  .fq-agent-connection-details {
-  display: grid;
-  gap: 16px;
-  border: 0;
-  background: transparent;
+.fq-agent-popover {
+  position: fixed;
+  inset: auto;
   margin: 0;
-  padding: 0;
-  overflow-wrap: anywhere;
+  width: min(344px, calc(100vw - 20px));
+  padding: 12px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--ink);
+  outline: none;
+  overflow: auto;
+  font-size: var(--control-text);
 }
-.fq-workspace.fq-ui-controls .fq-agent-connection-summary {
+.fq-agent-popover .fq-agent-connection-summary,
+.fq-agent-popover .fq-agent-connection-workspace,
+.fq-agent-popover .fq-draft-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
   gap: 8px;
 }
-.fq-workspace.fq-ui-controls .fq-agent-connection-details p {
+.fq-agent-popover .fq-agent-connection-summary p {
   margin: 0;
-  font-size: 12px;
-  line-height: 1.6;
 }
-.fq-workspace.fq-ui-controls .fq-agent-connection-summary button {
-  min-height: var(--control-standard);
-  padding: 6px 10px;
-  font-size: 12px;
+.fq-agent-popover .fq-agent-connection-workspace {
+  margin-top: 8px;
+  color: var(--quiet);
 }
 .fq-agent-connection-workspace > span {
-  display: block;
-  margin-bottom: 4px;
-  color: var(--muted);
-  font-size: 11px;
+  flex: 1;
+  text-align: left;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.fq-workspace .fq-agent-popover .fq-chat-mode {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--quiet);
+  font-size: var(--control-text);
+}
+.fq-agent-popover .fq-draft-actions,
+.fq-workspace .fq-agent-popover .fq-chat-mode {
+  margin: 8px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
+}
+.fq-workspace.fq-ui-controls .fq-agent-popover button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  font-size: var(--control-text);
+  color: var(--quiet);
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  min-height: var(--control-height);
+}
+.fq-workspace.fq-ui-controls .fq-agent-popover .fq-agent-compact {
+  color: var(--mark);
+  background: var(--tint);
+  font-weight: 500;
+}
+.fq-workspace.fq-ui-controls .fq-agent-popover button:enabled:hover {
+  color: var(--ink);
+  background: var(--wash);
+}
+.fq-workspace.fq-ui-controls .fq-agent-popover .fq-chat-mode select {
+  font-size: var(--control-text);
+  height: var(--control-height);
+  min-height: 0;
+  padding-block: 2px;
+  background-color: var(--wash);
+  box-shadow: none;
+  border: 0;
 }
 
 /* Keep job rows readable when the manually resized library is narrow. */

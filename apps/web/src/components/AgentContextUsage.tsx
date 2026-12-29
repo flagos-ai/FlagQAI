@@ -52,10 +52,12 @@ export function AgentContextButton({
   view,
   compacting,
   onClick,
+  expanded,
 }: {
   view: AgentView;
   compacting: boolean;
-  onClick: () => void;
+  onClick: React.MouseEventHandler<HTMLButtonElement>;
+  expanded: boolean;
 }) {
   const { t } = useLocale();
   const usage = useContextDisplay(view, compacting);
@@ -66,6 +68,7 @@ export function AgentContextButton({
       aria-label={t("Conversation options")}
       aria-description={usage.title}
       aria-haspopup="dialog"
+      aria-expanded={expanded}
       title={usage.title + "\n" + t("Conversation options")}
       data-high={(usage.fill ?? 0) >= 90 || undefined}
       data-active={usage.active || undefined}

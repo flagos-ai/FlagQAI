@@ -25,7 +25,7 @@ test("Model panel stays accessible beside Agent and remembers collapse without c
     .toBeLessThan(55);
   await button("Conversation options").click();
   await expect(
-    page.getByRole("dialog", { name: "Agent connection" }),
+    page.getByRole("dialog", { name: "Conversation options" }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 1120, height: 670 });

@@ -360,10 +360,7 @@
     animation: fq-activity-spin 1s linear infinite;
   }
 }
-.fq-agent-connection-details .fq-chat-mode {
-  justify-content: space-between;
-  margin: 0;
-}
+.fq-agent-popover .fq-agent-auto-policy { margin-left: -6px; }
 .fq-context-reading, .fq-agent-ctx {
   display: flex;
   align-items: center;
@@ -378,7 +375,7 @@
 }
 .fq-agent-ctx-track {
   position: relative;
-  height: 6px;
+  height: 5px;
   border-radius: 3px;
   background: var(--rule);
   overflow: hidden;
@@ -439,7 +436,7 @@
   background: var(--paper);
   border-color: var(--rule);
 }
-.fq-workspace.fq-ui-controls :is(.fq-toolbar-menu-items, .fq-tab-overlay [role="menu"], .fq-composer-model-menu) {
+.fq-workspace.fq-ui-controls :is(.fq-toolbar-menu-items, .fq-tab-overlay [role="menu"], .fq-composer-model-menu, .fq-agent-popover) {
   border-radius: 7px;
   box-shadow: 0 2px 5px light-dark(#17203c0a, #0003), 0 8px 22px light-dark(#17203c1a, #0005);
   overscroll-behavior: contain;

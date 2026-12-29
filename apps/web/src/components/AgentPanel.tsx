@@ -1,3 +1,4 @@
+import { AgentPopover } from "./AgentPopover";
 import { documentLanguage } from "../state/document-language";
 import type { useDocuments } from "../hooks/useDocuments";
 import { projectAgentKey } from "../state/agent-recovery";
@@ -219,8 +220,14 @@ export function AgentPanel({
   const [inputFocused, setInputFocused] = useState(false),
     [commandDismissed, setCommandDismissed] = useState(false),
     [commandIndex, setCommandIndex] = useState(0);
-  const [details, setDetails] = useState(false),
-    [draft, setDraft] = useState(() => {
+  const [details, setDetails] = useState<{
+    anchor: HTMLButtonElement;
+    connection: boolean;
+  }>();
+  const closeOptions = () => setDetails(undefined);
+  const openOptions = (event: React.MouseEvent<HTMLButtonElement>) =>
+    setDetails(details?.anchor === event.currentTarget ? undefined : { anchor: event.currentTarget, connection: false });
+  const [draft, setDraft] = useState(() => {
       try {
         return (localStorage.getItem(draftKey) || "").slice(0, 6000);
       } catch {
@@ -965,16 +972,17 @@ export function AgentPanel({
               ? tr("Agent connection details")
               : tr("Connect Agent")
           }
-          aria-expanded={agent.phase === "connected" ? details : undefined}
+          aria-expanded={agent.phase === "connected" ? !!details?.connection : undefined}
           title={
             statusLabel +
             (agent.phase === "connected"
               ? tr(" · Connection details")
               : tr(" · Click to connect"))
           }
-          onClick={() =>
+          aria-haspopup={agent.phase === "connected" ? "dialog" : undefined}
+          onClick={(event) =>
             agent.phase === "connected"
-              ? setDetails(!details)
+              ? setDetails(details?.connection ? undefined : { anchor: event.currentTarget, connection: true })
               : start()
           }
         >
@@ -2006,7 +2014,8 @@ export function AgentPanel({
               <AgentContextButton
                 view={agent.view}
                 compacting={agent.compacting}
-                onClick={() => setDetails(true)}
+                expanded={details?.connection === false}
+                onClick={openOptions}
               />
             ) : (
               <button
@@ -2015,7 +2024,8 @@ export function AgentPanel({
                 aria-label={tr("Conversation options")}
                 aria-haspopup="dialog"
                 title={tr("Conversation options")}
-                onClick={() => setDetails(true)}
+                aria-expanded={details?.connection === false}
+                onClick={openOptions}
               >
                 <UIIcon name="more" size={16} />
               </button>
@@ -2134,28 +2144,38 @@ export function AgentPanel({
           </small>
         )}
         {details && (
-          <Modal
-            className="fq-agent-connection-dialog"
-            label={tr("Agent connection")}
-            onClose={() => setDetails(false)}
+          <AgentPopover
+            anchor={details.anchor}
+            label={tr(details.connection ? "Agent connection" : "Conversation options")}
+            onClose={closeOptions}
           >
-            <header>
-              <h2>{tr("Conversation options")}</h2>
-              <CloseButton
-                label={tr("Close connection details")}
-                onClick={() => setDetails(false)}
-              />
-            </header>
-            <div className="fq-agent-connection-details">
-              {agent.session && (
+            {details.connection || !agent.session ? (
+              <>
+                <div className="fq-agent-connection-summary">
+                  <p role="status">{statusLabel}</p>
+                  <button
+                    disabled={agent.busy}
+                    onClick={() => void agent.connect()}
+                  >
+                    {ready ? tr("Reconnect Agent") : tr("Connect Agent")}
+                  </button>
+                </div>
+                <div className="fq-agent-connection-workspace" title={agent.cwd}>
+                  <UIIcon name="folder" size={14} />
+                  <span dir="rtl"><bdi>{agent.cwd || tr("Workspace configuration unavailable")}</bdi></span>
+                </div>
+              </>
+            ) : (
+              <>
                 <AgentContextUsage
                   view={agent.view}
                   onCompact={() => {
-                    setDetails(false);
+                    closeOptions();
+                    input.current?.focus();
                     void agent.compact();
                   }}
                   onConfigure={() => {
-                    setDetails(false);
+                    closeOptions();
                     setAutoCompactionOpen(true);
                   }}
                   compacting={agent.compacting}
@@ -2168,71 +2188,51 @@ export function AgentPanel({
                     !!agent.view.context?.compaction
                   }
                 />
-              )}
-              <div className="fq-agent-connection-summary">
-                <p role="status">{statusLabel}</p>
-                <button
-                  disabled={agent.busy}
-                  onClick={() => void agent.connect()}
-                >
-                  {ready ? tr("Reconnect Agent") : tr("Connect Agent")}
+                {hasModes(agent.view.controls) && (
+                  <label className="fq-chat-mode">
+                    {tr("Chat mode")}
+                    <select
+                      value={mode}
+                      disabled={
+                        !ready ||
+                        running ||
+                        agent.busy ||
+                        !!agent.pendingDelivery ||
+                        !!agent.view.context?.compaction
+                      }
+                      onChange={(event) =>
+                        void agent.setChatMode(event.currentTarget.value as ChatMode)
+                      }
+                    >
+                      <option value="ask">Ask · {tr("Read only")}</option>
+                      {agent.view.controls?.plan?.available && (
+                        <option value="plan">Plan · {tr("Plan only")}</option>
+                      )}
+                      <option value="agent">
+                        Agent · {fullAccess ? tr("Full access") : tr("Workspace edits")}
+                      </option>
+                    </select>
+                  </label>
+                )}
+              </>
+            )}
+            {draft.trim() && !details.connection && (
+              <div className="fq-draft-actions">
+                <button onClick={() => void copy()} aria-label={tr("Copy agent request")}>
+                  <UIIcon name="copy" size={14} />
+                  {copied ? tr("Copied") + " ✓" : tr("Copy draft")}
                 </button>
-              </div>
-              {hasModes(agent.view.controls) && (
-                <label className="fq-chat-mode">
-                  {tr("Chat mode")}
-                  <select
-                    value={mode}
-                    disabled={
-                      !ready ||
-                      running ||
-                      agent.busy ||
-                      !!agent.pendingDelivery ||
-                      !!agent.view.context?.compaction
-                    }
-                    onChange={(event) =>
-                      void agent.setChatMode(event.currentTarget.value as ChatMode)
-                    }
-                  >
-                    <option value="ask">Ask · {tr("Read only")}</option>
-                    {agent.view.controls?.plan?.available && (
-                      <option value="plan">Plan · {tr("Plan only")}</option>
-                    )}
-                    <option value="agent">
-                      Agent · {fullAccess ? tr("Full access") : tr("Workspace edits")}
-                    </option>
-                  </select>
-                </label>
-              )}
-              <div className="fq-agent-connection-workspace">
-                <span>{tr("Workspace")}</span>
-                <p>{agent.cwd || tr("Workspace configuration unavailable")}</p>
-              </div>
-            </div>
-            <footer>
-              <button
-                onClick={() => {
-                  setDetails(false);
-                  setSettingsTab("providers");
-                }}
-              >
-                {tr("Models & providers")}
-              </button>
-              <button
-                className="fq-agent-copy"
-                disabled={!draft.trim()}
-                onClick={() => void copy()}
-                aria-label={tr("Copy agent request")}
-              >
-                {copied ? tr("Copied") + " ✓" : tr("Copy draft")}
-              </button>
-              {draft && (
-                <button className="link" onClick={() => setDraft("")}>
+                <button onClick={() => {
+                  setDraft("");
+                  closeOptions();
+                  input.current?.focus();
+                }}>
+                  <UIIcon name="trash" size={14} />
                   {tr("Clear draft")}
                 </button>
-              )}
-            </footer>
-          </Modal>
+              </div>
+            )}
+          </AgentPopover>
         )}
       </div>
     </section>

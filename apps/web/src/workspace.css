@@ -2082,26 +2082,6 @@ body,
   color: light-dark(#1f5a89, #9bc6e8);
   padding: 8px 0;
 }
-.fq-agent-connection-details {
-  padding: 8px;
-  background: light-dark(#ffffff, #232326);
-  border-radius: 5px;
-  margin-top: 7px;
-  overflow-wrap: anywhere;
-}
-.fq-agent-connection-details p,
-.fq-agent-connection-details code,
-.fq-agent-connection-details small {
-  font-size: 9px;
-  line-height: 1.6;
-  display: block;
-}
-.fq-agent-connection-details p {
-  margin: 0 0 6px;
-}
-.fq-agent-connection-details small {
-  margin-top: 6px;
-}
 .fq-agent-composer-actions .fq-agent-send:enabled {
   background: #55b8ff;
   color: #162736;
