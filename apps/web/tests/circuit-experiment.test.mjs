@@ -5,7 +5,24 @@ import {
   readCircuit,
   measurements,
 } from "../src/state/circuit-experiment.ts";
+import { followRun } from "../src/state/circuit-recovery.ts";
 import { basicExamples } from "../src/state/templates.ts";
+test("recovery rejects a mismatched job and aborts stale reads on project switch", async () => {
+  const ticket = { client: "old", session: "chat", request: "original" };
+  const events = async () => [
+    {operation: "run", origin: "ui", id: "other", result: {job: {id: "wrong"}}},
+    {operation: "run", origin: "ui", id: "original", result: {job: {id: "expected"}}},
+  ];
+  const controller = new AbortController();
+  await assert.rejects(followRun(ticket, controller.signal, events, async id => {
+    assert.equal(id, "expected");
+    return {id: "other", status: "completed"};
+  }, () => {}), /Unexpected simulation/);
+  await assert.rejects(followRun(ticket, controller.signal, events, async id => {
+    controller.abort();
+    return {id, status: "completed"};
+  }, () => {}), {name: "AbortError"});
+});
 const qasm = basicExamples["Bell State"];
 const code = "```qasm\n" + qasm + "\n```";
 for (const backend of ["dsh", "codex"])

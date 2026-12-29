@@ -22,6 +22,7 @@ export function FileMenu({
   const panel = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = panel.current!;
+    origin?.setAttribute("data-menu-open", "");
     const place = () => {
       el.style.left =
         Math.max(6, Math.min(x, window.innerWidth - el.offsetWidth - 6)) + "px";
@@ -34,10 +35,11 @@ export function FileMenu({
     const observer = new ResizeObserver(place);
     observer.observe(el);
     return () => {
+      origin?.removeAttribute("data-menu-open");
       observer.disconnect();
       window.removeEventListener("resize", place);
     };
-  }, [x, y]);
+  }, [origin, x, y]);
   return (
     <div
       className="fq-tab-overlay"
@@ -52,10 +54,13 @@ export function FileMenu({
         aria-label={label ?? (cn ? "文件操作" : "File actions")}
         ref={panel}
         onPointerDown={(e) => e.stopPropagation()}
-        onClick={close}
+        onClick={(event) => {
+          if ((event.target as Element).closest("button:enabled")) close();
+        }}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return;
           if (e.key === "Escape" || e.key === "Tab") {
+            if (e.key === "Escape") e.preventDefault();
             e.stopPropagation();
             close();
             origin?.focus({ preventScroll: true });

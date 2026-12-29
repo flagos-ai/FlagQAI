@@ -260,8 +260,17 @@ export function createFlagQaiClient(options = {}) {
         jsonBody(input, options.signal),
       )).receipt;
     },
+    async updateSessionInventory(id, change, options = {}) {
+      return jsonRequest(`${API_PREFIX}/sessions/${encodeURIComponent(id)}/inventory`, 200, jsonBody(change, options.signal));
+    },
+    async sessionInventory(id, options = {}) {
+      return jsonRequest(`${API_PREFIX}/sessions/${encodeURIComponent(id)}/inventory`, 200, { signal: options.signal });
+    },
     async listSessionSubagents(id, options = {}) {
       return jsonRequest(`${API_PREFIX}/sessions/${encodeURIComponent(id)}/subagents`, 200, { signal: options.signal });
+    },
+    async controlSubagent(id, childId, input, options = {}) {
+      return jsonRequest(`${API_PREFIX}/sessions/${encodeURIComponent(id)}/subagents/${encodeURIComponent(childId)}/control`, 202, jsonBody(input, options.signal));
     },
     async subagentHistory(id, childId, before, options = {}) {
       const query = before === undefined ? '' : `?before=${encodeURIComponent(before)}`;

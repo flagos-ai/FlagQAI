@@ -58,8 +58,14 @@ export function QuickOpen({
     () => findProjectFiles(catalog ?? [...(project?.files ?? []), ...(project?.documents ?? [])], query, activePath, recent),
     [catalog, project?.files, project?.documents, query, activePath, recent],
   );
-  const files = loading ? [] : matches.slice(0, 40);
-  const selected = Math.min(index, Math.max(0, files.length - 1));
+  const absolute = Math.min(index, Math.max(0, matches.length - 1));
+  const offset = Math.floor(absolute / 40) * 40;
+  const files = loading ? [] : matches.slice(offset, offset + 40);
+  const selected = absolute - offset;
+  const goToPage = (start: number) => {
+    setIndex(start);
+    input.current?.focus({ preventScroll: true });
+  };
   const open = async (path: string) => {
     if (lock.current || workspaceBusy) return;
     lock.current = true;
@@ -121,16 +127,20 @@ export function QuickOpen({
             )
               return;
             event.preventDefault();
-            setIndex(event.key === "Home" ? 0 : Math.max(0, files.length - 1));
+            setIndex(event.key === "Home" ? 0 : Math.max(0, matches.length - 1));
+          }
+          if (event.key === "PageDown" || event.key === "PageUp") {
+            event.preventDefault();
+            setIndex(Math.max(0, Math.min(matches.length - 1, absolute + (event.key === "PageDown" ? 40 : -40))));
           }
           if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             event.preventDefault();
             setIndex(
               files.length
-                ? (selected +
+                ? (absolute +
                     (event.key === "ArrowDown" ? 1 : -1) +
-                    files.length) %
-                    files.length
+                    matches.length) %
+                    matches.length
                 : 0,
             );
           }
@@ -142,10 +152,24 @@ export function QuickOpen({
         }}
       />
       {catalogError && <div role="alert">{catalogError}</div>}
-      <small id="fq-file-match-count" role="status" className="fq-quick-count">
-        {loading ? tr("Loading…") : matches.length > 40
+      <small className="fq-quick-count">
+        <span id="fq-file-match-count" role="status">
+        {loading ? tr("Loading…") : offset
+          ? `${offset + 1}–${offset + files.length} / ${matches.length}`
+          : matches.length > 40
           ? `Showing 40 of ${matches.length} matching files`
           : `${matches.length} matching ${matches.length === 1 ? "file" : "files"}`}
+        </span>
+        {!loading && matches.length > 40 && (
+          <>
+            <button type="button" disabled={!offset} aria-label={tr("Previous page")} onClick={() => goToPage(offset - 40)}>
+              <UIIcon name="chevron" size={14} />
+            </button>
+            <button type="button" disabled={offset + 40 >= matches.length} aria-label={tr("Next page")} onClick={() => goToPage(offset + 40)}>
+              <UIIcon name="chevron" size={14} />
+            </button>
+          </>
+        )}
       </small>
       <div
         id="fq-file-matches"

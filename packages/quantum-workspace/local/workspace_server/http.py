@@ -96,10 +96,10 @@ def create_server(settings, service):
             scoped_provider = re.fullmatch(r'/v1/backends/(codex|claude)/providers(?:/discover)?', self.path)
             valid_provider = scoped_provider and (method == 'POST' or method == 'GET' and not self.path.endswith('/discover'))
             catalog_match = re.fullmatch(r'/v1/catalog/([a-zA-Z0-9._:%-]+)/([a-zA-Z0-9._:%-]+)/rename', self.path)
-            match = re.fullmatch(r'/v1/sessions/([a-zA-Z0-9-]+)(?:/(events|controls|plan|flagquantum-evidence|science-telemetry|messages(?:/[a-zA-Z0-9._~!$&\x27()*+,;=:@%+-]{1,4608})?|cancel|compact|compaction-policy|models|model|subagents(?:/[a-zA-Z0-9._:%-]+/history(?:\?before=[0-9]{1,16})?)?|permissions/[a-zA-Z0-9._:%-]+|questions/[a-zA-Z0-9._:%-]+(?:/cancel)?))?', self.path)
+            match = re.fullmatch(r'/v1/sessions/([a-zA-Z0-9-]+)(?:/(events|inventory|controls|plan|flagquantum-evidence|science-telemetry|messages(?:/[a-zA-Z0-9._~!$&\x27()*+,;=:@%+-]{1,4608})?|cancel|fork|compact|compaction-policy|models|model|subagents(?:/[a-zA-Z0-9._:%-]+/(?:history(?:\?before=[0-9]{1,16})?|control))?|permissions/[a-zA-Z0-9._:%-]+|questions/[a-zA-Z0-9._:%-]+(?:/cancel)?))?', self.path)
             suffix = match.group(2) if match else None
-            valid_session = match and ((method == 'GET' and (suffix in (None, 'events', 'controls', 'models', 'compaction-policy', 'subagents', 'flagquantum-evidence', 'science-telemetry') or (suffix and suffix.startswith(('subagents/', 'messages/'))))) or
-                (method == 'POST' and suffix and (suffix in ('messages', 'cancel', 'model', 'compact', 'compaction-policy', 'controls', 'plan') or suffix.startswith(('permissions/', 'questions/')))) or
+            valid_session = match and ((method == 'GET' and (suffix in (None, 'events', 'inventory', 'controls', 'models', 'compaction-policy', 'subagents', 'flagquantum-evidence', 'science-telemetry') or (suffix and suffix.startswith(('subagents/', 'messages/')) and not suffix.endswith('/control')))) or
+                (method == 'POST' and suffix and (suffix in ('messages', 'inventory', 'cancel', 'fork', 'model', 'compact', 'compaction-policy', 'controls', 'plan') or suffix.startswith(('permissions/', 'questions/')) or (suffix.startswith('subagents/') and suffix.endswith('/control')))) or
                 (method == 'DELETE' and suffix is None))
             if self.path not in general.get(method, set()) and not valid_session and not valid_provider and not (method == 'POST' and catalog_match):
                 return self.reply({'error': {'code': 'route_not_found', 'message': 'Agent route is not exposed by this workspace.'}}, 404)
@@ -259,7 +259,7 @@ def create_server(settings, service):
                     query = parse_qs(urlsplit(self.path).query)
                     after = int(query.get('after', ['0'])[0])
                     if after < 0: raise ValueError('Invalid cursor.')
-                    return self.reply(bridge.events(query.get('client', [''])[0], query.get('session', [''])[0], after))
+                    return self.reply(bridge.events(query.get('client', [''])[0], query.get('session', [''])[0], after, query.get('request_id', [None])[0]))
                 except (ValueError, TypeError) as error: return self.reply({'error': str(error)}, 400)
             if urlsplit(self.path).path.startswith('/api/projects'):
                 try:
@@ -274,6 +274,7 @@ def create_server(settings, service):
                         params = parse_qs(urlsplit(self.path).query)
                         return self.reply(python_runs.projects.browse(
                             browse.group(1), folder=params.get('folder', [''])[0],
+                            offset=params.get('offset', ['0'])[0], reveal=params.get('reveal', [''])[0],
                             query=params.get('q', [''])[0], limit=params.get('limit', ['100'])[0],
                             version=params.get('version', [''])[0], names=params.get('names', [''])[0]))
                     match = re.fullmatch(r'/api/projects/([a-f0-9]{32})(/file|/document)?', path)
@@ -285,7 +286,8 @@ def create_server(settings, service):
                             return self.reply(python_runs.projects.read(match.group(1), name, document=True,
                                                                        revision=params.get('revision', [None])[0]))
                         editor = params.get('editor') == ['1'] and name.lower().endswith(('.py', '.qasm'))
-                        return self.reply(python_runs.projects.read(match.group(1), name, document=editor))
+                        return self.reply(python_runs.projects.read(match.group(1), name, document=editor,
+                                                                    revision=params.get('revision', [None])[0]))
                     return self.reply(python_runs.projects.tree(match.group(1), observe=True))
                 except ProjectConflict as error: return self.reply({'error': str(error)}, 409)
                 except (ValueError, OSError) as error: return self.reply({'error': str(error)}, 400)
@@ -720,13 +722,9 @@ def create_server(settings, service):
                         paths = data.get('paths')
                         if not isinstance(paths, list) or len(paths) > 32 or not all(isinstance(p, str) for p in paths):
                             raise ValueError('Expected up to 32 source paths.')
-                        files, skipped = [], []
-                        for filename in paths:
-                            try:
-                                files.append(python_runs.projects.read(identity, filename, document=data.get('documents') is True))
-                            except (ValueError, OSError, ProjectConflict):
-                                skipped.append(filename)
-                        return self.reply(dict(files=files, skipped=skipped))
+                        return self.reply(python_runs.projects.search_files(
+                            identity, paths, documents=data.get('documents') is True,
+                            bounded=data.get('bounded') is True))
                     if operation == 'file-action':
                         return self.reply(python_runs.projects.file_action(identity, data))
                     if operation == 'file':

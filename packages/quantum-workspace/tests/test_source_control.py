@@ -334,6 +334,23 @@ class ControlTest(TestCase):
                 self.run_control('turn-restore', status='review', **data)
             self.assertEqual(self.a.read_text() if self.a.exists() else None, after)
 
+    def test_recovery_only_finishes_the_matching_latest_pending_checkpoint_once(self):
+        older = dict(session='chat', message='first')
+        latest = dict(session='chat', message='second')
+        self.run_control('turn-begin', **older)
+        self.a.write_text('first edit')
+        self.run_control('turn-begin', **latest)
+        self.a.write_text('second edit')
+        self.run_control('turn-finish', recover=True, **older)
+        self.run_control('turn-finish', recover=True, session='other', message='second')
+        self.assertEqual(self.run_control('turn-list', **latest)['turns'], [])
+        self.run_control('turn-finish', recover=True, **latest)
+        self.a.write_text('later edit')
+        self.run_control('turn-finish', recover=True, **latest)
+        changes = self.run_control('turn-show', **latest)['changes']
+        self.assertEqual([(c['before'], c['after']) for c in changes], [('first edit', 'second edit')])
+        self.assertEqual(self.a.read_text(), 'later edit')
+
     def test_turn_scan_bounds_and_ignored_paths(self):
         data = dict(session='bounded', message='m')
         for name in ['.hidden', 'vendor', 'node_modules']:

@@ -108,11 +108,12 @@ export async function recoverNativeSession(
   client: Pick<FlagQaiClient, "getSession" | "openSession">,
   reference: SessionReference,
   cwd: string,
+  signal?: AbortSignal,
 ) {
   if (reference.cwd !== cwd)
     throw new Error("The saved Agent session belongs to another workspace.");
   try {
-    const current = await client.getSession(reference.id);
+    const current = await client.getSession(reference.id, { signal });
     if (conversationKey(current) !== conversationKey(reference))
       throw new Error(
         "The saved Agent session no longer matches the native conversation.",

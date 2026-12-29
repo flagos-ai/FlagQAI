@@ -36,6 +36,22 @@ console.log('Web shared projection OK (rollback, replay, seq idempotency, tools,
 
 const firstTodos = [{ content: 'Read source', status: 'completed' }, { content: 'Run checks', status: 'in_progress' }, { content: 'Report results', status: 'pending' }]
 const secondTodos = firstTodos.map(item => ({ ...item, status: 'completed' }))
+const unfinished = [
+  { type: 'user.message', seq: 8, id: 'request', source: 'user', text: 'Review', blocks: [{ type: 'text', text: 'Review' }] },
+  { type: 'turn.start', origin: 'user', turn: 4, time: 123 },
+  { type: 'session.status', status: 'running' },
+  { type: 'todo.write', items: firstTodos },
+]
+for (const status of ['idle', 'running', 'requires-action']) {
+  const mounted = createWebSessionView({ ...session, status })
+  mounted.apply(unfinished, { replay: true, wake: 'sync' })
+  const restored = wire(mounted.snapshot())
+  assert.equal(restored.working, status !== 'idle')
+  assert.equal(restored.task.userSeq, 8)
+  assert.equal(restored.task.messageId, 'request')
+  assert.equal(restored.task.outcome, status === 'idle' ? 'interrupted' : undefined)
+  assert.deepEqual(restored.todos, firstTodos)
+}
 const todoLive = createWebSessionView(session)
 assert.deepEqual(todoLive.snapshot().todos, [], 'no native todo starts hidden')
 assert.deepEqual(wire(todoLive.apply([{ type: 'todo.write', items: firstTodos }], live)).todos, firstTodos)

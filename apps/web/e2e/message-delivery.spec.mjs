@@ -124,6 +124,8 @@ test("inline delivery recovery: accepted receipt without transcript echo is reco
     .toBe(before + 1);
   await composer(page).fill(chatDraft);
   await configure(page, { offline: true, restartAgent: true });
+  // A new app window has no tab-local message body. Only the receipt ID survives.
+  await page.evaluate(() => sessionStorage.clear());
   await page.reload();
   const accepted = page.waitForResponse(
     async (response) =>

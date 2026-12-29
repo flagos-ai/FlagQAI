@@ -97,7 +97,6 @@ export function useAgentConversation(project?: string, panelOpen = false) {
     [backend, setBackend] = useState("dsh");
   // Do not expose a previous session during the render before effects run.
   const session = owner === project ? attached : null;
-  const changes = useTurnChanges(project, session);
   const [phase, setPhase] = useState<
       "offline" | "connecting" | "connected" | "reconnecting" | "ready"
     >("offline"),
@@ -107,16 +106,19 @@ export function useAgentConversation(project?: string, panelOpen = false) {
     [stopping, setStopping] = useState(false),
     [answering, setAnswering] = useState<string | null>(null),
     [compacting, setCompacting] = useState(false),
-    [compactionNotice, setCompactionNotice] = useState("");
+    [sessionNotice, setSessionNotice] = useState("");
+  const changes = useTurnChanges(project, session,
+    phase === "connected" && view.projected && !view.working && view.task?.outcome
+      ? view.task.messageId : undefined);
   useEffect(() => {
-    if (!compactionNotice) return;
+    if (!sessionNotice) return;
     if (view.context?.compaction) {
-      setCompactionNotice("");
+      setSessionNotice("");
       return;
     }
-    const timer = window.setTimeout(() => setCompactionNotice(""), 4000);
+    const timer = window.setTimeout(() => setSessionNotice(""), 4000);
     return () => window.clearTimeout(timer);
-  }, [compactionNotice, view.context?.compaction]);
+  }, [sessionNotice, view.context?.compaction]);
   const stream = useRef<AbortController | null>(null),
     active = useRef<SessionResource | null>(null),
     cursor = useRef(0),
@@ -137,6 +139,19 @@ export function useAgentConversation(project?: string, panelOpen = false) {
   const observedDeliveries = useRef(new Set<string>());
   const [confirmedDraft, setConfirmedDraft] = useState<string | null>(null);
   const delivery = (value: PendingDelivery | null) => {
+    const previous = outbound.current;
+    const resource = active.current;
+    // Persist only an opaque lookup ID. Prompts and attachments stay out
+    // of the cross-window receipt record.
+    if (resource) {
+      const key = "fq-receipt-v1:" + conversationKey(resource);
+      try {
+        if (value?.session === resource.id && value.text)
+          localStorage.setItem(key, value.clientMessageId);
+        else if (!value && previous && localStorage.getItem(key) === previous.clientMessageId)
+          localStorage.removeItem(key);
+      } catch { /* The current tab can still reconcile the request. */ }
+    }
     outbound.current = value;
     setPendingDelivery(value);
     try {
@@ -159,12 +174,20 @@ export function useAgentConversation(project?: string, panelOpen = false) {
     latency.current = null;
     const controller = new AbortController();
     stream.current = controller;
-    const pending = rebindPendingDelivery(outbound.current, stored(project), resource);
-    if (pending !== outbound.current) delivery(pending);
+    let pending = rebindPendingDelivery(outbound.current, stored(project), resource);
     active.current = resource;
+    if (!pending) {
+      try {
+        const clientMessageId = localStorage.getItem("fq-receipt-v1:" + conversationKey(resource));
+        if (clientMessageId) pending = {
+          clientMessageId, session: resource.id, text: "", draft: "", status: "unconfirmed",
+        };
+      } catch { /* No persistent lookup is available. */ }
+    }
+    if (pending !== outbound.current) delivery(pending);
     cursor.current = 0;
     setView(emptyAgentView());
-    setCompactionNotice("");
+    setSessionNotice("");
     setStartupIssue(undefined);
     setSession(resource);
     setBackend(resource.backendId);
@@ -322,6 +345,7 @@ export function useAgentConversation(project?: string, panelOpen = false) {
             harnessClient,
             reference,
             config.cwd,
+            signal,
           );
           if (mounted.current && ticket === generation.current)
             attach(existing);
@@ -357,7 +381,8 @@ export function useAgentConversation(project?: string, panelOpen = false) {
             issue = "occupied";
           if (signal.aborted && (issue === "workspace" || issue === "offline")) issue = "timeout";
           const transient = ["workspace", "offline", "timeout"].includes(issue) ||
-            (issue === "resume" && problem instanceof FlagQaiApiError && problem.status >= 500);
+            (issue === "resume" && (signal.aborted || problem instanceof TypeError ||
+              (problem instanceof FlagQaiApiError && (problem.status >= 500 || problem.status === 429))));
           setStartupIssue(issue);
           setPhase(transient ? (stored(project) ? "reconnecting" : "offline") : "ready");
           if (issue === "start" || issue === "resume") setError(message(problem));
@@ -394,7 +419,7 @@ export function useAgentConversation(project?: string, panelOpen = false) {
       setStopping(false);
       setCompacting(false);
       setAnswering(null);
-      setCompactionNotice("");
+      setSessionNotice("");
       setError("");
     }
     let live = true;
@@ -490,6 +515,7 @@ export function useAgentConversation(project?: string, panelOpen = false) {
   const choose = async (
     item?: SessionCatalogResource,
     targetBackend = backend,
+    fork?: { anchor?: string },
   ) => {
     if (
       operation.current ||
@@ -528,8 +554,25 @@ export function useAgentConversation(project?: string, panelOpen = false) {
     setBusy(true);
     setError("");
     const ticket = ++generation.current;
+    let branchId: string | undefined;
     try {
-      if (!item) {
+      if (fork) {
+        const parent = active.current;
+        if (!parent?.capabilities?.includes("fork") || parent.backendId !== targetBackend ||
+            item || compacting || view.context?.compaction || !view.projected) return false;
+        const title = ("Fork · " + (view.title || parent.sessionId)).slice(0, 240);
+        const branch = await harnessClient.forkSession(parent.id, { title, anchor: fork.anchor });
+        if (!mounted.current || ticket !== generation.current) return false;
+        if (branch.cwd !== cwd || branch.ref.backendId !== parent.backendId ||
+            !branch.ref.sessionId || branch.ref.sessionId === parent.sessionId)
+          throw new Error("Invalid conversation fork.");
+        branchId = branch.ref.sessionId;
+        try {
+          localStorage.setItem(conversationKey({ ...branch.ref, cwd }), project ?? "");
+        } catch {
+          // A blocked local store does not invalidate a native session.
+        }
+      } else if (!item) {
         const candidate = backends.find(b => b.id === targetBackend);
         if (!candidate?.detection.installed) {
           if (!active.current) setStartupIssue("unavailable");
@@ -550,9 +593,11 @@ export function useAgentConversation(project?: string, panelOpen = false) {
         : await harnessClient.openSession({
             backendId: item?.backendId || targetBackend,
             cwd,
-            ...(item ? { sessionId: item.sessionId } : {}),
+            ...(branchId ? { sessionId: branchId } : item ? { sessionId: item.sessionId } : {}),
           });
       if (!mounted.current || ticket !== generation.current) return false;
+      if (branchId && (opened.sessionId !== branchId || opened.cwd !== cwd || opened.backendId !== targetBackend))
+        throw new Error("Could not verify the new conversation.");
       // A delivery retry belongs to its original conversation, not a newly chosen one.
       if (
         active.current?.sessionId !== opened.sessionId ||
@@ -560,9 +605,11 @@ export function useAgentConversation(project?: string, panelOpen = false) {
       )
         delivery(null);
       attach(opened);
+      if (branchId) setSessionNotice("Switched to conversation fork");
       return true;
     } catch (problem) {
-      if (mounted.current && ticket === generation.current) setError(message(problem));
+      if (mounted.current && ticket === generation.current)
+        setError(branchId ? "Fork created. Open it from /resume." : message(problem));
       return false;
     } finally {
       if (mounted.current && ticket === generation.current) {
@@ -681,7 +728,7 @@ export function useAgentConversation(project?: string, panelOpen = false) {
 
     setConfirmedDraft(null);
     setSending(true);
-    setCompactionNotice("");
+    setSessionNotice("");
     setError("");
     try {
       measure("mode-check", start);
@@ -703,7 +750,7 @@ export function useAgentConversation(project?: string, panelOpen = false) {
         clientMessageId: input.clientMessageId,
         text: input.text,
         placement: "turn",
-      });
+      }, { signal: AbortSignal.timeout(30000) });
       if (!mounted.current || active.current !== current) return false;
       measure("submit", sent);
       observedDeliveries.current.delete(input.clientMessageId);
@@ -721,6 +768,7 @@ export function useAgentConversation(project?: string, panelOpen = false) {
         delivery(null);
       return true;
     } catch (problem) {
+      if (!mounted.current || active.current !== current) return false;
       if (observedDeliveries.current.delete(input.clientMessageId)) return true;
       if (outbound.current?.clientMessageId === input.clientMessageId)
         delivery({
@@ -730,8 +778,10 @@ export function useAgentConversation(project?: string, panelOpen = false) {
         });
       return false;
     } finally {
-      submitRequest.current = false;
-      if (mounted.current) setSending(false);
+      if (mounted.current && active.current === current) {
+        submitRequest.current = false;
+        setSending(false);
+      }
     }
   };
   const setCompactionPolicy = async (
@@ -789,12 +839,12 @@ export function useAgentConversation(project?: string, panelOpen = false) {
     operation.current = true;
     setBusy(true);
     setCompacting(true);
-    setCompactionNotice("");
+    setSessionNotice("");
     setError("");
     try {
       const result = await harnessClient.compactSession(current.id);
       if (!mounted.current || active.current?.id !== current.id) return false;
-      setCompactionNotice(
+      setSessionNotice(
         result.outcome === "unchanged"
           ? "No context needed compaction."
           : result.outcome === "requested"
@@ -959,18 +1009,19 @@ export function useAgentConversation(project?: string, panelOpen = false) {
         delivery(null);
     },
     retryDelivery: () =>
-      outbound.current
+      outbound.current?.text
         ? send(outbound.current.text, outbound.current.draft)
         : Promise.resolve(false),
     answering,
     compacting,
-    compactionNotice,
+    sessionNotice,
     compact,
     setCompactionPolicy,
     connect: () => connect(true),
     // Closing settings can follow a successful session creation in the same tick.
     refresh: () => { if (!active.current || session) void connect(false); },
     choose,
+    fork: (anchor?: string) => choose(undefined, session?.backendId, { anchor }),
     send,
     stop,
     answer,

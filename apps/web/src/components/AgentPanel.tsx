@@ -1,3 +1,4 @@
+import { AgentInventory } from "./AgentInventory";
 import { AgentPopover } from "./AgentPopover";
 import { documentLanguage } from "../state/document-language";
 import type { useDocuments } from "../hooks/useDocuments";
@@ -35,7 +36,7 @@ import { qaoaTaskPrompt } from "../tasks/qaoa-maxcut.mjs";
 import { AgentModelSelect } from "./AgentModelSelect";
 import { UIIcon } from "./UIIcon";
 import { startupMessages } from "../state/agent-startup";
-import { agentRunStatus } from "../state/agent-run-status";
+import { agentRunStatus, interruptedTask } from "../state/agent-run-status";
 import {
   agentFollowUp,
   followUpMessageControls,
@@ -58,7 +59,7 @@ import { Modal } from "./Modal";
 import { CloseButton } from "./CloseButton";
 import { CodeExample } from "./CodeExample";
 import { useAgentSubagents } from "../hooks/useAgentSubagents";
-import { dockChildren } from "../state/agent-progress";
+import { dockProgress } from "../state/agent-progress";
 import { AgentSubagentDock } from "./AgentSubagentDock";
 import { useAutoGrowTextarea } from "../hooks/useAutoGrowTextarea";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -211,7 +212,12 @@ export function AgentPanel({
     agent.session?.id,
     agent.phase === "connected",
   );
-  const children = dockChildren(agent.view, roster);
+  const { children, todos } = useMemo(() => dockProgress(agent.view, roster), [agent.view, roster]);
+  const hasTasks = children.length > 0 || todos.length > 0;
+  const taskButton = useRef<HTMLButtonElement>(null);
+  const contextButton = useRef<HTMLButtonElement>(null);
+  const [inventory, setInventory] = useState<"skills" | "mcp">();
+  useEffect(() => setInventory(undefined), [agent.session?.id]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [autoCompactionOpen, setAutoCompactionOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<"models" | "providers" | null>(
@@ -637,7 +643,11 @@ export function AgentPanel({
   const prIntent = pullIntent(draft);
   const prNumber = draft.match(/#([1-9][0-9]*)/)?.[1];
   const slashQuery = prIntent ? null : commandQuery(draft);
-  const commands = matchCommands(draft);
+  const supportsFork = !!agent.session?.capabilities?.includes("fork");
+  const supportsInventory = !!agent.session?.capabilities?.includes("inventory");
+  const commands = matchCommands(draft).filter(command =>
+    command.tab === "skills" || command.tab === "mcp" ? supportsInventory :
+    command.tab !== "fork" || supportsFork);
   const selectedIndex = Math.min(
     commandIndex,
     Math.max(0, commands.length - 1),
@@ -649,7 +659,13 @@ export function AgentPanel({
     !settingsTab &&
     !historyOpen;
   const commandDisabled = (command: AgentCommand) =>
-    command.tab === "new" &&
+    (command.tab === "skills" || command.tab === "mcp") && !supportsInventory ? tr("Inventory unavailable")
+    : command.tab === "tasks" && !hasTasks ? tr("No active tasks")
+    : command.tab === "context" && !agent.session ? tr("Start a conversation first")
+    : command.tab === "fork" && (!supportsFork || !ready || agent.compacting ||
+      agent.view.context?.compaction || agent.pendingDelivery || agent.stopping)
+      ? tr("Conversation unavailable")
+    : (command.tab === "new" || command.tab === "fork") &&
     (!agent.cwd ||
       agent.busy ||
       agent.sending ||
@@ -662,15 +678,21 @@ export function AgentPanel({
   const selectCommand = async (command: AgentCommand) => {
     if (commandDisabled(command)) return;
     const original = draft;
-    if (command.tab === "new") {
-      if (await agent.choose()) {
+    if (command.tab === "new" || command.tab === "fork") {
+      if (await (command.tab === "fork" ? agent.fork() : agent.choose())) {
         setDraft((value) => (value === original ? "" : value));
         setCommandDismissed(true);
       }
       return;
     }
     setCommandDismissed(true);
-    if (command.tab === "resume") {
+    if (command.tab === "skills" || command.tab === "mcp") {
+      setInventory(command.tab);
+    } else if (command.tab === "tasks" || command.tab === "context") {
+      const button = command.tab === "tasks" ? taskButton.current : contextButton.current;
+      if (!button) return;
+      button.click();
+    } else if (command.tab === "resume") {
       agent.clearError();
       setHistoryOpen(true);
     } else setSettingsTab(command.tab);
@@ -866,7 +888,9 @@ export function AgentPanel({
   );
   const followUp = useMemo(() => agentFollowUp(agent.view), [agent.view]);
   const followUpKey = `${agent.session?.id}:${followUp?.key}`;
-  const suggestedPrompt =
+  const canContinue = editable && ready && !running && !agent.busy && !agent.pendingDelivery &&
+    !draft && !attachments.length && !experiment.enabled && interruptedTask(agent.view);
+  const suggestedPrompt = !canContinue &&
     editable &&
     ready &&
     !running &&
@@ -883,8 +907,28 @@ export function AgentPanel({
       ? tr("Ask a question or attach code with @…")
       : mode === "plan"
         ? tr("What should the plan cover?")
-        : tr("Ask FlagQAI about your quantum work…"));
+        : tr("Ask FlagQAI…"));
   useAutoGrowTextarea(input, draft || placeholder);
+  const showSource = contextItem && (agent.session || selectionRef);
+  const compactRelated = !showSource && !agent.session;
+  const relatedLabel = githubChinese ? "关联文件" : "Related files";
+  const relatedState = githubChinese ? (useRelated ? "开" : "关") : (useRelated ? "On" : "Off");
+  const relatedToggle = allowRelated && (
+    <button
+      className="fq-related-toggle"
+      aria-pressed={useRelated}
+      aria-label={relatedLabel + " · " + relatedState}
+      title={githubChinese
+        ? "关联文件 · 发送前预览最多两个代码片段和相关路径"
+        : "Related files · Preview up to two snippets and matching paths before sending"}
+      onClick={() => {
+        setRelatedScope(useRelated ? "" : scope);
+        setExcluded(new Set());
+      }}
+    >
+      {compactRelated ? <UIIcon name="folder" size={15} /> : relatedLabel}
+    </button>
+  );
   return (
     <section className="fq-agent-panel" aria-label="FlagQAI Agent workspace">
       {repairOffer && (
@@ -943,6 +987,11 @@ export function AgentPanel({
           agent={agent}
           onClose={() => setHistoryOpen(false)}
         />
+      )}
+      {inventory && agent.session && (
+        <AgentInventory key={agent.session.id} session={agent.session.id} kind={inventory}
+          locked={!ready || running || agent.busy || agent.compacting || !!agent.pendingDelivery}
+          onClose={() => setInventory(undefined)} />
       )}
       {settingsTab && (
         <AgentSettings
@@ -1060,8 +1109,10 @@ export function AgentPanel({
       {project && (
         <div className="fq-agent-project" aria-label={githubChinese ? "项目上下文" : "Project context"}>
           <UIIcon name="folder" size={13} />
-          <strong title={project.path}>{project.name}</strong>
-          {repository && <span title={repository.repo + " · " + repository.branch}>{repository.branch}</span>}
+          <strong title={repository ? project.path + " · " + repository.branch : project.path}>
+            {project.name}
+          </strong>
+          {repository && <span className="fq-project-branch" title={repository.repo + " · " + repository.branch}>{repository.branch}</span>}
           {target && <span title={target.name}>{target.name}</span>}
         </div>
       )}
@@ -1238,7 +1289,7 @@ export function AgentPanel({
             role={progress?.failed ? "alert" : "status"}
           >
             <div>
-              <strong>{progress?.label || "Circuit experiment"}</strong>
+              <strong>{progress?.label ? tr(progress.label) : "Circuit experiment"}</strong>
               {progress && !progress.busy && (
                 <button
                   aria-label="Dismiss experiment"
@@ -1303,6 +1354,9 @@ export function AgentPanel({
                   Replay check
                 </button>
               </div>
+            )}
+            {progress?.job && !progress.program && (
+              <button onClick={experiment.results}>{tr("Results")}</button>
             )}
             {progress?.program && (
               <div>
@@ -1534,6 +1588,14 @@ export function AgentPanel({
             {githubChinese ? "轮" : agent.changes.turns.length === 1 ? "turn" : "turns"} →
           </button>
         )}
+        {canContinue && (
+          <button type="button" className="fq-task-launch" onClick={() => {
+            const prompt = tr("Review the previous task and existing results. Check what finished before the interruption, then continue the remaining steps without repeating completed actions.");
+            setDraft(prompt);
+            setCaret(prompt.length);
+            input.current?.focus();
+          }}>{tr("Continue task")}</button>
+        )}
         <label className="fq-sr-only" htmlFor="fq-agent-request">
           {tr("Message FlagQAI")}
         </label>
@@ -1591,7 +1653,7 @@ export function AgentPanel({
         )}
         <div className="fq-agent-input">
           <div className="fq-composer-context">
-            {contextItem && (agent.session || selectionRef) && (
+            {showSource && (
               <div className="fq-smart-context">
                 <button
                   aria-label="Auto context"
@@ -1620,18 +1682,9 @@ export function AgentPanel({
                 </button>
               </div>
             )}
-            {allowRelated && (
-              <div className="fq-project-context">
-                <button
-                  aria-pressed={!!useRelated}
-                  title="Attach up to two snippets and a list of related paths and lines. Click to inspect before sending."
-                  onClick={() => {
-                    setRelatedScope(useRelated ? "" : scope);
-                    setExcluded(new Set());
-                  }}
-                >
-                  {githubChinese ? "关联文件" : "Related files"} · {useRelated ? (githubChinese ? "开" : "On") : (githubChinese ? "关" : "Off")}
-                </button>
+            {allowRelated && (!compactRelated || useRelated) && (
+              <div className="fq-project-context" data-active={useRelated || undefined}>
+                {!compactRelated && relatedToggle}
                 {useRelated && (
                   <small>
                     {sourceIndex.loading
@@ -1916,6 +1969,7 @@ export function AgentPanel({
             >
               <UIIcon name="plus" size={17} />
             </button>
+            {compactRelated && relatedToggle}
             {editable &&
               ["codex", "dsh"].includes(agent.session?.backendId || "") && (
                 <button
@@ -2012,6 +2066,7 @@ export function AgentPanel({
             )}
             {agent.session ? (
               <AgentContextButton
+                buttonRef={contextButton}
                 view={agent.view}
                 compacting={agent.compacting}
                 expanded={details?.connection === false}
@@ -2119,8 +2174,11 @@ export function AgentPanel({
           role="group"
           aria-label="Conversation controls"
         >
-          {children.length > 0 && (
+          {hasTasks && (
             <AgentSubagentDock
+              key={agent.session?.id}
+              buttonRef={taskButton}
+              todos={todos}
               children={children}
               sessionId={agent.session?.id}
             />
@@ -2138,9 +2196,9 @@ export function AgentPanel({
             </small>
           )}
         </div>
-        {agent.compactionNotice && (
+        {agent.sessionNotice && (
           <small className="fq-agent-compact-notice" role="status">
-            {tr(agent.compactionNotice)}
+            {tr(agent.sessionNotice)}
           </small>
         )}
         {details && (

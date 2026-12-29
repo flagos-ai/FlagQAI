@@ -65,6 +65,26 @@ test("narrowing the editor keeps the active file and chat action visible", async
     await button("Create project file").click();
     await expect(button("Switch to " + name)).toBeVisible();
   }
+  const actions = page.locator(".fq-editor-file-actions summary");
+  await actions.press("Enter");
+  const copy = button("Copy path");
+  await expect(copy).toBeInViewport({ ratio: 1 });
+  await page.context().grantPermissions(["clipboard-write", "clipboard-read"]);
+  await copy.click();
+  await expect(button("Copied")).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/quantum_simulation.py$/);
+  await page.keyboard.press("Escape");
+  await expect(actions).toBeFocused();
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", { value: undefined });
+  });
+  await actions.press("Enter");
+  await copy.press("Enter");
+  const path = page.getByLabel("Copy path manually");
+  await expect(path).toBeFocused();
+  expect(await path.evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd))).toMatch(/quantum_simulation.py$/);
+  await path.press("Escape");
+  await expect(actions).toBeFocused();
   const more = button("File actions for bell_state.qasm");
   await page.mouse.move(0, 0);
   await expect(more).toHaveCSS("opacity", "0");
@@ -108,15 +128,20 @@ test("stale Python output stops polling and can be dismissed without changing hi
   if (await agent.getAttribute("aria-expanded") !== "true") await agent.click();
   await page.setViewportSize({ width: 750, height: 955 });
   await expect(status).toBeVisible();
+  await expect(status).toHaveAttribute("title", new RegExp(id));
+  await expect(history).toHaveValue("");
+  await expect(history.locator("option:checked")).toHaveText("History");
   await expect.poll(() => status.locator("span").evaluate(el =>
     el.scrollWidth <= el.clientWidth
   )).toBe(true);
   // Wait beyond the previous polling interval to catch background retries.
   await page.waitForTimeout(2200);
   expect(requests).toEqual(["GET", "GET"]);
-  await page.getByRole("button", { name: "Retry loading", exact: true }).click();
+  await page.getByRole("button", { name: "Retry loading", exact: true }).press("Enter");
+  await expect(history).toBeFocused();
   await expect(status).toHaveText("Run not found");
-  await page.getByRole("button", { name: "Dismiss missing run" }).click();
+  await page.getByRole("button", { name: "Dismiss missing run" }).press("Space");
+  await expect(history).toBeFocused();
   await expect(status).toHaveText("Ready");
   await expect(history).toHaveValue("");
   await expect(history.locator('option[value="' + id + '"]')).toHaveCount(1);

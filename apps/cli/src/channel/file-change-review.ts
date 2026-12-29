@@ -13,17 +13,19 @@ export interface FileChangeReview {
   unavailable?: string
 }
 
+export function workspaceReviewPath(cwd: string, file: string) {
+  const local = relative(resolve(cwd), resolve(cwd, file))
+  if (!local || local === '..' || local.startsWith(`..${sep}`) || isAbsolute(local)) return undefined
+  if (local.split(sep).some(part => part === '.git' || part === '.env' || part.startsWith('.env.'))) return undefined
+  return local
+}
+
 /** Read-only presentation of successful tool receipts, never working-tree attribution. */
 export function createFileChangeReview(cwd: string) {
   const cache = new WeakMap<ToolFileDiff, Omit<FileChangeReview, 'id' | 'callId'> | null>()
   let priorSources: unknown[] = []
   let priorResult: { changes: FileChangeReview[]; omitted: number } | undefined
-  const localPath = (file: string) => {
-    const local = relative(resolve(cwd), resolve(cwd, file))
-    if (!local || local === '..' || local.startsWith(`..${sep}`) || isAbsolute(local)) return undefined
-    if (local.split(sep).some(part => part === '.git' || part === '.env' || part.startsWith('.env.'))) return undefined
-    return local
-  }
+  const localPath = (file: string) => workspaceReviewPath(cwd, file)
   const normalize = (diff: ToolFileDiff) => {
     if (cache.has(diff)) return cache.get(diff)
     const path = localPath(diff.path)

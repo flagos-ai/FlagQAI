@@ -2,6 +2,8 @@ import { CircuitGlyph } from "./CircuitGlyph";
 
 /** Original stroke icons for application controls; circuit symbols have their own semantics. */
 const shapes = {
+  fork: <><circle cx="6" cy="5" r="2" /><circle cx="18" cy="5" r="2" /><circle cx="6" cy="19" r="2" /><path d="M6 7v10m12-10v1a5 5 0 0 1-5 5h-2a5 5 0 0 0-5 5" /></>,
+  pin: <path d="M8 3h8m-7 0v6l-4 5v1h14v-1l-4-5V3m-3 12v6" />,
   attach: (
     <path d="m20 11-8.5 8.5a6 6 0 0 1-8.5-8.5l8.5-8.5a4 4 0 0 1 5.7 5.7l-8.5 8.5a2 2 0 0 1-2.9-2.8l8-8" />
   ),

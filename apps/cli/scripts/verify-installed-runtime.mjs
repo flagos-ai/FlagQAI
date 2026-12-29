@@ -119,6 +119,10 @@ try {
   await mkdir(paths.dshHome, { recursive: true })
   const secret = join(paths.dshHome, '.credentials.yaml')
   await writeFile(secret, 'fixture credential sentinel')
+  await assert.rejects(setupInstalledRuntime({
+    env, ownRoot, probeDisk: async () => ({ bavail: 1024, bsize: 4096 }),
+    execute: async () => { throw new Error('must not download on a full volume') },
+  }), /Less than 2 GiB is free/)
   await assert.rejects(setupWithAmpleDisk({ env, ownRoot, execute: async () => { throw new Error('offline fixture') } }), /offline fixture/)
   const runtimeManifest = JSON.parse(await readFile(join(paths.runtime, 'package.json'), 'utf8'))
   assert.equal(runtimeManifest.overrides['@deepseek-ai/cordis-plugin-loader'], '1.0.6', 'npm setup must use the validated 0.2.1 cohort')

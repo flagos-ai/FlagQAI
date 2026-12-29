@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  conversationTree,
   filterSessionHistory,
   sessionResumeBlock,
 } from "../src/state/agent-history.ts";
@@ -100,4 +101,18 @@ test("rename and trash protect occupied/current sessions but permit restoring vi
     ),
     undefined,
   );
+});
+
+test("branches stay in the visible workspace and tolerate missing or cyclic parents", () => {
+  const branch = (sessionId, parentSessionId) => ({ ...item, sessionId, parentSessionId, kind: "fork" });
+  const items = [branch("third", "second"), branch("second", "past"), item];
+  const tree = conversationTree(items, new Set());
+  assert.deepEqual(tree.map(row => row.depth), [0, 1, 2]);
+  const mixed = [items[0], { ...item, sessionId: "unrelated" }, ...items.slice(1)];
+  assert.deepEqual(conversationTree(mixed, new Set()).map(row => row.item.sessionId),
+    ["past", "second", "third", "unrelated"]);
+  assert.equal(conversationTree(items, new Set([tree[0].key])).length, 1);
+  assert.equal(conversationTree([items[1]], new Set())[0].depth, 0);
+  assert.equal(conversationTree([{ ...item, cwd: "/elsewhere" }, items[1]], new Set())[1].depth, 0);
+  assert.equal(conversationTree([branch("a","b"),branch("b","a")], new Set()).length, 2);
 });

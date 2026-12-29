@@ -339,3 +339,23 @@ test("groups keep siblings, close locally and merge when one side empties", () =
   assert.equal(s.editorLayout.split,undefined);
   assert.equal(s.activeProjectTab,b);
 });
+
+test("inactive drafts clear conflicts on disk rollback and preserve consecutive changes", () => {
+  let s = open(initial(), "a.py", "old");
+  s = reduce(s, {type:"edit", source:"draft"});
+  s = open(s, "b.py", "base");
+  const update = (path, source) => {
+    s = reduce(s, {type:"project-file-update", file:file(path, source)});
+  };
+  update("a.py", "external");
+  assert.equal(s.projectTabs[0].editorLink.incoming.source, "external");
+  update("a.py", "old");
+  assert.equal(s.projectTabs[0].editorLink.incoming, undefined);
+  assert.equal(s.projectTabs[0].source, "draft");
+  update("a.py", "external");
+  s = reduce(s, {type:"project-tab", id:file("a.py").id});
+  update("b.py", "first");
+  update("b.py", "second");
+  assert.equal(s.projectTabs[1].editorLink.change.before, "base");
+  assert.equal(s.projectTabs[1].source, "second");
+});

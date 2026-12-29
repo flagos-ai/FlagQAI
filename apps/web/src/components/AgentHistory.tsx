@@ -6,6 +6,7 @@ import { Modal } from "./Modal";
 import { CloseButton } from "./CloseButton";
 import { useAgentHistory } from "../hooks/useAgentHistory";
 import {
+  conversationTree,
   filterSessionHistory,
   sessionResumeBlock,
   historyActionBlock,
@@ -28,6 +29,7 @@ export function AgentHistory({
       title: string;
     } | null>(null),
     [deleting, setDeleting] = useState<SessionCatalogResource | null>(null);
+  const [collapsed, setCollapsed] = useState(new Set<string>());
   const search = useRef<HTMLInputElement>(null);
   const locked =
     agent.busy ||
@@ -96,7 +98,8 @@ export function AgentHistory({
           ? 0
           : Number(!!marks[key(b)]?.pinned) - Number(!!marks[key(a)]?.pinned),
       ),
-    chosen = sessions.find((s) => key(s) === selected);
+    tree = conversationTree(sessions, collapsed),
+    chosen = tree.find(({item}) => key(item) === selected)?.item;
   const rename = async () => {
     if (
       editing &&
@@ -151,7 +154,7 @@ export function AgentHistory({
               ref={search}
               type="search"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => { setCollapsed(new Set()); setQuery(e.target.value); }}
               placeholder={tr("Search conversations")}
             />
           </label>
@@ -211,7 +214,7 @@ export function AgentHistory({
           showTrash ? "Trashed conversations" : "Previous Agent conversations"
         }
       >
-        {sessions.map((item) => {
+        {tree.map(({item, depth, key: node, hasBranches}) => {
           const reason = showTrash
               ? "Restore this conversation before resuming."
               : sessionResumeBlock(item, agent.session, locked),
@@ -233,7 +236,18 @@ export function AgentHistory({
               key={key(item)}
               className="fq-history-row"
               data-selected={selected === key(item)}
+              data-depth={depth}
+              style={{marginInlineStart: Math.min(depth, 5) * 16}}
             >
+              {hasBranches && <button type="button" className="fq-icon-close"
+                aria-label={tr("Branches") + " · " + item.title}
+                aria-expanded={!collapsed.has(node)}
+                onClick={() => {
+                  const next = new Set(collapsed);
+                  if (next.has(node)) next.delete(node);
+                  else next.add(node);
+                  setCollapsed(next);
+                }}>{collapsed.has(node) ? "▸" : "▾"}</button>}
               <label className={reason ? "unavailable" : ""} title={reason}>
                 <input
                   type="radio"
@@ -246,7 +260,7 @@ export function AgentHistory({
                   onChange={() => setSelected(key(item))}
                 />
                 <span>
-                  <strong>{item.title || "Untitled conversation"}</strong>
+                  <strong>{depth > 0 && <span aria-hidden="true">↳ </span>}{item.title || "Untitled conversation"}</strong>
                   <small>
                     {marks[key(item)]?.group && marks[key(item)].group + " · "}
                     {item.backendId}

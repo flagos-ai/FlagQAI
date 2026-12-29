@@ -217,8 +217,18 @@ async function validateResearchContract(request) {
   return researchQuantumTools()
 }
 
+// Use the same bounded stdio handshake for preflight and a live managed session.
+export function connectQuantumServer(command, cwd, onDisconnect) {
+  const env = { PYTHONSAFEPATH: '1' }
+  for (const key of ['PATH', 'HOME', 'USERPROFILE', 'SYSTEMROOT', 'TEMP', 'TMP', 'TMPDIR', 'LANG', 'LC_ALL'])
+    if (process.env[key]) env[key] = process.env[key]
+  return discoverTools({ command, cwd, args: [], env,
+    spawnProcess: spawn, timeoutMs: 90000, requiredTools: ['simulate_circuit_tool'],
+    onProgress() {}, onDisconnect })
+}
+
 async function discoverTools({ command, args, cwd, env, spawnProcess, timeoutMs, requiredTools, onProgress,
-  monitorDisk, diskCheckIntervalMs }) {
+  monitorDisk, diskCheckIntervalMs, onDisconnect }) {
   onProgress('mcp-starting')
   const child = spawnProcess(command, args, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'], shell: false })
   const pending = new Map()
@@ -226,11 +236,17 @@ async function discoverTools({ command, args, cwd, env, spawnProcess, timeoutMs,
   let receivedBytes = 0
   const decoder = new TextDecoder()
   let failure
+  let live = false
   const fail = error => {
     if (failure) return
     failure = error
     for (const waiter of pending.values()) waiter.reject(error)
     pending.clear()
+    if (live) {
+      live = false
+      onDisconnect()
+      void stopProbeChild(child)
+    }
   }
   const timer = setTimeout(() => fail(preflightError('mcp_timeout',
     `FlagQuantum MCP did not answer within ${Math.ceil(timeoutMs / 1000)} seconds. Check the pinned package installation and available disk space; no model request was sent.`)), timeoutMs)
@@ -253,6 +269,7 @@ async function discoverTools({ command, args, cwd, env, spawnProcess, timeoutMs,
   child.stdin.on('error', () => fail(new Error('FlagQuantum MCP closed its input before tool discovery.')))
   child.stderr.on('data', () => {}) // Drain stderr without exposing dependency paths or credentials.
   child.stdout.on('data', chunk => {
+    if (live) receivedBytes = Buffer.byteLength(buffer)
     receivedBytes += chunk.length
     if (receivedBytes > MAX_RESPONSE_BYTES) {
       fail(new Error('FlagQuantum MCP tool response exceeds the preflight limit'))
@@ -296,6 +313,7 @@ async function discoverTools({ command, args, cwd, env, spawnProcess, timeoutMs,
     onProgress('mcp-initialized')
     child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n')
     const names = new Set()
+    const definitions = []
     const serverInfo = initialized.serverInfo && typeof initialized.serverInfo.name === 'string'
       ? { name: initialized.serverInfo.name, version: typeof initialized.serverInfo.version === 'string' ? initialized.serverInfo.version : null }
       : null
@@ -304,6 +322,7 @@ async function discoverTools({ command, args, cwd, env, spawnProcess, timeoutMs,
       const listing = await request('tools/list', cursor ? { cursor } : {})
       if (!Array.isArray(listing?.tools)) throw new Error('FlagQuantum MCP returned an invalid tool list')
       for (const tool of listing.tools) if (typeof tool?.name === 'string') names.add(tool.name)
+      if (onDisconnect) definitions.push(...listing.tools)
       cursor = listing.nextCursor
       if (!cursor) {
         const missing = requiredTools.filter(name => !names.has(name))
@@ -311,6 +330,33 @@ async function discoverTools({ command, args, cwd, env, spawnProcess, timeoutMs,
           throw preflightError('required_tool_missing', `FlagQuantum MCP lacks required task tools: ${missing.join(', ')}`)
         }
         onProgress('tools-discovered')
+        if (onDisconnect) {
+          if (failure) throw failure
+          live = true
+          return {
+            definitions,
+            async call(name, args, signal) {
+              if (!names.has(name) || !live) throw new Error('FlagQuantum MCP is disconnected')
+              signal.throwIfAborted()
+              const abort = () => fail(new Error('FlagQuantum MCP call cancelled or timed out'))
+              signal.addEventListener('abort', abort, { once: true })
+              const deadline = setTimeout(abort, 600000)
+              try {
+                const result = await request('tools/call', { name, arguments: args })
+                if (result?.isError || !Array.isArray(result?.content)) throw new Error('FlagQuantum MCP tool failed')
+                return result.content.filter(block => block.type === 'text').map(block => block.text).join('\n')
+              } finally {
+                clearTimeout(deadline)
+                signal.removeEventListener('abort', abort)
+              }
+            },
+            async close() {
+              live = false
+              fail(new Error('FlagQuantum MCP disconnected'))
+              await stopProbeChild(child)
+            },
+          }
+        }
         if (!names.has('simulate_circuit_tool')) throw new Error('FlagQuantum MCP lacks the simulation tool required for runtime verification')
         validateSimulation(await request('tools/call', {
           name: 'simulate_circuit_tool',
@@ -342,7 +388,7 @@ async function discoverTools({ command, args, cwd, env, spawnProcess, timeoutMs,
     finished = true
     clearTimeout(timer)
     if (diskTimer) clearInterval(diskTimer)
-    await stopProbeChild(child)
+    if (!live) await stopProbeChild(child)
   }
 }
 

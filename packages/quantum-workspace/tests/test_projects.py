@@ -131,6 +131,10 @@ class ProjectTests(PythonRunCase):
             updated = browse(self.identity, 'bulk', limit=5, version=version)
             self.assertNotEqual(updated['files'][0]['revision'], page['files'][0]['revision'])
             self.assertEqual(reads.call_count, 6)
+            tail = browse(self.identity, 'bulk', offset=145, limit=5, reveal='bulk/001.py')
+            self.assertEqual([f['path'] for f in tail['files']],
+                             [f'bulk/{n:03}.py' for n in range(145, 150)] + ['bulk/001.py'])
+            self.assertEqual(len(browse(self.identity, 'bulk', limit=5, reveal='bulk/linked.py')['files']), 5)
             (folder / '149.py').rename(folder / 'new.py')
             self.assertEqual(browse(self.identity, query='NEW')['files'][0]['path'], 'bulk/new.py')
             (folder / 'new.py').unlink()
@@ -141,6 +145,19 @@ class ProjectTests(PythonRunCase):
         with self.assertRaisesRegex(ValueError, 'smaller project'):
             self.projects.snapshot(self.identity, 'bulk/000.py')
 
+    def test_bounded_search_resumes_after_skips_and_byte_limit(self):
+        root = Path(self.project['root'])
+        (root / 'big.md').write_bytes(b'x' * DOCUMENT_LIMIT)
+        (root / 'last.md').write_text('last')
+        paths = ['missing.md', 'big.md', 'last.md']
+        def batch(paths):
+            return self.projects.search_files(self.identity, paths, documents=True, bounded=True)
+        result = batch(paths)
+        self.assertEqual(result['skipped'], ['missing.md'])
+        self.assertEqual([file['path'] for file in result['files']], ['big.md'])
+        consumed = len(result['skipped']) + len(result['files'])
+        self.assertEqual(batch(paths[consumed:])['files'][0]['source'], 'last')
+
     def test_large_subfolder_does_not_hide_root_siblings(self):
         root = Path(self.project['root'])
         (root / 'aaa').mkdir()
@@ -148,7 +165,10 @@ class ProjectTests(PythonRunCase):
             (root / 'aaa' / f'{i}.py').touch()
         (root / 'main.py').touch()
         (root / 'zzz').mkdir()
-        tree = self.projects.tree(self.identity)
+        (root / 'README.md').write_text('overview')
+        with patch.object(self.projects, '_document_entry') as entry:
+            tree = self.projects.tree(self.identity)
+            entry.assert_not_called()
         self.assertTrue(tree['truncated'])
         self.assertEqual(len(tree['files']), 128)
         self.assertIn('main.py', [item['path'] for item in tree['files']])
@@ -327,6 +347,8 @@ class ProjectTests(PythonRunCase):
             with self.assertRaises(HTTPError) as error:request(route,{'path':'main.py','source':'overwrite'})
             self.assertEqual(error.exception.code,409)
             with request(route+'?path=main.py') as response:self.assertEqual(json.load(response)['revision'],first['revision'])
+            with request(route+'?path=main.py&revision='+first['revision']) as response:
+                self.assertEqual(json.load(response), {'revision': first['revision']})
             search = '/api/projects/' + project['id'] + '/search-files'
             (Path(project['root']) / 'link.py').symlink_to(Path(project['root']) / 'main.py')
             invalid = ['../main.py', 'link.py', '.env', 'bell.fqx', 'missing.py']

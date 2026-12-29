@@ -61,25 +61,22 @@ export function useProjectWorkspace(
         )
           dispatch({ type: "project-select", project: tree, refresh: true });
         setRefreshError("");
+        const revisions = new Map(tree.files?.map((file) => [file.path, file.revision]));
         for (const tab of latest.current.projectTabs || []) {
+          const revision = tab.editorLink.incoming?.revision ?? tab.editorLink.revision;
           if (
             tab.closed ||
             tab.id === latest.current.activeProjectTab ||
-            tree.files?.some(
-              (f) =>
-                f.path === tab.path &&
-                f.revision &&
-                f.revision === tab.editorLink.revision,
-            )
+            (revision && revisions.get(tab.path) === revision)
           )
             continue;
           try {
             const started = Date.now();
-            const file = await projectsAPI.read(
-              tab.project.id,
-              tab.path,
-              controller.signal,
+            const file = await projectsAPI.pollSource(
+              tab.project.id, tab.path, revision, controller.signal,
             );
+            if (controller.signal.aborted) return;
+            if (!("source" in file)) continue;
             file.observedAt = started;
             if (!controller.signal.aborted)
               dispatch({ type: "project-file-update", file });
@@ -90,7 +87,7 @@ export function useProjectWorkspace(
       } catch (problem) {
         if (!controller.signal.aborted) setRefreshError(String(problem));
       }
-      if (!controller.signal.aborted) timer = setTimeout(poll, 2000);
+      if (!controller.signal.aborted) timer = setTimeout(poll, document.hidden ? 10000 : 2000);
     };
     void poll();
     return () => {
@@ -321,7 +318,7 @@ export function useProjectWorkspace(
       if (latest.current.project?.id !== project.id) return;
       rememberFiles(project, [
         { action: "trash", path, expected_revision: file.revision },
-      ]);
+      ], "create");
       try {
         if (text) await documents.open(path, file);
         else dispatch({ type: "project-open-file", project, file });
@@ -414,16 +411,23 @@ export function useProjectWorkspace(
           path: f.path,
           expected_revision: f.revision,
         })),
+        "paste",
       );
     });
   const [undo, setUndo] = useState<MovePlan>();
+  type UndoKind = "create" | "paste" | "restore" | "move";
   const [fileUndo, setFileUndo] = useState<{
     id: string;
     actions: FileOperation[];
+    kind: UndoKind;
   }>();
-  function rememberFiles(project: ProjectInfo, actions: FileOperation[]) {
+  function rememberFiles(
+    project: ProjectInfo,
+    actions: FileOperation[],
+    kind: UndoKind,
+  ) {
     setUndo(undefined);
-    setFileUndo(actions.length ? { id: project.id, actions } : undefined);
+    setFileUndo(actions.length ? { id: project.id, actions, kind } : undefined);
   }
   function checkDocuments(actions: FileOperation[]) {
     const paths = new Set(actions.flatMap((a) => [a.path, a.target]));
@@ -599,10 +603,8 @@ export function useProjectWorkspace(
           if (latest.current.project?.id !== project.id) return;
           if (reversing) {
             const remaining = actions.slice(index + 1);
-            setFileUndo(
-              remaining.length
-                ? { id: project.id, actions: remaining }
-                : undefined,
+            setFileUndo((previous) =>
+              remaining.length && previous ? { ...previous, actions: remaining } : undefined,
             );
           } else {
             if (action.action === "trash" && result.token)
@@ -618,7 +620,7 @@ export function useProjectWorkspace(
                 target: action.path,
                 expected_revision: result.file.revision,
               });
-            rememberFiles(project, [...inverse]);
+            rememberFiles(project, [...inverse], action.action === "trash" ? "restore" : "move");
           }
           if (isTextDocument(action.path) && action.action !== "restore")
             documents.relocated(action.path, result.file);
@@ -649,7 +651,10 @@ export function useProjectWorkspace(
     planMove,
     refactor,
     undoFiles,
-    undoKind: currentUndo?.actions[0]?.action,
+    undoKind: currentUndo?.kind,
+    undoTarget: currentUndo?.actions.length === 1
+      ? currentUndo.actions[0].path
+      : currentUndo?.actions.length,
     copyFiles,
     pasteFiles,
     copied,

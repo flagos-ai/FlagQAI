@@ -49,6 +49,7 @@ function useContextDisplay(view: AgentView, compacting: boolean) {
 }
 
 export function AgentContextButton({
+  buttonRef,
   view,
   compacting,
   onClick,
@@ -57,12 +58,14 @@ export function AgentContextButton({
   view: AgentView;
   compacting: boolean;
   onClick: React.MouseEventHandler<HTMLButtonElement>;
+  buttonRef?: React.Ref<HTMLButtonElement>;
   expanded: boolean;
 }) {
   const { t } = useLocale();
   const usage = useContextDisplay(view, compacting);
   return (
     <button
+      ref={buttonRef}
       type="button"
       className="fq-chat-options fq-context-meter"
       aria-label={t("Conversation options")}

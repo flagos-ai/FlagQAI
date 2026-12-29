@@ -3,7 +3,7 @@ export type AgentCommand = {
   aliases: string[];
   description: string;
   keywords: string;
-  tab: "models" | "providers" | "new" | "resume";
+  tab: "models" | "providers" | "new" | "resume" | "context" | "tasks" | "fork" | "skills" | "mcp";
 };
 export const agentCommands: AgentCommand[] = [
   {
@@ -33,6 +33,41 @@ export const agentCommands: AgentCommand[] = [
     description: "Configure built-in or custom providers",
     keywords: "服务商 配置 接口 endpoint api",
     tab: "providers",
+  },
+  {
+    name: "context",
+    aliases: ["compact"],
+    description: "View context usage and compaction options",
+    keywords: "上下文 压缩",
+    tab: "context",
+  },
+  {
+    name: "tasks",
+    aliases: ["subagents"],
+    description: "View current tasks and subagents",
+    keywords: "任务 进度 子智能体",
+    tab: "tasks",
+  },
+  {
+    name: "fork",
+    aliases: [],
+    description: "Branch the current conversation",
+    keywords: "会话 分支",
+    tab: "fork",
+  },
+  {
+    name: "skills",
+    aliases: [],
+    description: "Browse loaded skills",
+    keywords: "技能",
+    tab: "skills",
+  },
+  {
+    name: "mcp",
+    aliases: [],
+    description: "Browse registered MCP tools",
+    keywords: "工具",
+    tab: "mcp",
   },
 ];
 export function commandQuery(text: string): string | null {

@@ -100,6 +100,9 @@ export function TurnChanges({
   }, []);
   const files = review?.changes ?? [];
   const file = files[index];
+  const diff = useMemo(() => file
+    ? reviewBlocks(file.before ?? "", file.after ?? "", file.ranges)
+    : undefined, [file]);
   const impact = useMemo(
     () =>
       review
@@ -255,11 +258,7 @@ export function TurnChanges({
               <ChangeBlocks
                 inline
                 readOnly={!editable}
-                diff={reviewBlocks(
-                  file.before ?? "",
-                  file.after ?? "",
-                  file.ranges,
-                )}
+                diff={diff!}
                 choices={choices[index] ?? {}}
                 setChoices={(next) =>
                   remember(choices.map((c, i) => (i === index ? next : c)))

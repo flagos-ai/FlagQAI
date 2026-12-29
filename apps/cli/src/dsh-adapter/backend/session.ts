@@ -22,6 +22,7 @@ import { snapshotLiveSessionEvents } from '../compat/liveSession.js'
 import { createDshCompaction } from './compaction.js'
 import { asContextPressureView, CONTEXT_PRESSURE_PROJECTION_KEY, type ContextPressureView } from '../context-occupancy.js'
 import type { ProjectionRegistryLike } from '../activity-store.js'
+import { createSessionInventory } from './session-inventory.js'
 import { createDshSessionActions } from './session-actions.js'
 import { createDshSubagentsCapability } from './subagents.js'
 import { createDshJobsCapability } from './jobs.js'
@@ -95,7 +96,10 @@ export function createDshSession(
     createCompaction: () => createDshCompaction(ctx, agent),
     createTranslator: () => createDshTranslator(translatorDeps),
     createSubagents: createTranslator => createDshSubagentsCapability(ctx, agent, createTranslator),
-    sessionActions: () => createDshSessionActions(ctx, agent, options.route),
+    sessionActions: () => ({
+      ...createDshSessionActions(ctx, agent, options.route),
+      inventory: createSessionInventory(ctx, agent),
+    }),
     jobs: () => createDshJobsCapability(ctx.get('jobs') as JobsRuntime | undefined, agent.id),
     snapshot: () => snapshotLiveSessionEvents(agent.session),
     removePending: id => agent.inbox.remove(MessageId(id)),

@@ -84,6 +84,15 @@ test("tab drag and context menu reorder without writing to disk", async ({
   await tab("main.py").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Move left" }).click();
   await expect(tabs.first()).toContainText("main.py");
+  await expect(tab("main.py")).toBeFocused();
+  await tab("main.py").press("Shift+F10");
+  await page.getByRole("menuitem", { name: "Pin tab", exact: true }).click();
+  await expect(tab("main.py")).toBeFocused();
+  await expect(tab("main.py").getByRole("img", { name: "Pinned" })).toBeVisible();
+  await tab("main.py").click();
+  await tab("tools.py").click({ button: "middle" });
+  await expect(tab("tools.py")).toHaveCount(0);
+  await expect(tab("main.py")).toHaveAttribute("aria-current", "true");
 });
 
 test("navigation width follows the user across Execution and other pages", async ({

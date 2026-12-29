@@ -1,5 +1,118 @@
 import { expect, test } from "@playwright/test";
 
+test("Parallel child controls target one run and preserve sibling progress", async ({page}) => {
+  await page.goto("/#model");
+  const button = name => page.getByRole("button", {name, exact: true});
+  const toggle = button("FlagQAI Agent");
+  if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
+  await button("Connect Agent").click();
+  await expect(page.getByRole("status", {name: "Connected", exact: true})).toBeVisible();
+  const input = page.getByRole("textbox", {name: "Message FlagQAI", exact: true});
+  await input.fill("Parallel child fixture");
+  await button("Send message").click();
+  await button("2 subagents running").click();
+  const panel = page.getByRole("dialog", {name: "Task progress"});
+  const child = panel.locator(".fq-agent-child").filter({hasText: "verification"});
+  await child.locator("summary").click();
+  await expect(child).toContainText("solver.py");
+  const controls = [];
+  page.on("request", req => {
+    if (req.method() === "POST") controls.push(new URL(req.url()).pathname);
+  });
+  await child.getByRole("button", {name: "Stop subagent"}).click();
+  await expect(child.getByRole("button", {name: "Retry subagent"})).toBeVisible();
+  await expect(button("1 subagent running")).toBeVisible();
+  await child.getByRole("button", {name: "Retry subagent"}).click();
+  await expect(child.locator("summary")).toContainText("Completed");
+  await child.locator("summary").click();
+  await expect(child).toContainText("Verification recovered.");
+  await expect(panel.locator("summary").filter({hasText: "analysis"})).toContainText("Running");
+  expect(controls.filter(path => path.endsWith("/control"))).toHaveLength(2);
+  expect(controls.filter(path => path.endsWith("/control")).every(path => path.endsWith("/verification/control"))).toBe(true);
+  expect(controls.some(path => /\/(cancel|messages)$/.test(path))).toBe(false);
+});
+
+test("Circuit recovery reads the original job after a window restart without sending or rerunning", async ({page}) => {
+  await page.goto("/#model");
+  const button = name => page.getByRole("button", {name, exact: true});
+  const toggle = button("FlagQAI Agent");
+  if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
+  await button("Connect Agent").click();
+  await expect(page.getByRole("status", {name: "Connected", exact: true})).toBeVisible();
+  const key = await page.evaluate(() => {
+    const reference = Object.keys(localStorage).find(k => k.startsWith("fq-agent-session-v1"));
+    const {cwd, backendId, sessionId} = JSON.parse(localStorage.getItem(reference));
+    const project = reference.split(":").slice(1).join(":") || null;
+    const key = "fq-circuit-run-v1:" + JSON.stringify([project, cwd, backendId, sessionId]);
+    localStorage.setItem(key, JSON.stringify({client: "old-window", session: sessionId, request: "original"}));
+    sessionStorage.clear();
+    return key;
+  });
+  const posts = [];
+  page.on("request", request => {
+    if (request.method() === "POST" && /\/(actions|messages|jobs)$/.test(request.url())) posts.push(request.url());
+  });
+  let reads = 0;
+  await page.route("**/api/workspace/events?**", route => {
+    const query = new URL(route.request().url()).searchParams;
+    if (query.get("request_id") !== "original") return route.continue();
+    expect(query.get("client")).toBe("old-window");
+    return route.fulfill({json: [{id: "original", origin: "ui", operation: "run", status: "completed",
+      result: {job: {id: "original-job"}}}]});
+  });
+  await page.route("**/api/jobs/original-job", route => ++reads === 1
+    ? route.fulfill({status: 503, json: {}})
+    : route.fulfill({json: {id: "original-job", name: "Recovered", status: "completed",
+      request: {source: "OPENQASM 2.0;", shots: 10, seed: 1},
+      result: {counts: {"00": 6, "11": 4}, shots: 10}}}));
+  await page.reload();
+  if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
+  await expect(page.locator(".fq-experiment")).toContainText("00 × 6");
+  expect(reads).toBeGreaterThanOrEqual(2);
+  expect(await page.evaluate(key => localStorage.getItem(key), key)).toBeNull();
+  expect(posts).toEqual([]);
+});
+
+test("Background task survives hiding and reload, then restores an interrupted turn without resending", async ({page}) => {
+  await page.goto("/#model");
+  const button = name => page.getByRole("button", {name, exact: true});
+  const toggle = button("FlagQAI Agent");
+  const input = page.getByRole("textbox", {name: "Message FlagQAI", exact: true});
+  if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
+  await button("Connect Agent").click();
+  await expect(page.getByRole("status", {name: "Connected", exact: true})).toBeVisible();
+  const submissions = [];
+  page.on("request", request => {
+    if (request.method() === "POST" && request.url().endsWith("/messages")) submissions.push(request.url());
+  });
+  await input.fill("Interrupted task fixture");
+  await button("Send message").click();
+  await expect(button("Stop Agent")).toBeVisible();
+  await toggle.click();
+  await expect(toggle).toHaveAccessibleDescription(/1\/2.*Review circuit/);
+  await page.reload();
+  if (await toggle.getAttribute("aria-expanded") === "true") await toggle.click();
+  await expect(toggle).toHaveAccessibleDescription(/1\/2.*Review circuit/);
+  expect(submissions).toHaveLength(1);
+  // Drop the HTTP binding, keeping the native history and ID for resume.
+  const resource = submissions[0].replace(/\/messages$/, "");
+  await page.goto("about:blank");
+  const response = await page.request.delete(resource);
+  expect(response.status()).toBe(204);
+  await page.goto("/#model");
+  if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
+  await button("Continue task").click();
+  await expect(input).toHaveValue(/Review the previous task/);
+  await expect(input).toBeFocused();
+  await expect(button("Stop Agent")).toHaveCount(0);
+  await input.fill("Keep my replacement draft");
+  await page.reload();
+  if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
+  await expect(input).toHaveValue("Keep my replacement draft");
+  await expect(button("Continue task")).toHaveCount(0);
+  expect(submissions).toHaveLength(1);
+});
+
 test("Agent task summary names the live step and keeps the finished checklist", async ({
   page,
 }) => {
@@ -28,6 +141,26 @@ test("Agent task summary names the live step and keeps the finished checklist", 
     .fill("Inspect circuit progress.");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
 
+  const input = page.getByRole("textbox", { name: "Message FlagQAI", exact: true });
+  const sent = [];
+  page.on("request", request => {
+    if (request.method() === "POST" && /\/(messages|compact)$/.test(request.url())) sent.push(request.url());
+  });
+  const counter = page.getByRole("button", { name: /Tasks 0\/3/ });
+  await expect(counter).toBeVisible();
+  await input.fill("/tasks");
+  await input.press("Enter");
+  const details = page.getByRole("dialog", { name: "Task progress" });
+  await expect(details.getByRole("listitem")).toHaveCount(3);
+  await expect(details).toContainText("Review Bell circuit");
+  await page.keyboard.press("Escape");
+  await expect(counter).toBeFocused();
+  await expect(input).toHaveValue("");
+  await input.fill("/context");
+  await input.press("Enter");
+  await expect(page.getByRole("dialog", { name: "Conversation options" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  expect(sent).toEqual([]);
   const progress = page.getByRole("region", { name: "Task progress" });
   const checklist = progress.locator("details").filter({
     has: page.getByRole("progressbar"),
@@ -48,8 +181,14 @@ test("Agent task summary names the live step and keeps the finished checklist", 
   await summary.press("Enter");
   await expect(summary).toContainText("Tasks 2/3");
   await expect(summary).toContainText("Summarize findings");
+  await agent.click();
+  await expect(agent).toHaveAccessibleDescription(/2\/3.*Summarize findings/);
+  await expect(agent).toHaveAccessibleDescription(/Completed/, {timeout: 45000});
+  await agent.click();
+  await expect(agent).toHaveAccessibleDescription("Agent");
 
   await expect(connected).toBeVisible();
+  await expect(counter).toHaveCount(0);
   const history = page
     .getByRole("log", { name: "Agent conversation" })
     .getByText(/^Worked for /);
@@ -61,4 +200,119 @@ test("Agent task summary names the live step and keeps the finished checklist", 
     "Summarize findings",
   );
   await expect(editor).toHaveValue(draft);
+});
+
+test("Agent fork keeps the original on failure and resumes a distinct conversation without sending", async ({page}) => {
+  await page.goto("/#model");
+  const button = name => page.getByRole("button", {name, exact: true});
+  const toggle = button("FlagQAI Agent");
+  if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
+  await button("Connect Agent").click();
+  const connected = page.getByRole("status", {name: "Connected", exact: true});
+  await expect(connected).toBeVisible();
+  const input = page.getByRole("textbox", {name: "Message FlagQAI", exact: true});
+  await input.fill("transcript scroll acceptance\nExplain this circuit");
+  await button("Send message").click();
+  await expect(input).toHaveAttribute("data-follow-up", "true");
+  const sent = [];
+  page.on("request", request => {
+    if (request.method() === "POST" && request.url().endsWith("/messages")) sent.push(request.url());
+  });
+  await page.route("**/sessions/*/fork", route => route.fulfill({
+    status: 409, json: {error: {code: "session_busy", message: "Session busy"}},
+  }), {times: 1});
+  await input.fill("/fork");
+  const failed = page.waitForResponse(r => r.url().endsWith("/fork"));
+  await input.press("Enter");
+  const original = await failed;
+  expect(original.status()).toBe(409);
+  await expect(input).toHaveValue("/fork");
+  await expect(page.getByText(/Session busy/).first()).toBeVisible();
+  const success = page.waitForResponse(r => r.url() === original.url());
+  const opened = page.waitForRequest(r => r.method() === "POST" && r.url().endsWith("/v1/sessions"));
+  await input.press("Enter");
+  const response = await success;
+  expect(response.status()).toBe(201);
+  const {ref} = await response.json();
+  expect((await opened).postDataJSON().sessionId).toBe(ref.sessionId);
+  await expect(input).toHaveValue("");
+  await expect(connected).toBeVisible();
+  await expect(page.getByText("Switched to conversation fork")).toBeVisible();
+  await expect(input).toHaveAttribute("data-follow-up", "true");
+  expect(sent).toEqual([]);
+});
+
+test("Agent inventory and message fork preserve the draft and omit later replies", async ({page}) => {
+  await page.goto("/#model");
+  const button = name => page.getByRole("button", {name, exact: true});
+  const toggle = button("FlagQAI Agent");
+  if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
+  await button("Connect Agent").click();
+  const connected = page.getByRole("status", {name: "Connected", exact: true});
+  await expect(connected).toBeVisible();
+  const input = page.getByRole("textbox", {name: "Message FlagQAI", exact: true});
+  await input.fill("/mcp");
+  await input.press("Enter");
+  const tools = page.getByRole("dialog", {name: "MCP tools"});
+  await button("Install & connect").click();
+  await expect(tools.getByRole("status")).toHaveText("Installing…");
+  await expect(tools.getByRole("status")).toHaveText("Connection failed");
+  await button("Reconnect").click();
+  await expect(tools.getByRole("listitem")).toHaveCount(2);
+  await tools.getByRole("textbox").fill("simulate");
+  await expect(tools.getByRole("listitem")).toHaveCount(1);
+  await expect(tools).toContainText("flagquantum");
+  await button("Disable mcp__flagquantum__simulate").click();
+  await button("Enable mcp__flagquantum__simulate").click();
+  await expect(button("Disable mcp__flagquantum__simulate")).toBeVisible();
+  await button("Disconnect").click();
+  await expect(tools.getByRole("listitem")).toHaveCount(0);
+  await button("Connect").click();
+  await expect(tools.getByRole("listitem")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await page.route("**/sessions/*/inventory", r => r.fulfill({status: 503, json: {}}), {times: 1});
+  await input.fill("/skills");
+  await input.press("Enter");
+  const skills = page.getByRole("dialog", {name: "Loaded skills"});
+  await expect(skills.getByRole("alert")).toBeVisible();
+  await skills.getByRole("button", {name: "Refresh"}).click();
+  await expect(skills).toContainText("analysis");
+  await button("Add skill").click();
+  await skills.getByLabel("Skill name").fill("review-example");
+  await skills.getByLabel("Description").fill("Check test inputs");
+  await skills.getByLabel("Instructions").fill("Review the input.");
+  await button("Add to session").click();
+  await button("Disable review-example").click();
+  await expect(button("Enable review-example")).toBeVisible();
+  await button("Remove review-example").click();
+  await expect(skills).not.toContainText("review-example");
+  await page.keyboard.press("Escape");
+  await input.fill("transcript scroll acceptance\nFirst question");
+  await button("Send message").click();
+  await expect(input).toHaveAttribute("data-follow-up", "true");
+  await input.fill("Unsent follow-up");
+  const question = page.getByLabel("Your message", {exact:true}).first();
+  await question.hover();
+  const fork = page.waitForResponse(r => r.url().endsWith("/fork"));
+  await button("Fork from this message").click();
+  const response = await fork;
+  expect(response.request().postDataJSON().anchor).toBe("1");
+  expect(response.status()).toBe(201);
+  await expect(page.getByText("Switched to conversation fork")).toBeVisible();
+  await expect(connected).toBeVisible();
+  await expect(question).toContainText("First question");
+  await expect(page.locator(".fq-agent-message.assistant")).toHaveCount(0);
+  await expect(input).toHaveValue("Unsent follow-up");
+  await button("Resume Agent session").click();
+  const {ref} = await response.json();
+  const child = page.locator('.fq-history-row[data-depth="1"]').filter({
+    has: page.getByRole("radio", {name: new RegExp(ref.sessionId + "$")}),
+  });
+  await expect(child.first()).toBeVisible();
+  const parent = child.first().locator("xpath=preceding-sibling::*[1]");
+  const toggleBranch = parent.getByRole("button", {name: /^Branches/});
+  await toggleBranch.click();
+  await expect(child).toHaveCount(0);
+  await page.getByPlaceholder("Search conversations").fill("Fork");
+  await expect(page.locator(".fq-history-row").first()).toContainText("Fork");
 });

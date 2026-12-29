@@ -22,6 +22,7 @@ export type AgentView = {
   cursor: number;
   progress?: Record<number, TurnProgress>;
   todoSnapshot?: string;
+  task?: SessionViewEvent["task"];
   lastUserSeq?: number;
   activeTiming?: { turn: unknown; startedAt: number; userSeq?: number };
   turnTimings?: Record<
@@ -101,6 +102,18 @@ export function applyAgentRecord(
       };
     }
     next.activeTiming = undefined;
+  }
+  if (event.type === "session.view") {
+    const task = event.task as SessionViewEvent["task"];
+    next.task = task;
+    if (task?.userSeq !== undefined) {
+      const { userSeq, startedAt, endedAt, outcome, turn } = task;
+      next.lastUserSeq = userSeq;
+      next.activeTiming = outcome ? undefined : { userSeq, turn, startedAt };
+      if (endedAt !== undefined && endedAt >= startedAt)
+        next.turnTimings = { ...next.turnTimings,
+          [userSeq]: { startedAt, durationMs: endedAt - startedAt, outcome } };
+    }
   }
   const seq = next.activeTiming?.userSeq ?? next.lastUserSeq;
   const updateProgress = (key: number, value: TurnProgress) => {

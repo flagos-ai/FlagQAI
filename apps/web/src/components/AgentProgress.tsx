@@ -27,6 +27,22 @@ function Child({
   const { t: tr } = useLocale();
   const [page, setPage] = useState<SubagentTranscriptPage | null>(null);
   const [error, setError] = useState("");
+  const [submitted, setSubmitted] = useState<string>();
+  const [controlError, setControlError] = useState(false);
+  const control = child.control;
+  const actionKey = control && JSON.stringify([control.runId, control.action]);
+  const pending = child.pending ?? (submitted === actionKey ? control?.action : undefined);
+  async function act() {
+    if (!control || !sessionId || pending) return;
+    setSubmitted(actionKey);
+    setControlError(false);
+    try {
+      await harnessClient.controlSubagent(sessionId, child.id, control, { signal: AbortSignal.timeout(15000) });
+    } catch {
+      setControlError(true);
+      setSubmitted(undefined);
+    }
+  }
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now());
   const request = useRef<AbortController | null>(null);
@@ -91,7 +107,9 @@ function Child({
         />
         <span className="fq-progress-title">{child.description}</span>
         <span className="fq-progress-meta">
-          {labels[child.status] || child.status}
+          {child.overlap?.length ? tr("Overlapping edits") + " · " : ""}
+          {tr(pending === "interrupt" ? "Stopping…" : pending === "retry" ? "Retry queued" :
+            labels[child.status] || child.status)}
           {duration ? " · " + duration : ""}
         </span>
         <span className="fq-progress-chevron" aria-hidden="true">
@@ -99,29 +117,35 @@ function Child({
         </span>
       </summary>
       <div className="fq-agent-child-detail">
-        <div className="fq-child-identity">
-          Subagent · {child.model || "Model not reported"}
-          <small>{child.id}</small>
-        </div>
+        {child.model && <div className="fq-child-identity" title={child.id}>{child.model}</div>}
+        {!!child.overlap?.length && (
+          <div className="fq-progress-error" role="status">
+            {tr("Overlapping edits")} · {child.overlap.join(", ")}
+          </div>
+        )}
         {child.lastTool && (
           <p>
-            Latest tool: <code>{child.lastTool}</code>
+            {tr("Latest tool")} · <code>{child.lastTool}</code>
           </p>
         )}
         {child.summary && <AgentMarkdown text={child.summary} />}
         {child.error && <p className="fq-progress-error">{child.error}</p>}
         {child.output?.length ? <pre>{child.output.join("\n")}</pre> : null}
+        {controlError && <div role="alert" className="fq-progress-error">{tr("Check subagent status before trying again.")}</div>}
         <div className="fq-child-history-actions">
+          {control && <button type="button" onClick={() => void act()} disabled={!sessionId || !!pending}>
+            {tr(control.action === "interrupt" ? "Stop subagent" : "Retry subagent")}
+          </button>}
           <button disabled={busy || !sessionId} onClick={() => void load()}>
             {busy
               ? tr("Loading…")
               : page
-                ? "Refresh transcript"
-                : "Load transcript"}
+                ? tr("Refresh transcript")
+                : tr("Load transcript")}
           </button>
           {page?.hasOlder && (
             <button disabled={busy} onClick={() => void load(true)}>
-              Earlier activity
+              {tr("Earlier activity")}
             </button>
           )}
         </div>
@@ -157,16 +181,19 @@ function Child({
 export function AgentProgress({
   todos = [],
   active = false,
+  expanded = false,
   children,
   sessionId,
   onInspect,
 }: {
   todos?: SessionTodoItem[];
   active?: boolean;
+  expanded?: boolean;
   children: ChildActivity[];
   sessionId?: string;
   onInspect?: () => void;
 }) {
+  const { t: tr, chinese } = useLocale();
   const currentTask = active
     ? todos.find((item) => item.status === "in_progress")
     : undefined;
@@ -182,7 +209,7 @@ export function AgentProgress({
       onClick={onInspect}
     >
       {todos.length > 0 && (
-        <details className="fq-agent-todos">
+        <details className="fq-agent-todos" open={expanded || undefined}>
           <summary>
             <span aria-hidden="true">☷</span>
             <span className="fq-todo-count">
@@ -224,15 +251,15 @@ export function AgentProgress({
       {children.length > 0 && (
         <div className="fq-agent-children">
           <div className="fq-children-heading">
-            Subagents{" "}
+            {tr("Subagents")}{" "}
             <span>
-              {running ? `${running} running · ` : ""}
-              {children.length} total
+              {chinese ? `${running} 个运行中 · 共 ${children.length} 个` :
+                (running ? `${running} running · ` : "") + children.length + " total"}
             </span>
           </div>
           {children.map((child) => (
             <Child
-              key={(sessionId || "") + ":" + child.id}
+              key={JSON.stringify([sessionId, child.id, child.startedAt])}
               child={child}
               sessionId={sessionId}
             />

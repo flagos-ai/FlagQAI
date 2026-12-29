@@ -1,3 +1,4 @@
+import { UIIcon } from "./UIIcon";
 import { ProjectFileIcon } from "./ProjectFileIcon";
 import { useContext } from "react";
 import { DocumentContext, documentDirty } from "../hooks/useDocuments";
@@ -17,6 +18,7 @@ export function ProjectTabs({
   dispatch: send,
   secondary = false,
   onReview,
+  fileReviews,
   split: splitModel,
   reopen: reopenModel,
   canReopen: canReopenModel,
@@ -30,6 +32,7 @@ export function ProjectTabs({
   reopen: () => void;
   canReopen: boolean;
   onReview: (id: string) => void;
+  fileReviews?: Map<string, import("./ProjectExplorer").AgentFileReview>;
   state: WorkspaceState;
   dispatch: React.Dispatch<WorkspaceAction>;
 }) {
@@ -273,6 +276,14 @@ export function ProjectTabs({
             onDoubleClick={() => dispatch({ type: "project-pin", id: tab.id })}
             key={tab.id}
             draggable
+            onMouseDown={(event) => {
+              if (event.button === 1) event.preventDefault();
+            }}
+            onAuxClick={(event) => {
+              if (event.button !== 1) return;
+              event.preventDefault();
+              dispatch({ type: "project-close-tab", id: tab.id });
+            }}
             onDragStart={(e) => {
               drag.current = tab.id;
               e.dataTransfer.setData("application/x-flagqai-tab", tab.id);
@@ -304,6 +315,7 @@ export function ProjectTabs({
           >
             <button
               aria-haspopup="menu"
+              aria-expanded={menu?.id === tab.id}
               aria-current={tab.id === active}
               aria-description={dirty[i] ? unsaved : undefined}
               onKeyDown={(e) => {
@@ -313,7 +325,7 @@ export function ProjectTabs({
                 ) {
                   e.preventDefault();
                   const rect = e.currentTarget.getBoundingClientRect();
-                  showMenu(e.currentTarget, tab.id, rect.left, rect.bottom);
+                  showMenu(e.currentTarget, tab.id, rect.left, rect.bottom + 3);
                 }
               }}
               aria-label={cn ? `切换到 ${tab.path}` : `Switch to ${tab.path}`}
@@ -326,10 +338,12 @@ export function ProjectTabs({
               onClick={() => dispatch({ type: "project-tab", id: tab.id })}
             >
               {pins.includes(tab.id) && (
-                <span aria-label={cn ? "已固定" : "Pinned"}>◆ </span>
+                <span role="img" aria-label={cn ? "已固定" : "Pinned"}>
+                  <UIIcon name="pin" size={13} />
+                </span>
               )}
               <ProjectFileIcon path={tab.path} />
-              {names[i]}
+              <span className="fq-tab-name">{names[i]}</span>
               {names.indexOf(names[i]) !== names.lastIndexOf(names[i]) && (
                 <span className="fq-tab-parent">
                   {tab.path.split("/").slice(0, -1).join("/") ||
@@ -340,7 +354,7 @@ export function ProjectTabs({
                 <span className="fq-tab-unsaved" title={unsaved} aria-hidden="true" />
               )}
             </button>
-            {"project" in tab && projectNeedsReview(tab) && (
+            {"project" in tab && (projectNeedsReview(tab) || fileReviews?.get(tab.path)?.pending) && (
               <button
                 className="fq-tab-review"
                 aria-label={`Review changes in ${tab.path}`}
@@ -349,7 +363,11 @@ export function ProjectTabs({
                     ? "Agent changes available · Your draft is protected"
                     : "Updated by Agent · Review changes"
                 }
-                onClick={() => onReview(tab.id)}
+                onClick={() => {
+                  const review = fileReviews?.get(tab.path);
+                  if (review?.pending && !tab.editorLink.incoming) review.open();
+                  else onReview(tab.id);
+                }}
               >
                 <span aria-hidden="true" />
               </button>
@@ -400,13 +418,14 @@ export function ProjectTabs({
               key={n}
               role="menuitem"
               disabled={!open[index + n]}
-              onClick={() =>
+              onClick={() => {
+                origin.current?.focus();
                 dispatch({
                   type: "project-reorder",
                   id: menu.id,
                   target: open[index + n].id,
-                })
-              }
+                });
+              }}
             >
               {cn
                 ? n === 1
@@ -426,6 +445,7 @@ export function ProjectTabs({
           <button
             role="menuitem"
             onClick={() => {
+              origin.current?.focus();
               dispatch({ type: "project-pin", id: menu.id });
               dispatch({
                 type: "project-layout",

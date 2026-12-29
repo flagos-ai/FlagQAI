@@ -34,7 +34,7 @@ async function search({
       }
       groups.push({ doc, hits });
     }
-    postMessage({ groups, missing });
+    if (groups.length) postMessage({ groups, missing });
     return true;
   }
   if (!scan(docs.filter((d) => accepts(d.path ?? d.name)))) return;
@@ -46,12 +46,22 @@ async function search({
     const files = paths.filter(
       (p) => !/\.fqx$/i.test(p) && !open.has(p) && accepts(p),
     );
-    for (let i = 0; i < files.length; i += 8) {
+    let progress = performance.now();
+    for (let i = 0; i < files.length;) {
       const batch = await projectsAPI.searchFiles(
         project,
-        files.slice(i, i + 8),
+        files.slice(i, i + 32),
+        undefined,
+        true,
       );
+      const consumed = batch.files.length + batch.skipped.length;
+      if (!consumed) throw Error("Search returned an empty batch.");
+      i += consumed;
       missing += batch.skipped.length;
+      if (performance.now() - progress > 1000) {
+        postMessage({ missing });
+        progress = performance.now();
+      }
       if (
         !scan(
           batch.files.map((file) => ({

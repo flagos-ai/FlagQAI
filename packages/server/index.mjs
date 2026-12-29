@@ -315,7 +315,7 @@ function createSessionBinding(resourceId, session, onError, release, createView)
       for (const client of clients) client.end();
       clients.clear();
       try {
-        await session.dispose();
+        try { await session.capabilities?.inventory?.close?.(); } finally { await session.dispose(); }
       } finally {
         release?.();
       }
@@ -585,17 +585,22 @@ export function createFlagQaiServer(options = {}) {
           }
           throw error;
         }
+        // Native creation reserves a mount inside backend.open, before the ID is known here.
+        const releaseCreated = parsed.target.kind === "create"
+          ? () => sessionGuard?.releaseCreated?.(session.ref.backendId, session.ref.sessionId)
+          : undefined;
         if (options.permissionDecisionStore) {
           try { await options.permissionDecisionStore.initialize(session.ref, { fresh: parsed.target.kind === 'create' }); }
           catch (error) {
             options.onError?.(error);
             await session.dispose().catch(disposeError => options.onError?.(disposeError));
             reservation?.abandon();
+            releaseCreated?.();
             throw new HttpError(503, 'permission_evidence_unavailable', 'Could not initialize the local permission evidence');
           }
         }
         const resourceId = (options.resourceIdPrefix ?? "") + randomUUID();
-        const binding = createSessionBinding(resourceId, session, options.onError, reservation?.release, options.createSessionView);
+        const binding = createSessionBinding(resourceId, session, options.onError, reservation?.release ?? releaseCreated, options.createSessionView);
         // An untracked resumed session cannot prove that a missing ID was never
         // submitted before this resource existed.
         binding.tracksMessageAbsence = parsed.target.kind === "create";
@@ -603,6 +608,7 @@ export function createFlagQaiServer(options = {}) {
         try {
           if (options.messageDeliveryDirectory && parsed.target.kind === "create")
             await messageDeliveryStore(options.messageDeliveryDirectory, session).initialize();
+          await session.capabilities?.inventory?.restore?.();
           await binding.seed();
           reservation?.settle();
         } catch (error) {
@@ -627,6 +633,7 @@ export function createFlagQaiServer(options = {}) {
         const activeTurnControl = method === "POST" && binding.preparingInput === "dispatched"
           && ((segments[2] === "cancel" && segments.length === 3
               && (binding.session.status === "running" || binding.pendingQuestions.size || binding.pendingPermissions.size))
+            || (segments[2] === "subagents" && segments.length === 5 && segments[4] === "control")
             || (segments[2] === "permissions" && binding.pendingPermissions.has(segments[3]))
             || (segments[2] === "questions" && binding.pendingQuestions.has(segments[3])));
         if (method !== "GET" && binding.preparingInput && !activeTurnControl) throw new HttpError(409, "input_preparation_in_progress", "Wait for the message attachments to finish");
@@ -715,10 +722,72 @@ export function createFlagQaiServer(options = {}) {
           } finally { binding.acting = false; }
           return;
         }
+        if (method === "POST" && segments.length === 3 && segments[2] === "inventory") {
+          const inventory = binding.session.capabilities?.inventory;
+          if (!inventory?.update) throw new HttpError(409, "inventory_unsupported", "Inventory is read-only");
+          binding.acting = true;
+          try {
+            const change = await readJson(request, 128 * 1024);
+            const valid = (value, limit) => typeof value === "string" && value.trim() && value.length <= limit && !value.includes("\0");
+            const add = change?.action === "add";
+            const server = ["install", "connect", "disconnect"].includes(change?.action);
+            if (!valid(change?.name, 256) || (server ? change.name !== "flagquantum" : !["add", "remove", "enable", "disable"].includes(change.action))
+              || Object.keys(change).some(key => !(add ? ["name", "action", "description", "content"] : ["name", "action"]).includes(key))
+              || (add && (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(change.name) || change.name.length > 64 ||
+                !valid(change.description, 512) || !valid(change.content, 32768))))
+              throw new HttpError(400, "invalid_inventory", "Invalid inventory change");
+            if (binding.session.status !== "idle" || binding.pendingPermissions.size || binding.pendingQuestions.size)
+              throw new HttpError(409, "session_busy", "Finish the current turn and pending decisions first");
+            try { await inventory.update(change); }
+            catch { throw new HttpError(409, "inventory_rejected", "Change rejected. Refresh the inventory and try again."); }
+            json(response, 200, { updated: true });
+          } finally { binding.acting = false; }
+          return;
+        }
+        if (method === "GET" && segments.length === 3 && segments[2] === "inventory") {
+          const inventory = binding.session.capabilities?.inventory;
+          if (!inventory) throw new HttpError(409, "inventory_unsupported", "Inventory unavailable");
+          const { skills, mcp, disabled, added, server } = await inventory.list();
+          const names = values => Array.isArray(values)
+            ? [...new Set(values.filter(value => typeof value === "string" && value.length > 0))].sort()
+            : null;
+          json(response, 200, { skills: names(skills), mcp: names(mcp), server,
+            ...(inventory.update ? { editable: true, disabled: names(disabled) ?? [], added: names(added) ?? [] } : {}) });
+          return;
+        }
         if (segments[2] === "subagents") {
           const capability = binding.session.capabilities?.subagents;
+          const retryAllowed = () => {
+            const { mode, plan } = sessionControls(binding.session);
+            return !binding.pendingQuestions.size && !binding.pendingPermissions.size &&
+              !plan.active && !plan.pending && mode.current !== "read-only";
+          };
           if (method === "GET" && segments.length === 3) {
-            json(response, 200, { supported: typeof capability?.list === 'function', history: typeof capability?.history === 'function', subagents: capability?.list ? await capability.list() : [] });
+            const children = await capability?.list?.() ?? [];
+            const subagents = children.map(child => child.control?.action === 'retry' && !retryAllowed()
+              ? { ...child, control: undefined } : child);
+            json(response, 200, { supported: typeof capability?.list === 'function', history: typeof capability?.history === 'function', subagents });
+            return;
+          }
+          if (method === "POST" && segments.length === 5 && segments[4] === "control") {
+            const input = await readJson(request, 1024);
+            const id = segments[3];
+            if (!id || id.length > 256 || !["interrupt", "retry"].includes(input?.action) ||
+                typeof input.runId !== "string" || !input.runId || input.runId.length > 256 || Object.keys(input).length !== 2)
+              throw new HttpError(400, "invalid_child_control", "Invalid child action or run ID");
+            if (!capability?.control || !capability.list)
+              throw new HttpError(409, "child_control_unsupported", "Subagent control unavailable");
+            const child = (await capability.list()).find(item => item.id === id && item.parentSessionId === binding.session.ref.sessionId);
+            if (!child) throw new HttpError(404, "subagent_not_found", "Unknown direct child");
+            if (child.control?.runId !== input.runId || child.control.action !== input.action ||
+                (input.action === "retry" && (child.mode !== "continuable" || !["failed", "cancelled"].includes(child.status)
+                  || !retryAllowed())) ||
+                (input.action === "interrupt" && child.status !== "running"))
+              throw new HttpError(409, "child_control_stale", "Subagent state changed");
+            let accepted = false;
+            try { accepted = await capability.control(id, input); } catch { /* Keep native errors private. */ }
+            if (!accepted) throw new HttpError(409, "child_control_rejected", "Check the current subagent status");
+            json(response, 202, { accepted: true });
             return;
           }
           if (method === "GET" && segments.length === 5 && segments[4] === "history") {
@@ -819,6 +888,7 @@ export function createFlagQaiServer(options = {}) {
             await options.permissionDecisionStore?.initialize(candidate.ref, { fresh: false });
             const id = randomUUID();
             replacement = createSessionBinding(id, candidate, options.onError, () => options.modelManager.release?.(candidate), options.createSessionView);
+            await replacement.session.capabilities?.inventory?.restore?.();
             await replacement.seed();
             await options.modelManager.commit?.(candidate);
             sessions.set(id, replacement);
@@ -895,6 +965,7 @@ export function createFlagQaiServer(options = {}) {
           return;
         }
         if (method === "POST" && segments.length === 3 && segments[2] === "messages") {
+          if (binding.session.capabilities?.inventory?.pending?.()) throw new HttpError(409, "mcp_starting", "Wait for FlagQuantum MCP to finish connecting.");
           binding.preparingInput = "preparing";
           try {
             const parsed = parseMessageRequest(await readJson(request, 6 * 1024 * 1024));

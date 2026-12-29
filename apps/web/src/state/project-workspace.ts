@@ -131,11 +131,11 @@ function receive(tab: ProjectTab, file: ProjectFile): ProjectTab {
   const link = tab.editorLink;
   if (file.observedAt && link.savedAt && file.observedAt < link.savedAt)
     return tab;
-  if (
-    link.revision === file.revision ||
-    link.incoming?.revision === file.revision
-  )
-    return tab;
+  if (link.revision === file.revision)
+    return link.incoming
+      ? { ...tab, editorLink: { ...link, incoming: undefined } }
+      : tab;
+  if (link.incoming?.revision === file.revision) return tab;
   if (tab.source !== link.base && tab.source !== file.source)
     return {
       ...tab,
@@ -156,7 +156,8 @@ function receive(tab: ProjectTab, file: ProjectFile): ProjectTab {
       previous: tab.source,
       updated: Date.now(),
       change: {
-        before: tab.source,
+        before: link.change?.outcome === "pending" && link.change.after === tab.source
+          ? link.change.before : tab.source,
         after: file.source,
         agentSource: file.source,
         revision: file.revision,

@@ -115,7 +115,10 @@ def handle(control, project, data):
                 if status == 'review':
                     item['paths'] = [c['path'] for c in unpack(contents)['changes']]
                 turns.append(item)
-            return dict(turns=turns)
+            latest = db.execute(
+                'SELECT message,status FROM chat_turns WHERE project=? AND session=? ORDER BY rowid DESC LIMIT 1',
+                key[:2]).fetchone()
+            return dict(turns=turns, pending=latest[0] if latest and latest[1] == 'pending' else None)
         if not isinstance(message, str) or not 0 < len(message) <= 128:
             raise ValueError('Invalid chat message.')
         row = db.execute('SELECT status,contents FROM chat_turns'+where, key).fetchone()
@@ -131,12 +134,22 @@ def handle(control, project, data):
                            "(SELECT rowid FROM chat_turns WHERE project=? AND status='pending' ORDER BY rowid DESC LIMIT 8)",
                            (project, project))
             return {}
+        if action == 'turn-finish' and data.get('recover') is True:
+            # A reconnect can race the live finish or arrive after a later turn.
+            # Never include later work in a recovered checkpoint.
+            latest = db.execute(
+                'SELECT message FROM chat_turns WHERE project=? AND session=? ORDER BY rowid DESC LIMIT 1',
+                key[:2]).fetchone()
+            if not row or latest != (message,):
+                return {}
         if not row:
             raise ProjectConflict('Checkpoint unavailable. Refresh changes.')
         status, blob = row
         if action == 'turn-finish':
             if status != 'pending':
                 return {}
+            # Another tab may settle or review this checkpoint during capture.
+            where += " AND status='pending'"
             before = unpack(blob)
             sources = capture(control.projects, root)
             paths = sorted(p for p in before.keys() | sources.keys() if before.get(p) != sources.get(p))

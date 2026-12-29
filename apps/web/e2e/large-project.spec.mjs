@@ -19,6 +19,8 @@ test("10k source files load on demand, watch external changes and keep file acti
   await page.addInitScript(project=>localStorage.setItem("fq-react-workspace-v1",
     JSON.stringify({name:"scratch",language:"python",source:"",project})),project);
   const reads = [];
+  let batches = 0;
+  page.on("request", r => { if (r.url().endsWith("/search-files")) batches++; });
   page.on("request",r => { if (r.url().includes("/file?") || r.url().includes("/browse?")) reads.push(new URL(r.url())); });
   const b = name => page.getByRole("button",{name,exact:true});
   const editor = page.getByLabel("Quantum model code editor",{exact:true});
@@ -31,11 +33,34 @@ test("10k source files load on demand, watch external changes and keep file acti
   await expect(page.locator(".fq-file-row")).toHaveCount(100);
   await b("Show more (9900)").click();
   await expect(page.locator(".fq-file-row")).toHaveCount(200);
+  for (const count of [300, 400, 500]) {
+    await b(`Show more (${10100 - count})`).click();
+    await expect(page.locator(".fq-file-row")).toHaveCount(count);
+  }
+  await b("Show more (9500)").click();
+  await expect(b("Open bulk/gate_00500.py")).toBeInViewport();
+  await expect(page.locator(".fq-file-row")).toHaveCount(500);
+  await b("Previous page").click();
+  await expect(b("Open bulk/gate_00000.py")).toBeInViewport();
+  await folder.click();
+  await folder.click();
+  await expect(page.locator(".fq-file-row")).toHaveCount(100);
   await page.keyboard.press("ControlOrMeta+p");
-  await page.getByRole("combobox",{name:"Find file"}).fill("gate_09999");
+  const quick = page.getByRole("combobox",{name:"Find file"});
+  await quick.fill("gate_");
+  await expect(page.locator("#fq-file-matches").getByRole("option")).toHaveCount(40);
+  await quick.press("PageDown");
+  await expect(page.locator("#fq-file-matches").getByRole("option").first()).toContainText("gate_00040");
+  await b("Previous page").click();
+  await expect(quick).toBeFocused();
+  await quick.press("End");
+  await expect(page.locator("#fq-file-matches").getByRole("option").last()).toContainText("gate_09999");
+  await quick.fill("gate_09999");
   await expect(page.getByRole("option",{name:/gate_09999/})).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(editor).toHaveValue("# 9999");
+  await expect(b("Open bulk/gate_09999.py")).toBeInViewport();
+  expect(await page.locator(".fq-file-row").count()).toBeLessThanOrEqual(201);
   await editor.fill("# saved");
   await b("Save").click();
   await expect.poll(()=>readFileSync(join(bulk,"gate_09999.py"),"utf8")).toBe("# saved");
@@ -69,4 +94,6 @@ test("10k source files load on demand, watch external changes and keep file acti
   await page.getByLabel("Search workspace",{exact:true}).fill("# 9998");
   await expect(page.locator(".fq-search-pane [role=status]")).toContainText("1 match · 1 file",{timeout:15000});
   await expect(page.locator(".fq-search-pane summary")).toContainText("bulk/gate_09998.py");
+  expect(batches).toBeGreaterThan(0);
+  expect(batches).toBeLessThanOrEqual(320);
 });

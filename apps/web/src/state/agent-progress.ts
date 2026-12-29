@@ -12,6 +12,9 @@ export type ChildActivity = {
   status: string;
   startedAt?: number;
   durationMs?: number;
+  control?: SessionSubagentView["control"];
+  pending?: SessionSubagentView["pending"];
+  overlap?: string[];
   model?: string;
   summary?: string;
   lastTool?: string;
@@ -67,6 +70,17 @@ export function mergeChildren(
   }
   for (const child of Object.values(progress?.children || {}))
     children.set(child.id, { ...children.get(child.id), ...child });
+  // Native run metadata supersedes older transcript rows after a continuation.
+  for (const item of roster) {
+    const child = children.get(item.id)!;
+    if (item.startedAt === undefined && !item.control && !item.pending) continue;
+    children.set(item.id, {
+      ...child, status: item.status, control: item.control, pending: item.pending,
+      overlap: item.overlap, startedAt: item.startedAt ?? child.startedAt,
+      durationMs: item.durationMs, lastTool: item.lastTool ?? child.lastTool,
+      summary: item.summary ?? (item.status === "running" ? undefined : child.summary),
+    });
+  }
   return [...children.values()];
 }
 export function childTranscript(
@@ -130,8 +144,8 @@ export function progressTurns(view: AgentView, roster: SessionSubagentView[]) {
     const catalog = roster.filter(
       (child) =>
         startedAt !== undefined &&
-        child.createdAt >= startedAt &&
-        (nextStart === undefined || child.createdAt < nextStart),
+        (child.startedAt ?? child.createdAt) >= startedAt &&
+        (nextStart === undefined || (child.startedAt ?? child.createdAt) < nextStart),
     );
     return {
       ...turn,
@@ -165,14 +179,22 @@ export function currentTurnActivity(
   );
 }
 
-export function dockChildren(view: AgentView, roster: SessionSubagentView[]) {
+export function dockProgress(view: AgentView, roster: SessionSubagentView[]) {
   const children = new Map<string, ChildActivity>();
-  for (const turn of progressTurns(view, roster))
+  const turns = progressTurns(view, roster);
+  for (const turn of turns)
     for (const child of turn.children) {
       if (turn.active || childRunning(child)) children.set(child.id, child);
       else children.delete(child.id);
     }
-  return [...children.values()];
+  // A child may outlive its parent turn or the retained transcript window.
+  for (const child of mergeChildren(undefined, [], roster)) {
+    if (child.control || child.pending || childRunning(child) || child.overlap?.length)
+      children.set(child.id, { ...children.get(child.id), ...child });
+    else if (child.startedAt !== undefined && !view.working) children.delete(child.id);
+  }
+  const todos = turns.find(turn => turn.active)?.progress?.todos ?? [];
+  return { children: [...children.values()], todos };
 }
 
 /** A bounded native-event summary, never an estimate of scientific progress. */

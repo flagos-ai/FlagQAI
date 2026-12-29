@@ -274,6 +274,7 @@
     .fq-chat-options,
     .fq-follow-toggle,
     .fq-attach-reference,
+    .fq-related-toggle,
     .fq-experiment-toggle
   ) {
   display: inline-flex;
@@ -303,7 +304,7 @@
   padding: 6px 13px;
   min-height: 30px;
 }
-.fq-workspace .fq-agent-composer-actions:has(.fq-agent-send) {
+.fq-workspace .fq-agent-composer-actions:has(.fq-agent-send, .fq-chat-start) {
   flex-wrap: nowrap;
 }
 .fq-workspace .fq-agent-composer-actions:has(.fq-agent-send) .fq-fast-agent {
@@ -727,14 +728,33 @@
   font-size: 12px;
   color: var(--quiet);
 }
-.fq-workspace
-  .fq-model-center
-  .fq-console-run-state:not(.fq-run-working)::before {
-  content: "";
-  border-radius: 50%;
-  height: 6px;
-  width: 6px;
-  background: currentColor;
+.fq-console-run-state > svg { flex: none; }
+.fq-run-success { color: var(--success); }
+.fq-run-failure { color: var(--ui-negative); }
+.fq-run-warning { color: var(--ui-warning); }
+.fq-workspace.fq-ui-controls .fq-python-console .fq-console-icon {
+  color: var(--quiet);
+  border-radius: var(--control-radius);
+}
+.fq-workspace.fq-ui-controls .fq-python-console .fq-console-retry {
+  width: auto;
+  padding-inline: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--mark);
+}
+.fq-workspace.fq-ui-controls .fq-python-console .fq-pane-title select:not([multiple]) {
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--quiet);
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+.fq-workspace.fq-ui-controls .fq-python-console .fq-pane-title select:enabled:hover,
+.fq-workspace.fq-ui-controls .fq-python-console .fq-console-icon:enabled:hover {
+  color: var(--ink);
+  background-color: var(--ui-hover);
+  border-color: transparent;
 }
 .fq-workspace .fq-model-center .fq-editor-status {
   font-size: 12px;
@@ -1014,6 +1034,7 @@
 }
 
 .fq-agent-project {
+  container-type: inline-size;
   display: flex;
   flex: none;
   align-items: center;
@@ -1033,6 +1054,17 @@
 }
 .fq-agent-project strong { flex: none; max-width: 42%; color: var(--ink); font-weight: 500; }
 .fq-agent-project span { flex: 0 1 auto; min-width: 0; border-inline-start: 1px solid var(--rule); padding-inline-start: 6px; }
+
+@container (max-width: 380px) {
+  .fq-agent-project .fq-project-branch:not(:last-child) {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    border: 0;
+  }
+}
 
 .fq-run-context,
 .fq-run-target {
@@ -1156,7 +1188,20 @@
   opacity: .42;
   cursor: default;
 }
+.fq-workspace .fq-nav button[aria-label="FlagQAI Agent"],
 .fq-workspace .fq-nav .fq-disk-launch { position: relative; }
+.fq-workspace .fq-nav .fq-agent-background {
+  position: absolute;
+  top: 1px;
+  right: 2px;
+  min-width: 15px;
+  padding: 0 3px;
+  border-radius: 8px;
+  color: var(--mark);
+  background: var(--tint);
+  font: 600 10px/15px system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
 .fq-nav .fq-disk-launch b {
   position: absolute;
   top: 0;
@@ -1247,7 +1292,7 @@
   flex-wrap: nowrap;
   white-space: nowrap;
 }
-.fq-workspace .fq-editor-status .fq-model-document:not(:has(.conflict, .fq-editor-sync button ~ button)) {
+.fq-workspace .fq-editor-status .fq-model-document:not(:has(.conflict, .fq-editor-sync > button ~ button)) {
   flex-wrap: nowrap;
   flex-basis: 0;
 }

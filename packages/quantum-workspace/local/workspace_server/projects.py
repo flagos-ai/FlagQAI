@@ -190,9 +190,11 @@ class Projects:
             raise ValueError('This project belongs to a different configured workspace.')
         return project
 
-    @contextmanager
     def parent(self, identity, path, create=False, *, document=False):
-        project = self.get(identity)
+        return self._parent(self.get(identity), path, create, document=document)
+
+    @contextmanager
+    def _parent(self, project, path, create=False, *, document=False):
         values = parts(path)
         if document:
             if extension(path) not in DOCUMENT_EXTENSIONS + ('.py', '.qasm'):
@@ -203,11 +205,29 @@ class Projects:
             yield project, fd, values[-1]
 
     def read(self, identity, path, *, document=False, revision=None):
+        return self._read(self.get(identity), path, document, revision)
+
+    def search_files(self, identity, paths, *, documents=False, bounded=False):
+        project = self.get(identity)
+        files, skipped, size = [], [], 0
+        for path in paths:
+            try:
+                file = self._read(project, path, documents)
+                files.append(file)
+                size += len(file['source'].encode('utf8'))
+            except (ValueError, OSError, ProjectConflict):
+                skipped.append(path)
+            if bounded and size >= DOCUMENT_LIMIT:
+                break
+        return dict(files=files, skipped=skipped)
+
+    def _read(self, project, path, document, revision=None):
+        identity = project['id']
         if extension(path) == '.fqx': raise ValueError('Open .fqx files in Quantum; archives are read-only.')
-        with self.parent(identity, path, document=document) as (project, fd, name):
+        with self._parent(project, path, document=document) as (project, fd, name):
             content = read_at(fd, name, DOCUMENT_LIMIT if document else TEXT_LIMIT)
             current = digest(content)
-            if document and current == revision:
+            if current == revision:
                 return {'revision': current}
             if document and b'\0' in content:
                 raise ValueError('Binary files cannot be edited.')
@@ -431,12 +451,14 @@ class Projects:
                 self._observed.popitem(last=False)
         return result
 
-    def browse(self, identity, folder='', limit=100, query='', version='', names=False):
+    def browse(self, identity, folder='', limit=100, query='', version='', names=False,
+               offset=0, reveal=''):
         """A shallow listing, or a names-only index for explicit file searches."""
         project = self.get(identity)
         root = parts(project['path'], root=True)
         local = parts(folder) if folder else []
         limit = max(1, min(int(limit), 100000))
+        offset = max(0, int(offset))
         query = query.strip().casefold()
         if names == "local":
             with directory(self.root, root + local) as fd:
@@ -460,10 +482,19 @@ class Projects:
             with directory(self.root, root + local) as fd:
                 folders, files = self._children(identity, folder, fd)
             errors = []
-        result = dict(folders=folders[:limit], files=[], total=len(folders)+len(files), errors=errors)
-        # Only stat visible rows. An unchanged directory stamp does not imply
-        # that the contents of an existing file stayed unchanged.
-        visible = files[:max(0, limit - len(folders))]
+        total = len(folders) + len(files)
+        if offset >= total:
+            offset = 0
+        end = offset + limit
+        shown = folders[offset:end]
+        visible = files[max(0, offset - len(folders)):max(0, end - len(folders))]
+        # Reveal only an enumerated child. Never open a supplied path directly.
+        if reveal and not query:
+            if reveal not in shown and reveal in folders:
+                shown.append(reveal)
+            elif reveal not in visible and reveal in files:
+                visible.append(reveal)
+        result = dict(folders=shown, files=[], total=total, offset=offset, errors=errors)
         with directory(self.root, root + local) as fd:
             for path in visible:
                 try:
@@ -481,7 +512,7 @@ class Projects:
     def tree(self, identity, sources=False, *, observe=False):
         project = self.get(identity)
         files, content, errors, folders = [], {}, [], []
-        documents = []
+        pending_documents = {}
         visited = 0
         truncated = False
         def scan(fd, prefix=''):
@@ -501,7 +532,7 @@ class Projects:
                         path.encode('utf8')
                     except ValueError:
                         continue
-                    documents.append(self._document_entry(identity, fd, path, info))
+                    pending_documents.setdefault(prefix, []).append((path, info))
                 elif stat.S_ISREG(info.st_mode) and extension(path) in ('.py', '.qasm', '.fqx'):
                     item = {'path': path, 'size': info.st_size, 'kind': 'artifact' if extension(path) == '.fqx' else 'source'}
                     if item['kind'] == 'source':
@@ -530,7 +561,18 @@ class Projects:
         files.sort(key=lambda item: item['path'])
         result = {**project, 'files': files, 'folders': folders, 'snapshot_hash': manifest_hash(content), 'truncated': truncated, 'errors': errors}
         if sources: result['sources'] = content
-        elif documents and not truncated: result['documents'] = documents
+        elif pending_documents and not truncated:
+            # A truncated tree uses shallow listings. Avoid reading and hashing
+            # documents that would be discarded from its initial snapshot.
+            documents = []
+            for prefix, entries in pending_documents.items():
+                try:
+                    with directory(self.root, root + (prefix[:-1].split('/') if prefix else [])) as fd:
+                        for path, info in entries:
+                            documents.append(self._document_entry(identity, fd, path, info))
+                except OSError:
+                    errors.append(prefix + ': unavailable directory')
+            result['documents'] = documents
         return result
 
     def snapshot(self, identity, entry, source=None, expected_revision=None, expected_hash=None):

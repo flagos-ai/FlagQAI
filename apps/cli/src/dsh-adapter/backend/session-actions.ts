@@ -9,6 +9,7 @@ import { appendInterruptedTurnEnd, liveSessionCreateOptions, sliceLiveSessionSee
 import { closeLiveForkTurn } from '../compat/liveSession.js'
 import { recordModelSelection } from '../model-session.js'
 import { composePreset, runningPresetOf } from '../presets.js'
+import { childRecordsLineage } from '../channel/session-lineage.js'
 import { forkTarget } from '../sessionTree.js'
 import { attachSessionToWorkspace } from '../workspace.js'
 
@@ -30,7 +31,7 @@ export function createDshSessionActions(ctx: Context, agent: Agent, route?: Mode
       async create(input) {
         return ctx.agents.create(liveSessionCreateOptions({
           sessionId: input.sessionId, seed: input.seed, inheritedCount: input.inheritedCount,
-          runtimeSession: input.runtimeSession, cwd: input.cwd, parentSession: input.parentSession,
+          runtimeSession: input.runtimeSession, cwd: input.cwd, parentSession: input.parentSession ?? (childRecordsLineage(input.seed) ? agent.session.id : undefined),
           agentPreset: input.composed.agentPreset, agentOptions: route,
           setup: async (childCtx, child) => {
             if (input.closeTurn !== undefined) closeLiveForkTurn(child.session, input.closeTurn)

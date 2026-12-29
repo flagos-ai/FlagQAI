@@ -82,9 +82,13 @@ export async function checkManagedQuantumDiskSpace(paths, probe = statfs) {
   }
 }
 
-export async function installManagedQuantum({ paths, env, execute, probeDisk = statfs, diskCheckIntervalMs = QUANTUM_DISK_CHECK_MS }) {
+async function prepareQuantumDirectories(paths) {
   await Promise.all([paths.quantumToolDir, paths.quantumBinDir, paths.quantumCache, paths.quantumPythonDir]
     .map(path => mkdir(path, { recursive: true, mode: 0o700 })))
+}
+
+export async function installManagedQuantum({ paths, env, execute = run, probeDisk = statfs, diskCheckIntervalMs = QUANTUM_DISK_CHECK_MS }) {
+  await prepareQuantumDirectories(paths)
   // `UV_PYTHON_INSTALL_DIR` alone does not keep the interpreter inside this
   // runtime: when a suitable 3.12 is already on PATH, uv links the tool to that
   // one instead of downloading into the pinned directory, and the installed
@@ -152,6 +156,19 @@ export async function installManagedQuantum({ paths, env, execute, probeDisk = s
     await rename(temporary, paths.quantumMarker)
   } finally { await rm(temporary, { force: true }) }
 }
+/** Install only the pinned scientific server, sharing setup's process lock. */
+export async function ensureQuantumServer() {
+  const paths = installedPaths()
+  await mkdir(paths.root, { recursive: true, mode: 0o700 })
+  const lock = join(paths.root, '.setup-lock')
+  await mkdir(lock)
+  try {
+    if (!(await inspectInstalledRuntime()).quantumReady)
+      await installManagedQuantum({ paths, env: process.env })
+    return paths.quantumExecutable
+  } finally { await rm(lock, { recursive: true, force: true }) }
+}
+
 const run = (command, args, { capture = false, ...options } = {}) => new Promise((resolve, reject) => {
   const quote = value => `"${value.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"`
   const npmOnWindows = process.platform === 'win32' && command === 'npm'
@@ -231,6 +248,12 @@ export async function setupInstalledRuntime({ env = process.env, ownRoot = packa
     if (before.ready && !refresh) {
       await installManagedQuantum({ paths, env, execute, probeDisk })
       return inspectInstalledRuntime({ env, ownRoot, home })
+    }
+    // Fail early on a full volume before downloading the Harness. The
+    // installer still checks again before and during the larger MCP install.
+    if (!before.quantumReady) {
+      await prepareQuantumDirectories(paths)
+      await checkManagedQuantumDiskSpace(paths, probeDisk)
     }
     await Promise.all([paths.runtime, paths.packages, paths.cache].map(path => mkdir(path, { recursive: true, mode: 0o700 })))
     const installEnv = { ...env, npm_config_cache: paths.cache }

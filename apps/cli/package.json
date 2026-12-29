@@ -42,6 +42,10 @@
   },
   "type": "module",
   "imports": {
+    "#flagqai/installed-runtime": {
+      "types": "./bin/installed-runtime.d.ts",
+      "default": "./bin/installed-runtime.js"
+    },
     "#flagqai/quantum-mcp-profile": {
       "types": "./bin/quantum-mcp-profile.d.ts",
       "default": "./bin/quantum-mcp-profile.js"

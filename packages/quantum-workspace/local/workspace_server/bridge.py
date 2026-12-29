@@ -37,6 +37,13 @@ class WorkspaceBridge:
         for key, payload in interrupted:
             action = json.loads(payload)
             if action.get('status') == 'running':
+                if action.get('operation') == 'run' and action.get('job_id'):
+                    job = self.service.get_job(action['job_id'])
+                    if job:
+                        # The submission succeeded even if execution later failed.
+                        result = {'job': job}
+                        self.settle(key, {**action, 'status': 'completed', 'result': result}, result)
+                        continue
                 error = 'Local server restarted before the action outcome was recorded. Inspect existing programs and jobs before submitting another action.'
                 self.settle(key, {**action, 'status': 'failed', 'error': error}, {'error': error})
 
@@ -76,10 +83,15 @@ class WorkspaceBridge:
             raise ValueError('A valid workbench client and native session are required.')
         return values
 
-    def events(self, client, session, after):
+    def events(self, client, session, after, request_id=None):
         self.identity({'client': client, 'session': session})
         with self.lock, closing(sqlite3.connect(self.path)) as db, db:
-            rows = db.execute('SELECT seq,payload FROM actions WHERE client=? AND session=? AND seq>? ORDER BY seq LIMIT 100', (client, session, after)).fetchall()
+            query = 'SELECT seq,payload FROM actions WHERE client=? AND session=? AND seq>?'
+            args = (client, session, after)
+            if request_id is not None:
+                query += ' AND request_id=?'
+                args += (request_id,)
+            rows = db.execute(query + ' ORDER BY seq LIMIT 100', args).fetchall()
         return [{'seq': seq, **json.loads(payload)} for seq, payload in rows]
 
     def resource(self, resource_id):
@@ -160,9 +172,12 @@ class WorkspaceBridge:
                 return result
             db.execute('INSERT INTO deliveries VALUES (?,?,NULL)', (key, fingerprint))
             base = {'id': key, 'operation': operation, 'status': 'running', 'created_at': time.time(), 'turn_seq': context.get('turnSeq'), 'origin': 'ui' if data.get('origin') == 'ui' else 'agent'}
+            if operation == 'run':
+                # Reserve the job identity before dispatch, never from caller data.
+                base['job_id'] = str(uuid.uuid4())
             db.execute('INSERT INTO actions (client,session,request_id,payload) VALUES (?,?,?,?)', (client, session, key, json.dumps(base)))
         try:
-            result = self.execute(operation, data, context)
+            result = self.execute(operation, data, context, job_id=base.get('job_id'))
             final = {**base, 'status': 'completed', 'result': result}
         except Exception as error:
             result = {'error': str(error)[:2000]}
@@ -180,7 +195,7 @@ class WorkspaceBridge:
             db.execute('INSERT INTO actions (client,session,request_id,payload) VALUES (?,?,?,?)', (*old, key, json.dumps(final)))
             db.execute('UPDATE deliveries SET outcome=? WHERE id=?', (json.dumps(result), key))
 
-    def execute(self, operation, data, context):
+    def execute(self, operation, data, context, *, job_id=None):
         if operation == 'research.export':
             if not self.research_packages:
                 raise ValueError('Research export unavailable.')
@@ -236,7 +251,7 @@ class WorkspaceBridge:
         if operation == 'run':
             program = self.resource(data['program_id']) if data.get('program_id') else None
             source = program['source'] if program else data.get('source')
-            return {'job': self.service.submit({'source': source, 'shots': data.get('shots', 1024), 'seed': data.get('seed', 42), 'name': data.get('name') or (program['name'] if program else context['name'])})}
+            return {'job': self.service.submit({'source': source, 'shots': data.get('shots', 1024), 'seed': data.get('seed', 42), 'name': data.get('name') or (program['name'] if program else context['name'])}, job_id=job_id)}
         if operation == 'focus':
             if data.get('page') not in ('model', 'program', 'execution', 'jobs'): raise ValueError('Invalid target page.')
             return {key: data.get(key) for key in ('page', 'program_id', 'job_id')}

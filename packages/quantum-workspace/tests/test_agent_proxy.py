@@ -83,6 +83,26 @@ class AgentProxyTests(unittest.TestCase):
         self.assertEqual(self.request('/v1/sessions/local/context/files')[0],404)
         self.assertEqual(self.request('/v1/sessions/foreign/messages',{'text':'no'})[0],403)
         self.assertFalse(any(call[0]=='POST' for call in self.calls))
+    def test_inventory_updates_are_workspace_scoped(self):
+        path = '/v1/sessions/local/inventory'
+        self.assertEqual(self.request(path)[0], 200)
+        body = {'name': 'review', 'action': 'disable'}
+        self.assertEqual(self.request(path, body)[0], 202)
+        self.assertEqual(self.request('/v1/sessions/foreign/inventory', body)[0], 403)
+        self.assertEqual(self.request(path, body, origin='https://other.example')[0], 403)
+        self.assertEqual(self.request('/v1/sessions/foreign/inventory')[0], 403)
+        self.assertEqual(self.request(path, origin='https://other.example')[0], 403)
+
+    def test_fork_is_post_only_and_workspace_scoped(self):
+        path = '/v1/sessions/local/fork'
+        body = {'title': 'Fork'}
+        self.assertEqual(self.request(path)[0], 404)
+        self.assertEqual(self.request(path, body, origin='https://other.example')[0], 403)
+        self.assertEqual(self.request('/v1/sessions/foreign/fork', body)[0], 403)
+        self.assertFalse(any(call[0] == 'POST' for call in self.calls))
+        self.assertEqual(self.request(path, body)[0], 202)
+        self.assertEqual(self.calls[-1], ('POST', path, body))
+
     def test_messages_forward_to_fixed_native_session(self):
         body={'clientMessageId':'same-id','text':'test','placement':'turn'}
         self.assertEqual(self.request('/v1/sessions/local/messages',body)[0],202)
@@ -165,6 +185,15 @@ class AgentProxyTests(unittest.TestCase):
         self.assertEqual(self.request('/v1/sessions/local/messages/id', {})[0], 404)
         self.assertEqual(self.request('/v1/sessions/local/messages/id', origin='https://evil.example')[0], 403)
         self.assertFalse(any(call[0] == 'POST' for call in self.calls))
+
+    def test_child_control_is_post_only_and_bound_to_the_workspace(self):
+        path = '/v1/sessions/local/subagents/worker-1/control'
+        command = {'action': 'interrupt', 'runId': 'run-1'}
+        self.assertEqual(self.request(path)[0], 404)
+        self.assertEqual(self.request(path.replace('local', 'foreign'), command)[0], 403)
+        self.assertEqual(self.request(path, command, origin='https://evil.example')[0], 403)
+        self.assertEqual(self.request(path, command)[0], 202)
+        self.assertEqual([call for call in self.calls if call[0] == 'POST'], [('POST', path, command)])
 
     def test_subagent_catalog_and_read_only_history_preserve_workspace_guards(self):
         for path in ['/v1/sessions/local/subagents', '/v1/sessions/local/subagents/child-1/history', '/v1/sessions/local/subagents/child-1/history?before=12']:
