@@ -367,7 +367,28 @@
 }
 .fq-agent-startup summary { cursor: pointer; }
 .fq-workspace .fq-agent-error {
-  background: light-dark(#fff1f0, #412527);
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 7px 12px;
+  background: var(--wash);
+  border-bottom: 1px solid var(--rule);
+}
+.fq-workspace .fq-agent-error button {
+  flex: none;
+  min-height: 24px;
+  color: var(--quiet);
+}
+.fq-agent-connection-status[data-connecting] i {
+  background: var(--mark);
+  box-shadow: 0 0 0 3px var(--tint);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fq-agent-connection-status[data-connecting] i {
+    animation: fq-connecting 900ms ease-in-out 300ms infinite alternate;
+  }
+  @keyframes fq-connecting {
+    to { opacity: 0.4; }
+  }
 }
 
 /* Project entry and shared workbench hierarchy */
@@ -526,7 +547,10 @@
   font-size: 12.5px;
 }
 .fq-workspace.fq-ui-controls .fq-agent-suggestions button {
-  padding: 9px 10px;
+  padding: 8px 10px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
   margin: 0;
   border-radius: var(--control-radius);
 }

@@ -1,3 +1,4 @@
+import { UIIcon } from "./UIIcon";
 import { useEffect, useRef, useState } from "react";
 export function AgentReplyActions({
   markdown,
@@ -47,26 +48,7 @@ export function AgentReplyActions({
                 : "Copy reply as Markdown · includes LaTeX source"
         }
       >
-        <svg
-          width="14"
-          height="14"
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.4"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          {status === "copied" ? (
-            <path d="m3 8 3 3 7-8" />
-          ) : (
-            <>
-              <rect x="5" y="5" width="8" height="9" rx="1.5" />
-              <path d="M10 3V2H2v9h1" />
-            </>
-          )}
-        </svg>
+        <UIIcon name={status === "copied" ? "check" : status === "error" ? "warning" : "copy"} size={14} />
       </button>
       <span role="status" className="fq-sr-only">
         {status === "copied"

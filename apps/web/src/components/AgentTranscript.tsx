@@ -491,7 +491,7 @@ export function AgentTranscript({
       {questionText && (
         <button
           className="fq-agent-pinned-question"
-          aria-label="Jump to question"
+          aria-label={tr("Jump to question")}
           title={questionText}
           onClick={() => {
             const node = viewport.current,
@@ -507,7 +507,6 @@ export function AgentTranscript({
             target.focus({ preventScroll: true });
           }}
         >
-          <span className="fq-agent-question-label">Question</span>
           <span className="fq-agent-question-preview">{questionText}</span>
           <span aria-hidden="true">↑</span>
         </button>

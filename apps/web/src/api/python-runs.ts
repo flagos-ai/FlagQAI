@@ -70,6 +70,15 @@ export type PythonRun = {
     statevector?: [number, number][];
   };
 };
+export class PythonRequestError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
 async function request<T>(
   path: string,
   body?: unknown,
@@ -93,7 +102,7 @@ async function request<T>(
     );
   });
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || "Python task failed.");
+  if (!response.ok) throw new PythonRequestError(data.error || "Python task failed.", response.status);
   return data;
 }
 export const pythonAPI = {

@@ -597,7 +597,6 @@ export function AgentPanel({
   const input = useRef<HTMLTextAreaElement>(null),
     copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined),
     composing = useRef(false);
-  useAutoGrowTextarea(input, draft);
   useEffect(() => {
     if (agent.confirmedDraft !== null)
       setDraft((current) => (current === agent.confirmedDraft ? "" : current));
@@ -820,6 +819,8 @@ export function AgentPanel({
     pending > 0;
   const runStatus = agentRunStatus(agent);
   const statusLabel = tr(runStatus);
+  const connecting = ["Connecting…", "Synchronizing…", "Reconnecting…"].includes(runStatus);
+  const restoring = connecting && !!agent.session && !hasThread;
   const activeBackend = agent.session?.backendId ?? agent.backend;
   const issue = agent.startupIssue;
   const configure = issue === "provider";
@@ -860,6 +861,13 @@ export function AgentPanel({
     dismissedFollowUp !== followUpKey
       ? followUp?.prompt
       : undefined;
+  const placeholder = suggestedPrompt ||
+    (mode === "ask"
+      ? tr("Ask a question or attach code with @…")
+      : mode === "plan"
+        ? tr("What should the plan cover?")
+        : tr("Ask FlagQAI about your quantum work…"));
+  useAutoGrowTextarea(input, draft || placeholder);
   return (
     <section className="fq-agent-panel" aria-label="FlagQAI Agent workspace">
       {repairOffer && (
@@ -939,6 +947,7 @@ export function AgentPanel({
           <div className="fq-github-host" ref={setGithubHost} />
         </div>
         <button
+          data-connecting={connecting || undefined}
           className={"fq-agent-connection-status " + (ready ? "available" : "")}
           disabled={agent.busy && agent.phase !== "connected"}
           aria-label={
@@ -1038,15 +1047,15 @@ export function AgentPanel({
           {target && <span title={target.name}>{target.name}</span>}
         </div>
       )}
-      {!issue && !["Connected", "Working", "Not connected"].includes(runStatus) && (
+      {!issue && !connecting && !["Connected", "Working", "Not connected"].includes(runStatus) && (
         <div className="fq-agent-state-note">{statusLabel}</div>
       )}
       {hasThread && startupStatus}
       {!issue && agent.error && (
         <div className="fq-agent-error" role="alert">
           <span>{agent.error}</span>
-          <button aria-label={tr("Dismiss Agent error")} onClick={agent.clearError}>
-            ×
+          <button aria-label={tr("Dismiss Agent error")} title={tr("Dismiss Agent error")} onClick={agent.clearError}>
+            <UIIcon name="close" size={14} />
           </button>
         </div>
       )}
@@ -1083,12 +1092,10 @@ export function AgentPanel({
           <div className="fq-agent-empty-thread">
             <div className="fq-agent-welcome">
               <h2>
-                {["connecting", "reconnecting"].includes(agent.phase)
-                  ? tr("Restoring your conversation…")
-                  : tr("How can I help?")}
+                {restoring ? tr("Restoring your conversation…") : tr("How can I help?")}
               </h2>
             </div>
-            {!["connecting", "reconnecting"].includes(agent.phase) && (
+            {!restoring && (
               <div
                 className="fq-agent-suggestions"
                 role="group"
@@ -1109,9 +1116,7 @@ export function AgentPanel({
                     <span className="fq-agent-task-icon">
                       <TaskIcon name={task.icon} />
                     </span>
-                    <span>
-                      <b>{tr(task.title)}</b>
-                    </span>
+                    <span>{tr(task.title)}</span>
                   </button>
                 ))}
               </div>
@@ -1881,14 +1886,7 @@ export function AgentPanel({
                 void submit();
               }
             }}
-            placeholder={
-              suggestedPrompt ||
-              (mode === "ask"
-                ? tr("Ask a question or attach code with @…")
-                : mode === "plan"
-                  ? tr("What should the plan cover?")
-                  : tr("Ask FlagQAI about your quantum work…"))
-            }
+            placeholder={placeholder}
           />
           {suggestedPrompt && (
             <small id="fq-agent-follow-up-hint" className="fq-sr-only">

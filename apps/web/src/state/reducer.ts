@@ -211,7 +211,7 @@ function reduceWorkspace(
     case "python-run":
       return {
         ...state,
-        pythonRunId: action.id,
+        pythonRunId: action.id || undefined,
         projectRuns: action.projectId
           ? [{ run: action.id, project: action.projectId },
               ...(state.projectRuns ?? []).filter(item => item.run !== action.id)].slice(0, 100)

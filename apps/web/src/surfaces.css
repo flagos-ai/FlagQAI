@@ -484,6 +484,13 @@
     gap: 4px;
   }
 }
+@container (340px < width <= 460px) {
+  .fq-model-center > .fq-errors .fq-python-console > .fq-pane-title[data-missing-run] {
+    grid-template-columns: auto minmax(0, 1fr) max-content 100px;
+    gap: 3px;
+  }
+  .fq-pane-title[data-missing-run] .fq-console-actions { gap: 1px; }
+}
 @container (max-width: 340px) {
   .fq-model-center > .fq-errors .fq-python-console > .fq-pane-title {
     grid-template-columns: auto minmax(0, 1fr) max-content;

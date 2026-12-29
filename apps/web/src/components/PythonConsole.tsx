@@ -57,7 +57,7 @@ export function PythonConsole({
   compilation?: React.ReactNode;
 }) {
   const { t: tr } = useLocale();
-  const { error } = python;
+  const { error, missingRun } = python;
   const [researchOpen, setResearchOpen] = useState(false);
   const run =
     !python.submitting && python.run?.id === python.selectedRunId
@@ -195,7 +195,7 @@ export function PythonConsole({
           />
         </Modal>
       )}
-      <div className="fq-pane-title">
+      <div className="fq-pane-title" data-missing-run={missingRun || undefined}>
         <span className="fq-console-title">{tr("Run")}</span>
         <span
           className={
@@ -205,12 +205,32 @@ export function PythonConsole({
           }
           role="status"
           aria-label="Python run status"
-          title={tr(feedback.label) + " · " + tr(feedback.message)}
+          title={missingRun ? tr("Run not found") : tr(feedback.label) + " · " + tr(feedback.message)}
         >
           {feedback.busy && <i aria-hidden="true" />}
-          <span>{tr(feedback.label)}</span>
+          <span>{tr(missingRun ? "Run not found" : feedback.label)}</span>
         </span>
         <div className="fq-console-actions">
+          {missingRun && !showCompilation && (
+            <>
+              <button
+                className="fq-console-icon"
+                aria-label={tr("Retry loading")}
+                title={tr("Retry loading")}
+                onClick={python.retryLoading}
+              >
+                <UIIcon name="refresh" size={14} />
+              </button>
+              <button
+                className="fq-console-icon"
+                aria-label={tr("Dismiss missing run")}
+                title={tr("Dismiss missing run")}
+                onClick={() => dispatch({ type: "python-run", id: "" })}
+              >
+                <UIIcon name="close" size={14} />
+              </button>
+            </>
+          )}
           <button
             className="fq-console-icon"
             aria-label={python.importing ? tr("Importing…") : "Import .fqx"}
@@ -298,7 +318,7 @@ export function PythonConsole({
           {python.selectedRunId &&
             !python.runs.some((item) => item.id === python.selectedRunId) && (
               <option value={python.selectedRunId}>
-                Selected run · {python.selectedRunId.slice(0, 8)}
+                {missingRun ? python.selectedRunId.slice(0, 8) : "Selected run · " + python.selectedRunId.slice(0, 8)}
               </option>
             )}
           {python.runs.map((item) => (
@@ -644,11 +664,11 @@ export function PythonConsole({
             ))}
           </section>
         )}
-        {error && (
+        {error && !missingRun && (
           <div className="fq-python-request-error" role="alert">
             {error}
             {!run && python.selectedRunId && (
-              <button onClick={python.retryLoading}>Retry loading</button>
+              <button onClick={python.retryLoading}>{tr("Retry loading")}</button>
             )}
           </div>
         )}

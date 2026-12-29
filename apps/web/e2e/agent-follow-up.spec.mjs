@@ -33,6 +33,7 @@ test("inline follow-up accepts with Right Arrow without sending or replacing dra
   await composer.fill("transcript scroll acceptance\nExplain this circuit");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await expect(composer).toHaveAttribute("data-follow-up", "true");
+  await expect.poll(() => composer.evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
   const prompt = await composer.getAttribute("placeholder");
   await page.screenshot({ path: "test-results/agent-follow-up-inline.png" });
   await expect(composer).toHaveValue("");

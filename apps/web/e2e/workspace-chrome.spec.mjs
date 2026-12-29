@@ -80,3 +80,52 @@ test("narrowing the editor keeps the active file and chat action visible", async
   const picker = await page.locator(".fq-fast-agent").boundingBox();
   expect(Math.abs(start.y - picker.y)).toBeLessThan(10);
 });
+
+test("stale Python output stops polling and can be dismissed without changing history or code", async ({ page }) => {
+  const id = "a".repeat(32);
+  const requests = [];
+  await page.route("**/api/python/runs", route => {
+    if (route.request().method() !== "GET") requests.push("submit");
+    return route.fulfill({ json: [{ id, name: "Saved", status: "completed", logs: [] }] });
+  });
+  await page.route("**/api/python/runs/" + id, route => {
+    requests.push(route.request().method());
+    return route.fulfill({
+      status: requests.length === 1 ? 503 : 404,
+      json: { error: requests.length === 1 ? "Service restarting" : "Python task not found." },
+    });
+  });
+  await page.goto("/#model");
+  const field = page.getByLabel("Quantum model code editor", { exact: true });
+  await field.fill("# preserved draft");
+  const history = page.getByLabel("Python run history");
+  await history.selectOption(id);
+  await expect(page.locator(".fq-python-request-error")).toContainText("Service restarting", { timeout: 1500 });
+  const status = page.getByRole("status", { name: "Python run status" });
+  await expect(status).toHaveText("Run not found");
+  await expect(page.locator(".fq-python-request-error")).toHaveCount(0);
+  const agent = page.locator(".fq-nav").getByRole("button", { name: "FlagQAI Agent" });
+  if (await agent.getAttribute("aria-expanded") !== "true") await agent.click();
+  await page.setViewportSize({ width: 750, height: 955 });
+  await expect(status).toBeVisible();
+  await expect.poll(() => status.locator("span").evaluate(el =>
+    el.scrollWidth <= el.clientWidth
+  )).toBe(true);
+  // Wait beyond the previous polling interval to catch background retries.
+  await page.waitForTimeout(2200);
+  expect(requests).toEqual(["GET", "GET"]);
+  await page.getByRole("button", { name: "Retry loading", exact: true }).click();
+  await expect(status).toHaveText("Run not found");
+  await page.getByRole("button", { name: "Dismiss missing run" }).click();
+  await expect(status).toHaveText("Ready");
+  await expect(history).toHaveValue("");
+  await expect(history.locator('option[value="' + id + '"]')).toHaveCount(1);
+  await expect(field).toHaveValue("# preserved draft");
+  await expect.poll(() => page.evaluate(() =>
+    JSON.parse(localStorage.getItem("fq-react-workspace-v1")).pythonRunId
+  )).toBeUndefined();
+  await page.reload();
+  await expect(status).toHaveText("Ready");
+  await expect(field).toHaveValue("# preserved draft");
+  expect(requests).toEqual(["GET", "GET", "GET"]);
+});

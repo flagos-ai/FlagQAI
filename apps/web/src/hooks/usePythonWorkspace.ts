@@ -11,7 +11,7 @@ import { importExperiment, readExperiment } from "../api/experiments";
 import { loadPythonExperiments } from "../api/python-experiments";
 import { quantumAPI } from "../api/quantum-workspace";
 import { useEffect, useRef, useState } from "react";
-import { pythonAPI, type PythonRun } from "../api/python-runs";
+import { pythonAPI, PythonRequestError, type PythonRun } from "../api/python-runs";
 import { pythonActivityUpdating } from "../state/python-activity";
 import { platformAPI } from "../api/platform";
 import type {
@@ -30,7 +30,7 @@ export function usePythonWorkspace(
   const [runs, setRuns] = useState<PythonRun[]>([]);
   const [environment, setEnvironment] = useState<PythonRun["environment"]>();
   const [error, setError] = useState("");
-  const [readError, setReadError] = useState("");
+  const [readError, setReadError] = useState<{ id: string; message: string; missing: boolean }>();
   const [stopError, setStopError] = useState<{ id: string; message: string }>();
   const [submitting, setSubmitting] = useState(false);
   const [stopRequests, setStopRequests] = useState<Set<string>>(new Set());
@@ -87,12 +87,13 @@ export function usePythonWorkspace(
   }, []);
   useEffect(() => {
     setRun(undefined);
-    setReadError("");
+    setReadError(undefined);
     setError("");
     setStopError(undefined);
     if (!state.pythonRunId) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
+    let received = false;
     const refresh = async () => {
       try {
         const result = await pythonAPI.read(
@@ -104,8 +105,9 @@ export function usePythonWorkspace(
           throw Error(
             "Received output for another run. Retrying the selected run.",
           );
+        received = true;
         setRun(result);
-        setReadError("");
+        setReadError(undefined);
         setRuns((previous) => [
           result,
           ...previous.filter((item) => item.id !== result.id),
@@ -168,10 +170,14 @@ export function usePythonWorkspace(
         if (pythonActivityUpdating(result)) timer = setTimeout(refresh, 400);
       } catch (problem) {
         if (!controller.signal.aborted) {
-          setReadError(
-            problem instanceof Error ? problem.message : String(problem),
-          );
-          timer = setTimeout(refresh, 2000);
+          // Never discard a live run or its logs after a transient polling failure.
+          const missing = !received && problem instanceof PythonRequestError && problem.status === 404;
+          setReadError({
+            id: state.pythonRunId!,
+            message: problem instanceof Error ? problem.message : String(problem),
+            missing,
+          });
+          if (!missing) timer = setTimeout(refresh, 2000);
         }
       }
     };
@@ -497,6 +503,7 @@ export function usePythonWorkspace(
       );
     }
   };
+  const failure = readError?.id === state.pythonRunId ? readError : undefined;
   return {
     run,
     runs,
@@ -506,8 +513,9 @@ export function usePythonWorkspace(
       (stopError && stopError.id === state.pythonRunId
         ? stopError.message
         : "") ||
-      readError,
-    updatesInterrupted: !!readError,
+      failure?.message || "",
+    missingRun: !!failure?.missing && !error && !submitting,
+    updatesInterrupted: !!failure && !failure.missing,
     submitting,
     selectedRunId: state.pythonRunId,
     stopping: stopRequests.has(state.pythonRunId || ""),

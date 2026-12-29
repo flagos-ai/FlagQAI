@@ -96,3 +96,24 @@ test("Chinese setup reports an incompatible service without opening a session", 
   await expect(button(page,"运行环境诊断")).toBeVisible();
   expect(requests).toBe(0);
 });
+
+test("checking the Agent keeps the empty conversation and draft stable", async ({ page }) => {
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  await page.route("**/v1/backends", async route => {
+    await pending;
+    await route.continue();
+  });
+  await openPanel(page);
+  try {
+    await expect(page.getByRole("status", { name: "Connecting…", exact: true })).toBeVisible();
+    await expect(page.locator(".fq-agent-state-note")).toHaveCount(0);
+    await expect(page.getByRole("group", { name: "Suggested questions" })).toBeVisible();
+    await draft(page).fill("Unsent");
+  } finally {
+    release();
+  }
+  await expect(button(page, "Start chat")).toBeEnabled();
+  await expect(draft(page)).toHaveValue("Unsent");
+  await expect(page.locator(".fq-agent-connection-status")).not.toHaveAttribute("data-connecting", "true");
+});

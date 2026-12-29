@@ -927,11 +927,7 @@
 .fq-workspace .fq-agent-suggestions button:hover {
   background: var(--ui-hover);
 }
-.fq-workspace .fq-agent-suggestions b {
-  font-size: 13px;
-  color: var(--ink);
-  font-weight: 500;
-}
+
 .fq-workspace .fq-agent-suggestions button small {
   font-size: 12px;
   line-height: 1.4;
@@ -940,11 +936,13 @@
 }
 .fq-workspace .fq-agent-message.user {
   border: 0;
-  border-radius: 15px 15px 4px 15px;
+  border-radius: 8px;
+  width: fit-content;
   max-width: 94%;
   margin-inline-start: auto;
-  padding-block: 12px;
-  background: var(--tint);
+  padding-block: 9px;
+  padding-inline-start: 12px;
+  background: var(--chrome);
   color: var(--ink);
 }
 .fq-workspace .fq-agent-composer {
