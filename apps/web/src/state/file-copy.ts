@@ -4,7 +4,7 @@ import { pathIssue } from "./project-picker.ts";
 export function pastePaths(project: ProjectInfo, paths: string[], folder: string, directory?: string[]) {
   if (project.truncated && !directory)
     throw Error("Too many files for this project.");
-  const taken = new Set(directory ?? [...(project.folders ?? []), ...(project.files ?? []).map(f => f.path)]);
+  const taken = new Set(directory ?? [...(project.folders ?? []), ...(project.files ?? []).map(f => f.path), ...(project.documents ?? []).map(f => f.path)]);
   return paths.map(path => {
     const name = path.slice(path.lastIndexOf("/") + 1);
     const dot = name.lastIndexOf(".");

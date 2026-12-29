@@ -107,6 +107,7 @@ class Projects:
         self._index_lock = threading.Lock()
         self._directories = OrderedDict()
         self._observed = OrderedDict()
+        self._document_versions = OrderedDict()
         self._entry_count = 0
         self.backups = settings.database_path.parent / 'project-file-versions'
 
@@ -215,6 +216,19 @@ class Projects:
                 'project': {'id': identity, 'path': path},
                 'workspace_path': '/'.join(p for p in (project['path'] if project['path'] != '.' else '', path) if p)}
 
+    def create_document(self, identity, path, source):
+        if (not isinstance(path, str) or extension(path) not in DOCUMENT_EXTENSIONS
+                or not isinstance(source, str) or '\0' in source or len(source.encode()) > DOCUMENT_LIMIT):
+            raise ValueError('Choose a supported UTF-8 document up to 2 MiB.')
+        with self.lock, self.parent(identity, path, create=True, document=True) as (_, fd, name):
+            try:
+                target = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=fd)
+            except FileExistsError:
+                raise ProjectConflict('The file already exists. Open it before editing.')
+            with os.fdopen(target, 'wb') as output:
+                output.write(source.encode())
+            return self.read(identity, path, document=True)
+
     def write(self, identity, path, source, expected_revision=None, *, document=False):
         if document:
             if (not isinstance(expected_revision, str) or not expected_revision or
@@ -273,8 +287,10 @@ class Projects:
             self.get(identity)
             return {'files': [dict(path=row['path'], token=row['id'], revision=row['revision'])
                               for row in self.trash.list(None) if row['project'] == identity]}
-        if action not in ('move', 'trash', 'restore') or not isinstance(path, str) or extension(path) not in ('.py', '.qasm'):
-            raise ValueError('Choose a Python or OpenQASM source file.')
+        if action not in ('move', 'trash', 'restore') or not isinstance(path, str) or extension(path) not in ('.py', '.qasm') + DOCUMENT_EXTENSIONS:
+            raise ValueError('Choose a supported text file.')
+        document = extension(path) in DOCUMENT_EXTENSIONS
+        limit = DOCUMENT_LIMIT if document else TEXT_LIMIT
         if not isinstance(revision, str) or len(revision) != 64:
             raise ProjectConflict('Refresh before changing files.')
         if action == 'move' and (not isinstance(target, str) or target == path or extension(target) != extension(path)):
@@ -286,30 +302,33 @@ class Projects:
                 if (not item or item['project'] != identity or item['path'] != path
                         or item['revision'] != revision):
                     raise ProjectConflict('This recovery record is unavailable.')
-                file = self.write(identity, path, item['source'])
+                file = (self.create_document if document else self.write)(identity, path, item['source'])
                 self.trash.delete(token)
                 return {'file': file}
-            with self.parent(identity, path) as (_, parent, name):
+            with self.parent(identity, path, document=document) as (_, parent, name):
                 if action == 'move':
-                    with self.parent(identity, target, create=True) as (_, dest, leaf):
-                        self._move_source(parent, name, dest, leaf, revision)
-                    return {'file': self.read(identity, target)}
-                raw = read_at(parent, name, TEXT_LIMIT)
+                    with self.parent(identity, target, create=True, document=document) as (_, dest, leaf):
+                        self._move_source(parent, name, dest, leaf, revision, limit)
+                    return {'file': self.read(identity, target, document=document)}
+                raw = read_at(parent, name, limit)
+                if b'\0' in raw:
+                    raise ValueError('Binary files cannot be edited.')
                 if digest(raw) != revision:
                     raise ProjectConflict('File changed on disk. Review it before continuing.')
                 # Commit the recovery copy first, including when the client loses its receipt.
                 token = os.urandom(16).hex()
                 self.trash.put(dict(id=token, project=identity, path=path, source=raw.decode('utf-8'),
                                     revision=revision))
-                if read_at(parent, name, TEXT_LIMIT) != raw:
+                if read_at(parent, name, limit) != raw:
                     raise ProjectConflict('The file changed during deletion. A recovery copy was kept.')
                 os.unlink(name, dir_fd=parent)
                 return {'token': token}
 
     @staticmethod
-    def _move_source(parent, name, dest, leaf, revision):
-        content = read_at(parent, name, TEXT_LIMIT)
+    def _move_source(parent, name, dest, leaf, revision, limit):
+        content = read_at(parent, name, limit)
         content.decode('utf-8')
+        if b'\0' in content: raise ValueError('Binary files cannot be edited.')
         if digest(content) != revision:
             raise ProjectConflict('File changed on disk. Review it before continuing.')
         # Atomic exclusive destination creation, including when another editor races us.
@@ -320,7 +339,7 @@ class Projects:
         src = os.stat(name, dir_fd=parent, follow_symlinks=False)
         dst = os.stat(leaf, dir_fd=dest, follow_symlinks=False)
         if (not stat.S_ISREG(src.st_mode) or not os.path.samestat(src, dst)
-                or digest(read_at(dest, leaf, TEXT_LIMIT)) != revision):
+                or digest(read_at(dest, leaf, limit)) != revision):
             raise ProjectConflict('File changed during move. Review both locations.')
         os.unlink(name, dir_fd=parent)
 
@@ -363,12 +382,33 @@ class Projects:
                     self._entry_count -= sum(map(len, removed))
         return listing
 
+    def _document_entry(self, identity, fd, path, info):
+        item = dict(path=path, size=info.st_size, kind='document')
+        if info.st_size > DOCUMENT_LIMIT:
+            return item
+        key = identity, path, self._stamp(info)
+        with self._index_lock:
+            if key in self._document_versions:
+                return self._document_versions[key]
+        try:
+            raw = read_at(fd, path.rsplit('/', 1)[-1], DOCUMENT_LIMIT)
+            raw.decode('utf8')
+            if b'\0' not in raw:
+                item['revision'] = digest(raw)
+        except (OSError, ValueError):
+            pass
+        with self._index_lock:
+            self._document_versions[key] = item
+            if len(self._document_versions) > 2048:
+                self._document_versions.popitem(last=False)
+        return item
+
     def _explorer_file(self, identity, fd, path):
         name = path.rsplit('/', 1)[-1]
         info = os.stat(name, dir_fd=fd, follow_symlinks=False)
         if not stat.S_ISREG(info.st_mode): return None
         if extension(name) in DOCUMENT_EXTENSIONS:
-            return dict(path=path, size=info.st_size, kind='document')
+            return self._document_entry(identity, fd, path, info)
         artifact = extension(name) == '.fqx'
         item = dict(path=path, size=info.st_size, kind='artifact' if artifact else 'source')
         if artifact or info.st_size > TEXT_LIMIT: return item
@@ -461,7 +501,7 @@ class Projects:
                         path.encode('utf8')
                     except ValueError:
                         continue
-                    documents.append(dict(path=path, size=info.st_size, kind='document'))
+                    documents.append(self._document_entry(identity, fd, path, info))
                 elif stat.S_ISREG(info.st_mode) and extension(path) in ('.py', '.qasm', '.fqx'):
                     item = {'path': path, 'size': info.st_size, 'kind': 'artifact' if extension(path) == '.fqx' else 'source'}
                     if item['kind'] == 'source':

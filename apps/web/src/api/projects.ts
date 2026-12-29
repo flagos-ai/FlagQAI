@@ -49,11 +49,13 @@ export const projectsAPI = {
   pollDocument: (id: string, path: string, revision: string, signal: AbortSignal) =>
     request<ProjectFile | {revision: string}>("/" + encodeURIComponent(id) + "/document?" +
       new URLSearchParams({path,revision}), undefined, signal),
+  createDocument: (id: string, path: string, source: string) =>
+    request<ProjectFile>("/" + encodeURIComponent(id) + "/document", {path, source, create:true}),
   saveDocument: (id: string, path: string, source: string, revision: string) =>
     request<ProjectFile>("/" + encodeURIComponent(id) + "/document", {path, source, expected_revision:revision}),
   searchFiles: (id: string, paths: string[], signal?: AbortSignal) =>
     request<{ files: ProjectFile[]; skipped: string[] }>(
-      "/" + encodeURIComponent(id) + "/search-files", { paths }, signal,
+      "/" + encodeURIComponent(id) + "/search-files", { paths, documents:true }, signal,
     ),
   createFolder: (id: string, path: string) =>
     request<{path: string}>("/" + encodeURIComponent(id) + "/file-action", { action: "mkdir", path }),

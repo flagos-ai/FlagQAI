@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { DocumentContext } from "../hooks/useDocuments";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocale } from "./Locale";
 import { CloseButton } from "./CloseButton";
@@ -36,13 +37,20 @@ export function TextSearch({
   const [preview, review] = useState<ReturnType<typeof substitute>[]>();
   const [error, warn] = useState(""),
     [checking, check] = useState(false);
-  const [applied, remember] = useState<number>();
+  const docs = useContext(DocumentContext)!;
+  const [applied, remember] = useState<{
+    previous: number;
+    models: boolean;
+    text: NonNullable<typeof preview>;
+  }>();
+  const latest = useRef({ state, docs });
+  latest.current = { state, docs };
   const field = useRef<HTMLInputElement>(null);
   const pending = useRef<AbortController | null>(null);
   const { result, stopped, cancel, refresh } = useTextSearch(
     options,
     sourceIndex,
-    state.project?.truncated ? state.project.id : undefined,
+    state.project,
     cn,
   );
   const { groups, done, limited, missing } = result;
@@ -86,7 +94,12 @@ export function TextSearch({
       warn("");
       review(edits);
     } catch (e) {
-      warn((e as Error).message + t(" exceeds 32 KiB", " 超过 32 KiB"));
+      const path = (e as Error).message;
+      const max = chosen.find((g) => (g.doc.path ?? g.doc.name) === path)?.doc
+        .document
+        ? "2 MiB"
+        : "32 KiB";
+      warn(path + t(" exceeds ", " 超过 ") + max);
     }
   }
   useEffect(() => {
@@ -110,8 +123,16 @@ export function TextSearch({
       )
     )
       return t("Sources changed. Search again.", "源文件已变化，请重新搜索");
-    return replaceDrafts(state, preview).error?.message;
-  }, [preview, done, groups, state, cn]);
+    if (!docs.canReplace(preview.filter((c) => c.document)))
+      return t(
+        "Review document conflicts or close tabs first.",
+        "请先处理文档冲突或关闭部分标签页。",
+      );
+    const models = preview.filter((c) => !c.document);
+    return models.length
+      ? replaceDrafts(state, models).error?.message
+      : undefined;
+  }, [preview, done, groups, state, cn, docs]);
   async function apply() {
     if (!preview || block || checking) return;
     const controller = new AbortController();
@@ -149,8 +170,24 @@ export function TextSearch({
           );
       }
       if (controller.signal.aborted) return;
-      remember(state.checkpoints?.[0]?.id ?? 0);
-      dispatch({ type: "replace-drafts", changes: preview });
+      const models = preview.filter((c) => !c.document),
+        text = preview.filter((c) => c.document);
+      const now = latest.current;
+      if (
+        now.state.project?.id !== state.project?.id ||
+        !now.docs.canReplace(text) ||
+        (models.length && replaceDrafts(now.state, models).error)
+      )
+        throw Error(
+          t("Sources changed. Search again.", "源文件已变化，请重新搜索"),
+        );
+      remember({
+        previous: now.state.checkpoints?.[0]?.id ?? 0,
+        models: !!models.length,
+        text: text.map((c) => ({ ...c, source: c.after, after: c.source })),
+      });
+      now.docs.replaceDocuments(text);
+      if (models.length) dispatch({ type: "replace-drafts", changes: models });
       back();
     } catch (e) {
       if (!controller.signal.aborted) {
@@ -161,13 +198,22 @@ export function TextSearch({
   }
   const point = state.checkpoints?.[0];
   const undo =
-    applied !== undefined &&
-    point &&
-    point.label === "Replace" &&
-    point.id > applied &&
-    !rollbackBlock(state, point)
-      ? point
-      : undefined;
+    applied &&
+    (!applied.models ||
+      (point &&
+        point.label === "Replace" &&
+        point.id > applied.previous &&
+        !rollbackBlock(state, point))) &&
+    applied.text.every((c) =>
+      docs.tabs.some(
+        (tab) =>
+          tab.file.id === c.id &&
+          tab.source === c.source &&
+          !tab.saving &&
+          !tab.incoming &&
+          tab.file.revision === c.file?.revision,
+      ),
+    );
   const host = document.querySelector(
     ".fq-app > .fq-sidebar:not(.fq-agent-right)",
   );
@@ -346,7 +392,9 @@ export function TextSearch({
           {undo && (
             <button
               onClick={() => {
-                dispatch({ type: "restore-checkpoint", id: undo.id });
+                docs.replaceDocuments(applied.text);
+                if (applied.models && point)
+                  dispatch({ type: "restore-checkpoint", id: point.id });
                 remember(undefined);
               }}
             >
@@ -368,7 +416,7 @@ export function TextSearch({
                   afterLabel={t("After", "替换后")}
                   before={c.source}
                   after={c.after}
-                  language={c.python ? "python" : "qasm"}
+                  language={c.document ? "plain" : c.python ? "python" : "qasm"}
                 />
               </article>
             ))

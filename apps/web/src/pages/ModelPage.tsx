@@ -17,11 +17,11 @@ import { nextEdits, completionContext } from "../state/next-edit";
 import { nextWord, suggestCode } from "../state/ai-tab";
 import { harnessClient, workspaceAgentConfig } from "../api/harness";
 import { Checkpoints } from "../components/Checkpoints";
-import { TextSearch } from "../components/TextSearch";
+
 import { editFiles } from "../state/edit-batch";
 import { EditorSettings } from "../components/EditorOptions";
 import {
-  readOptions,
+  type EditorOptions,
   fonts,
   optionsKey,
   suggestions,
@@ -100,7 +100,7 @@ export function ModelPage({
   agent,
   focus,
   setFocus,
-  monaco,
+  monaco, options, setOptions,
   setMonaco,
   bottom,
   panelCollapsed,
@@ -118,7 +118,7 @@ export function ModelPage({
   python,
   projectWorkspace,
   onOpenProject,
-  revealSearch,
+  revealSearch, textHit, clearHit,
   onFindFile,
   onAttachSelection,
   onSelection,
@@ -138,6 +138,8 @@ export function ModelPage({
   focus: boolean;
   setFocus: (v: boolean) => void;
   monaco: boolean;
+  options: EditorOptions;
+  setOptions: (options: EditorOptions) => void;
   setMonaco: (v: boolean) => void;
   bottom: BottomPanel;
   panelCollapsed: boolean;
@@ -149,7 +151,9 @@ export function ModelPage({
   onNotebookEditorChange: (value: { active: boolean; id?: string }) => void;
   projectWorkspace: ProjectWorkspace;
   onOpenProject: () => void;
-  revealSearch: (visible?: boolean) => void;
+  revealSearch: (query: string) => void;
+  textHit?:{doc:SearchDoc;start:number;length:number};
+  clearHit:()=>void;
   onFindFile: (path?: string) => void;
   editorSync: EditorSync;
   python: PythonWorkspace;
@@ -186,7 +190,7 @@ export function ModelPage({
     id: string;
     sequence: number;
   }>();
-  const [options, setOptions] = useState(readOptions);
+
   const [pointsOpen, setPointsOpen] = useState(false);
   const [settings, setSettings] = useState(false);
   const [hint, setHint] = useState<{
@@ -1056,7 +1060,7 @@ export function ModelPage({
       return jump(symbol.doc, symbol.start, symbol.name.length);
     if (mode === "Text") {
       setFocus(false);
-      revealSearch();
+      return revealSearch(query);
     }
     setSearch({
       query,
@@ -1159,6 +1163,9 @@ export function ModelPage({
     window.addEventListener("keydown", handler, true);
     return () => window.removeEventListener("keydown", handler, true);
   });
+  useLayoutEffect(()=>{
+    if(textHit) {jump(textHit.doc,textHit.start,textHit.length);clearHit();}
+  },[textHit]);
   function jump(doc: SearchDoc, start: number, length: number) {
     const history = navigation.current;
     history.back.push(here());
@@ -1173,11 +1180,7 @@ export function ModelPage({
         });
       else dispatch({ type: "project-tab", id: doc.id });
     }
-    if (search?.mode !== "Text") setSearch(undefined);
-    else if (window.innerWidth <= 720) {
-      revealSearch(false);
-      setSearch(undefined);
-    }
+    setSearch(undefined);
     setDestination({ doc, start, length });
   }
   useLayoutEffect(() => {
@@ -2158,14 +2161,9 @@ export function ModelPage({
             }}
           />
         )}
-        {search?.mode === "Text" && !focus && !notebookEditor.active && !codePreview && !target && (
-          <TextSearch key={state.project?.id} sourceIndex={sourceIndex} state={state} request={search}
-            close={() => {revealSearch(false); setSearch(undefined); requestAnimationFrame(()=>editor.current?.focus())}}
-            jump={jump} dispatch={dispatch} />
-        )}
         {search && search.mode !== "Text" && (
           <WorkspaceSearch
-            onText={query => {setFocus(false); revealSearch(); setSearch({mode:"Text",query})}}
+            onText={query => {setFocus(false); setSearch(undefined); revealSearch(query)}}
             sourceIndex={sourceIndex}
             state={state}
             request={search}
@@ -2301,7 +2299,7 @@ export function ModelPage({
           </small>
         )}
         {pair && activeTab && other ? (
-          <EditorPair tabs={tabStrip()} otherTabs={tabStrip(true)} other={other} left={pair.left} ratio={pair.ratio}
+          <EditorPair monaco={monaco} tabs={tabStrip()} otherTabs={tabStrip(true)} other={other} left={pair.left} ratio={pair.ratio}
             options={options} view={position.readOther(otherKey, other.source.length)}
             remember={view => position.rememberOther(otherKey, view)}
             resize={ratio => dispatch({type:"project-layout", layout:{split:{...pair,ratio}}})}

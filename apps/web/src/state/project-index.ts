@@ -3,6 +3,7 @@ import type { ProjectFile, ProjectInfo } from "./project-workspace";
 import type { AgentAttachment } from "./agent-attachments";
 
 export type SourceDoc = {
+  document?: boolean;
   id: string;
   name: string;
   path?: string;

@@ -10,14 +10,14 @@ export function usePreference(
   const initial = useMemo(() => {
     try {
       const saved = localStorage.getItem(name) ?? (project ? localStorage.getItem(key) : null);
-      return saved === null ? fallback : saved === on;
+      return saved === null ? undefined : saved === on;
     } catch {
-      return fallback;
+      return undefined;
     }
-  }, [name, key, project, fallback, on]);
+  }, [name, key, project, on]);
   const [values, set] = useState<Record<string, boolean>>({});
   return [
-    values[name] ?? initial,
+    values[name] ?? initial ?? fallback,
     (next: boolean) => {
       set(previous => ({ ...previous, [name]: next }));
       try {
@@ -26,5 +26,6 @@ export function usePreference(
         /* Session only */
       }
     },
+    values[name] !== undefined || initial !== undefined,
   ] as const;
 }

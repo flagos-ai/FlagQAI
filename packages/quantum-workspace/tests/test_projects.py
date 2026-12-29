@@ -202,6 +202,31 @@ class ProjectTests(PythonRunCase):
         self.assertEqual(len(page['folders']),256)
         self.assertTrue(page['truncated'])
 
+    def test_document_actions_preserve_scope_revisions_and_snapshots(self):
+        project = self.projects
+        key = self.identity
+        original = project.tree(key)['snapshot_hash']
+        body = '量子' * 10000
+        doc = project.create_document(key, 'view.ts', body)
+        with self.assertRaises(ProjectConflict):
+            project.create_document(key, 'view.ts', '')
+        for path in ('secret.fqx', '../bad.js', '.env', 'x.sh', 'main.py'):
+            with self.assertRaises(ValueError):
+                project.create_document(key, path, '')
+        def apply(action, path, **kw):
+            return project.file_action(key, dict(action=action, path=path,
+                expected_revision=doc['revision'], **kw))
+        self.assertEqual(project.tree(key)['documents'][0]['revision'], doc['revision'])
+        self.assertEqual(apply('move','view.ts',target='src/new.ts')['file']['source'],body)
+        receipt=apply('trash','src/new.ts')
+        restored=apply('restore','src/new.ts',token=receipt['token'])
+        self.assertEqual(restored['file']['source'],body)
+        self.assertEqual(project.tree(key)['snapshot_hash'],original)
+        project.write(key,'src/new.ts','changed',doc['revision'],document=True)
+        with self.assertRaises(ProjectConflict):
+            apply('trash','src/new.ts')
+        self.assertEqual(project.read(key,'src/new.ts',document=True)['source'],'changed')
+
     def test_reversible_file_actions_require_current_revision_and_free_destination(self):
         file = self.file('main.py', 'print(7)')
         self.file('occupied.py', 'keep')

@@ -2,12 +2,14 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { EditorPosition } from "../state/workspace-continuity";
 import { codeTokens, codeTokenLines } from "../state/code-tokens";
 import { fonts, type EditorOptions } from "../state/editor-assist";
+import {MonacoSource,type EditorHandle} from "./MonacoSource";
 import { Separator } from "./Separator";
 import { CloseButton } from "./CloseButton";
 import { useLocale } from "./Locale";
 
-export function EditorPair({ children, tabs, otherTabs, other, left, ratio, options, resize,
+export function EditorPair({ monaco, children, tabs, otherTabs, other, left, ratio, options, resize,
   close, activate, view, remember }: {
+  monaco:boolean;
   children: React.ReactNode;
   tabs: React.ReactNode;
   otherTabs: React.ReactNode;
@@ -26,19 +28,23 @@ export function EditorPair({ children, tabs, otherTabs, other, left, ratio, opti
   const field = useRef<HTMLTextAreaElement>(null);
   const [width, setWidth] = useState(800);
   const [scroll, setScroll] = useState(view);
-  const rows = useMemo(() => codeTokenLines(codeTokens(other.source,
-    other.language === "python" ? "python" : "qasm")), [other.source, other.language]);
+  const handle=useRef<EditorHandle|null>(null);
+  const [failed,fallback]=useState(false);
+  const advanced=monaco&&!failed;
+  const rows = useMemo(() => advanced?[]:codeTokenLines(codeTokens(other.source,
+    other.language === "python" ? "python" : "qasm")), [other.source, other.language,advanced]);
   useLayoutEffect(() => {
     const observer = new ResizeObserver(([entry]) => setWidth(Math.max(1, entry.contentRect.width - 6)));
     observer.observe(host.current!);
     return () => observer.disconnect();
   }, []);
   useLayoutEffect(() => {
+    if(advanced) return;
     const el = field.current!;
     el.setSelectionRange(view.start, view.end, view.direction);
     el.scrollTo(view.left, view.top);
     setScroll(view);
-  }, [other.id, left]);
+  }, [other.id, left,advanced]);
   const position = (el: HTMLTextAreaElement): EditorPosition => ({
     start: el.selectionStart, end: el.selectionEnd, direction: el.selectionDirection,
     top: el.scrollTop, left: el.scrollLeft,
@@ -59,6 +65,11 @@ export function EditorPair({ children, tabs, otherTabs, other, left, ratio, opti
           {otherTabs}
           {!left && join}
         </div>
+        {advanced ? <MonacoSource key={other.id} passive readOnly reviewing
+          options={options} source={other.source} language={other.language==="python"?"python":"qasm"}
+          handle={handle} activate={activate} position={{read:()=>view,remember}}
+          changed={[]} issues={[]} symbols={[]} select={()=>{}} change={()=>{}}
+          save={()=>{}} askTab={async()=>""} fallback={()=>fallback(true)}/> :
         <div className="fq-editor" style={{fontSize: options.size || undefined,
           fontFamily: fonts[options.font], lineHeight: options.height + "px",
           "--fq-indent": options.indent} as React.CSSProperties}>
@@ -82,7 +93,7 @@ export function EditorPair({ children, tabs, otherTabs, other, left, ratio, opti
             onMouseUp={e => { if (e.button === 0) activate(position(e.currentTarget)); }}
             onClick={e => { if (!e.detail) activate(position(e.currentTarget)); }}
           />
-        </div>
+        </div>}
       </div>
     </div>
   );

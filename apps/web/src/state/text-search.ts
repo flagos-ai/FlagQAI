@@ -84,6 +84,7 @@ export function substitute(
   value: string,
   regex: boolean,
 ) {
+  const max = doc.document ? 2 * 1024 * 1024 : 32768;
   let result = "",
     pos = 0;
   for (const hit of hits) {
@@ -105,11 +106,11 @@ export function substitute(
           return raw;
         })
       : value;
-    if (result.length > 32768) throw Error(doc.path ?? doc.name);
+    if (result.length > max) throw Error(doc.path ?? doc.name);
     pos = hit.end;
   }
   result += doc.source.slice(pos);
-  if (new TextEncoder().encode(result).length > 32768)
+  if (new TextEncoder().encode(result).length > max)
     throw Error(doc.path ?? doc.name);
   return { ...doc, after: result };
 }

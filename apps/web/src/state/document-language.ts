@@ -17,6 +17,9 @@ const languages: Record<string, [string, string]> = {
   cpp: ["cpp", "C++"],
   hpp: ["cpp", "C++"],
 };
+export function isTextDocument(path: string) {
+  return !!documentLanguage(path) && !/\.(py|qasm)$/i.test(path);
+}
 export function documentLanguage(path: string) {
   const suffix = path.split(".").at(-1)?.toLowerCase() ?? "";
   return Object.hasOwn(languages, suffix) ? languages[suffix] : undefined;

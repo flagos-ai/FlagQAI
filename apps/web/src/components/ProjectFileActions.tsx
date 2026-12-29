@@ -83,7 +83,7 @@ export function ProjectFileActions({
   const destinations = pending?.map((item) => destinationFor(item.path)) ?? [];
   const collision = destinations.find((path, index) =>
     destinations.indexOf(path) !== index ||
-    project.files?.some((file) => file.path === path && pending?.[index].path !== path),
+    [...(project.files ?? []), ...(project.documents ?? [])].some((file) => file.path === path && pending?.[index].path !== path),
   );
   const invalid = destinations.map((path) => pathIssue(path, true)).find(Boolean);
   const issue = batch
@@ -96,7 +96,7 @@ export function ProjectFileActions({
         (target.slice(target.lastIndexOf(".")).toLowerCase() !==
         entry.path.slice(entry.path.lastIndexOf(".")).toLowerCase()
           ? t("Keep the file extension.", "请保留原扩展名。")
-          : project.files?.some((f) => f.path === target)
+          : [...(project.files ?? []), ...(project.documents ?? [])].some((f) => f.path === target)
             ? t("A file already exists here.", "目标位置已有同名文件。")
             : "")
       : "";

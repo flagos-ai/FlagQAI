@@ -360,7 +360,7 @@ export function ProjectExplorer({
   const fileError = !file || file.endsWith("/")
     ? undefined
     : pathHint(pathIssue(file, !directory), cn) ||
-      (file === "." || project?.folders?.includes(file) || project?.files?.some((item) => item.path === file)
+      (file === "." || project?.folders?.includes(file) || project?.files?.some((item) => item.path === file) || project?.documents?.some(item => item.path === file)
         ? cn
           ? "已有同名文件，请打开它或更改名称。"
           : "This file already exists. Open it or choose another name."
@@ -567,11 +567,7 @@ export function ProjectExplorer({
             <button
               aria-label={cn ? "新建文件" : "New file"}
               ref={newFileButton}
-              title={
-                cn
-                  ? "新建 Python 或 OpenQASM 文件"
-                  : "New Python or OpenQASM file"
-              }
+              title={cn ? "新建文件" : "New file"}
               aria-expanded={creating && !directory}
               onClick={() => creating && !directory ? setCreating(false) : beginCreate("", false)}
             >
