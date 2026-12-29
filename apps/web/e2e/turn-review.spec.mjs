@@ -266,6 +266,9 @@ for (const scenario of ["dsh", "codex", "missing checkpoint", "restored checkpoi
       await input.fill("Optimize solve_qaoa");
       await button("Fix & test").click();
       const task = page.getByRole("dialog", { name: "Project task" });
+      // Agent discovery is asynchronous; choose the backend under test instead
+      // of depending on which Agent happened to become the active default.
+      await task.getByLabel("Task Agent").selectOption(backendId);
       await expect(task.getByLabel("Verification")).toHaveValue("tests");
       await expect(task.getByLabel("Task Agent")).toHaveValue(backendId);
       await expect(
