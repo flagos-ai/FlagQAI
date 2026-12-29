@@ -34,13 +34,8 @@ test("source editor presentation preserves drafts, geometry and manual output si
         exact: true,
       }),
     ).toBeVisible();
-    for (const viewport of [
-      { width: 1920, height: 1000 },
-      { width: 1440, height: 900 },
-      { width: 1000, height: 800 },
-    ]) {
-      await page.setViewportSize(viewport);
-      const geometry = await panel.evaluate((element) => {
+    const readGeometry = () =>
+      panel.evaluate((element) => {
         const box = (selector) =>
           element.querySelector(selector).getBoundingClientRect();
         const toolbar = box(".fq-model-toolbar");
@@ -77,7 +72,26 @@ test("source editor presentation preserves drafts, geometry and manual output si
           layers,
         };
       });
-      expect(geometry.overflow).toBe(false);
+    for (const viewport of [
+      { width: 1920, height: 1000 },
+      { width: 1440, height: 900 },
+      { width: 1000, height: 800 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+        await new Promise((resolve) =>
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => resolve(undefined)),
+          ),
+        );
+      });
+      let geometry;
+      await expect
+        .poll(async () => (geometry = await readGeometry()).overflow, {
+          timeout: 5000,
+        })
+        .toBe(false);
       expect(geometry.statusBelowEditor).toBe(true);
       expect(geometry.layers[0]).toEqual(geometry.layers[1]);
       if (viewport.width === 1920) {
