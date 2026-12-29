@@ -1,4 +1,12 @@
 import { test, expect } from "@playwright/test";
+// Project task status is a read-only POST. Count every other non-GET as a write.
+function isTaskStatus(route) {
+  const request = route.request();
+  return request.method() === "POST" &&
+    request.url().endsWith("/task") &&
+    request.postDataJSON()?.action === "status";
+}
+
 const id = "a".repeat(32),
   path = "lib.py";
 const project = {
@@ -28,6 +36,7 @@ test("F12 opens project source and rename reviews draft edits without touching d
     project,
   );
   await page.route("**/api/projects/" + id + "**", (r) => {
+    if (isTaskStatus(r)) return r.fulfill({ json: { task: null } });
     if (r.request().method() !== "GET") saves++;
     return r.fulfill({
       json: r.request().url().includes("/file?")
@@ -270,6 +279,7 @@ test("Next edit opens an imported call without saving either file",async({page})
  await page.addInitScript(project=>localStorage.setItem("fq-react-workspace-v1",JSON.stringify({name:"scratch",source:"",language:"python",project})),info);
  let writes=0;
  await page.route("**/api/projects/"+id+"**",r=>{
+ if (isTaskStatus(r)) return r.fulfill({ json: { task: null } });
  if(r.request().method()!=="GET")writes++;
  const path=new URL(r.request().url()).searchParams.get("path");
  return r.fulfill({json:path?{id:"project:"+id+":"+path,project:{id,path},path,workspace_path:"demo/"+path,source:files[path],revision:"b".repeat(64)}:info});
@@ -292,6 +302,7 @@ test("Next edit predicts a keyword rename without saving either file",async({pag
  await page.addInitScript(project=>localStorage.setItem("fq-react-workspace-v1",JSON.stringify({name:"scratch",source:"",language:"python",project})),info);
  let writes=0;
  await page.route("**/api/projects/"+id+"**",r=>{
+ if (isTaskStatus(r)) return r.fulfill({ json: { task: null } });
  if(r.request().method()!=="GET")writes++;
  const path=new URL(r.request().url()).searchParams.get("path");
  return r.fulfill({json:path?{id:"project:"+id+":"+path,project:{id,path},path,workspace_path:"demo/"+path,source:files[path],revision:"b".repeat(64)}:info});
@@ -401,6 +412,7 @@ test("project language service follows drafts for completion, navigation and imp
     JSON.stringify({ name: "scratch", source: "", language: "python", project })), info);
   let writes = 0;
   await page.route("**/api/projects/" + id + "**", (route) => {
+    if (isTaskStatus(route)) return route.fulfill({ json: { task: null } });
     if (route.request().method() !== "GET") writes++;
     const path = new URL(route.request().url()).searchParams.get("path");
     return route.fulfill({ json: path ? { id: "project:" + id + ":" + path, project: { id, path },
@@ -469,6 +481,7 @@ test("project symbol references and rename exclude unrelated definitions", async
     JSON.stringify({ name: "scratch", source: "", language: "python", project })), info);
   let writes = 0;
   await page.route("**/api/projects/" + id + "**", (route) => {
+    if (isTaskStatus(route)) return route.fulfill({ json: { task: null } });
     if (route.request().method() !== "GET") writes++;
     const path = new URL(route.request().url()).searchParams.get("path");
     return route.fulfill({ json: path ? { id: "project:" + id + ":" + path, project: { id, path },
