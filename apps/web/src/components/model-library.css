@@ -38,7 +38,7 @@
       justify-content: center;
       align-items: center;
       height: 32px;
-      border-radius: 7px;
+      border-radius: var(--control-radius);
       font-size: 12px;
       font-weight: 500;
       gap: 5px;
@@ -72,7 +72,7 @@
     }
     & input {
       border: 1px solid var(--rule);
-      border-radius: 7px;
+      border-radius: var(--control-radius);
       background: var(--paper);
       padding: 0 27px 0 30px;
       font-size: 12px;
@@ -95,14 +95,14 @@
     gap: 2px;
     padding: 3px;
     border: none;
-    border-radius: 8px;
+    border-radius: var(--control-radius);
     background: color-mix(in srgb, var(--rule) 65%, var(--wash));
     & button {
       height: 26px;
       background: transparent;
       color: var(--quiet);
       border: 0;
-      border-radius: 6px;
+      border-radius: var(--control-radius);
       font-size: 12px;
       padding: 0 2px;
       &[aria-pressed="true"] {
@@ -184,7 +184,7 @@
     }
     & .fq-code-example {
       border: 1px solid var(--rule);
-      border-radius: 8px;
+      border-radius: var(--control-radius);
       overflow: hidden;
       background: var(--paper);
       min-width: 0;
@@ -226,7 +226,7 @@
       align-items: center;
       background: var(--paper);
       border: 1px solid var(--rule);
-      border-radius: 9px;
+      border-radius: var(--control-radius);
       color: var(--ink);
       font-size: 12px;
       line-height: 1.4;
@@ -253,7 +253,7 @@
     place-items: center;
     width: 32px;
     height: 32px;
-    border-radius: 7px;
+    border-radius: var(--control-radius);
     color: var(--mark);
     background: var(--tint);
   }
@@ -280,7 +280,7 @@
       padding: 9px;
       resize: vertical;
       border: 1px solid var(--rule);
-      border-radius: 7px;
+      border-radius: var(--control-radius);
       background: var(--paper);
       box-shadow: none;
     }
@@ -351,7 +351,7 @@
     min-height: 31px;
     padding: 5px;
     gap: 7px;
-    border-radius: 6px;
+    border-radius: var(--control-radius);
     font-size: 12px;
     color: var(--ink);
     & svg {
@@ -387,7 +387,7 @@
       width: 24px;
       height: 24px;
       padding: 4px;
-      border-radius: 6px;
+      border-radius: var(--control-radius);
       color: var(--mark);
       background: var(--tint);
     }
@@ -435,7 +435,7 @@
   max-height: 156px;
   overflow: auto;
   border: 1px solid var(--rule);
-  border-radius: 6px;
+  border-radius: var(--control-radius);
   background: var(--paper);
   & button {
     width: 100%;

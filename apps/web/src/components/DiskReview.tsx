@@ -22,6 +22,7 @@ function FileReview({
   choices: Choices;
   setChoices: (next: Choices) => void;
 }) {
+  const { chinese: cn } = useLocale();
   const [version, setVersion] = useState("");
   const diff = useMemo(
     () => reviewBlocks(file.before ?? "", file.after ?? ""),
@@ -39,11 +40,11 @@ function FileReview({
           <strong title={file.path}>{file.path}</strong>
           {!!history.length && (
             <select
-              aria-label="Version history"
+              aria-label={cn ? "版本历史" : "Version history"}
               value={version}
               onChange={(e) => setVersion(e.target.value)}
             >
-              <option value="">Current · {file.revision.slice(0, 8)}</option>
+              <option value="">{cn ? "当前版本" : "Current"} · {file.revision.slice(0, 8)}</option>
               {history.map((v) => (
                 <option key={v.revision} value={v.revision}>
                   {new Date(v.stamp).toLocaleString()} · {v.revision.slice(0, 8)}
@@ -58,15 +59,15 @@ function FileReview({
           <CodeDiff
             before={file.after ?? ""}
             after={past.source}
-            beforeLabel="On disk"
-            afterLabel="Restore preview"
+            beforeLabel={cn ? "磁盘版本" : "On disk"}
+            afterLabel={cn ? "恢复预览" : "Restore preview"}
             language={file.path.endsWith(".py") ? "python" : "qasm"}
           />
         ) : pending(file) ? (
           <ChangeBlocks diff={diff} choices={choices} setChoices={setChoices} />
         ) : (
           <div className="dr-empty">
-            <strong>No pending edits</strong>
+            <strong>{cn ? "暂无待处理的更改" : "No pending edits"}</strong>
           </div>
         )}
       </section>
@@ -75,31 +76,31 @@ function FileReview({
           {past ? (
             <>
               <button
-                title="Replaces the disk file and keeps your local draft"
+                title={cn ? "替换磁盘文件并保留本地草稿" : "Replaces the disk file and keeps your local draft"}
                 disabled={jobs.busy}
                 onClick={() =>
                   void jobs.apply([file], { restore: past.revision })
                 }
               >
-                Restore version
+                {cn ? "恢复此版本" : "Restore version"}
               </button>
             </>
           ) : (
             <>
               <span>
-                {decided}/{diff.blocks.length} decided
+                {decided}/{diff.blocks.length} {cn ? "已处理" : "decided"}
               </span>
               <button
                 disabled={jobs.busy}
                 onClick={() => void jobs.apply([file], { decision: "reject" })}
               >
-                Reject file
+                {cn ? "拒绝文件更改" : "Reject file"}
               </button>
               <button
                 disabled={jobs.busy}
                 onClick={() => void jobs.apply([file], { decision: "accept" })}
               >
-                Accept file
+                {cn ? "接受文件更改" : "Accept file"}
               </button>
               <button
                 disabled={!complete || jobs.busy}
@@ -110,7 +111,7 @@ function FileReview({
                   })
                 }
               >
-                Apply choices
+                {cn ? "应用选择" : "Apply choices"}
               </button>
             </>
           )}
@@ -140,7 +141,7 @@ export function DiskReview({ jobs, onAgentTurn }: {
   const [confirm, setConfirm] = useState("");
   const batch = jobs.changes.map((t) => t.id + ":" + t.generation).join("|");
   return (
-    <section className="fq-disk-review" aria-label="Review disk changes">
+    <section className="fq-disk-review" aria-label={cn ? "查看磁盘更改" : "Review disk changes"}>
       <header>
         <h2>{tr("Changes")}</h2>
         {onAgentTurn && (
@@ -158,7 +159,9 @@ export function DiskReview({ jobs, onAgentTurn }: {
                 else setConfirm(batch);
               }}
             >
-              {confirm === batch ? "Confirm reject all" : "Reject all"}
+              {confirm === batch
+                ? (cn ? "确认全部拒绝" : "Confirm reject all")
+                : (cn ? "全部拒绝" : "Reject all")}
             </button>
             <button
               disabled={jobs.busy}
@@ -166,39 +169,39 @@ export function DiskReview({ jobs, onAgentTurn }: {
                 void jobs.apply(jobs.changes, { decision: "accept" })
               }
             >
-              Accept all
+              {cn ? "全部接受" : "Accept all"}
             </button>
           </>
         )}
-        <CloseButton label="Close file review" onClick={jobs.close} />
+        <CloseButton label={cn ? "关闭文件审查" : "Close file review"} onClick={jobs.close} />
       </header>
       {(jobs.error || jobs.notice) && (
         <div className="dr-alert" role={jobs.error ? "alert" : "status"}>
           {jobs.error || jobs.notice}
         </div>
       )}
-      <div className="dr-grid">
-        <aside>
-          {files.map(
-            (x) => (
-              <button
-                key={x.id}
-                title={x.path}
-                aria-current={f?.id === x.id}
-                onClick={() => jobs.select(x.id)}
-              >
-                {pending(x) && <span>●</span>}
-                <bdi>{duplicates.has(basename(x.path)) ? x.path : basename(x.path)}</bdi>
-                {selections[x.id + ":" + x.generation] &&
-                  " · " +
-                    Object.keys(selections[x.id + ":" + x.generation]).length +
-                    " chosen"}
-              </button>
-            ),
-          )}
-        </aside>
-        <div className="dr-detail">
-          {f ? (
+      {f ? (
+        <div className="dr-grid">
+          <aside>
+            {files.map(
+              (x) => (
+                <button
+                  key={x.id}
+                  title={x.path}
+                  aria-current={f?.id === x.id}
+                  onClick={() => jobs.select(x.id)}
+                >
+                  {pending(x) && <span>●</span>}
+                  <bdi>{duplicates.has(basename(x.path)) ? x.path : basename(x.path)}</bdi>
+                  {selections[x.id + ":" + x.generation] &&
+                    " · " +
+                      Object.keys(selections[x.id + ":" + x.generation]).length +
+                      (cn ? " 项已选" : " chosen")}
+                </button>
+              ),
+            )}
+          </aside>
+          <div className="dr-detail">
             <FileReview
               key={key}
               file={f}
@@ -208,11 +211,13 @@ export function DiskReview({ jobs, onAgentTurn }: {
                 remember((prev) => ({ ...prev, [key]: next }))
               }
             />
-          ) : (
-            <p className="dr-empty">No tracked source files.</p>
-          )}
+          </div>
         </div>
-      </div>
+      ) : !jobs.error && (
+        <div className="fq-empty fq-workspace-empty">
+          <h3>{cn ? "暂无跟踪的源文件" : "No tracked source files"}</h3>
+        </div>
+      )}
     </section>
   );
 }

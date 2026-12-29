@@ -111,7 +111,7 @@ for name, circuit in (
 
   const source = "print('new Agent model')\n";
   await agentAction("model.create", {
-    name: "Comparison follow model",
+    name: "Bell shots and Z X basis comparison",
     source,
     language: "python",
   });
@@ -121,7 +121,7 @@ for name, circuit in (
   await page.getByRole("button", { name: "Run configuration", exact: true }).click();
   await expect.poll(() => context?.page).toBe("execution");
   const next = await agentAction("python.run", {
-    name: "Follow from Execution",
+    name: "Bell shots and Z X basis comparison",
     source,
   });
   await expect(page).toHaveURL(/#model$/);
@@ -130,6 +130,11 @@ for name, circuit in (
   );
   await expect(composer).toHaveValue("Do not send this draft");
 
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.getByRole("status", { name: "Python run status" })).toHaveText("Completed");
+  const bar = await page.locator(".fq-model-center > .fq-editor-status").boundingBox();
+  expect(bar.height).toBeLessThanOrEqual(32);
+  await expect(page.getByRole("button", { name: "Return to draft" })).toBeInViewport();
   await page.getByRole("button", { name: "Jobs", exact: true }).click();
   await expect(comparison).toBeVisible();
   await page.getByRole("button", { name: "Editor", exact: true }).click();
@@ -157,7 +162,7 @@ for name, circuit in (
     .getByRole("button", { name: "Show model library", exact: true })
     .click();
   await page
-    .getByRole("button", { name: /Draft · Comparison follow model/ })
+    .getByRole("button", { name: /Draft · Bell shots and Z X basis comparison/ })
     .click();
   await expect(editor).toHaveValue(edited);
 });

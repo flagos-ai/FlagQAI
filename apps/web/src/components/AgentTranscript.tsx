@@ -318,13 +318,17 @@ export function AgentTranscript({
   deliveryReady: boolean;
   onPrepare: (prompt: string) => void;
 }) {
-  const { t: tr } = useLocale();
+  const { t: tr, chinese } = useLocale();
   const turns = progressTurns(agent.view, roster);
+  const activeTurn = turns.find((turn) => turn.active && turn.work.some(row => row.kind !== "subagent"));
   const runStatus = agentRunStatus(agent);
   const startedAt =
     agent.phase === "connected" && agent.view.projected && agent.view.working
       ? agent.view.activeTiming?.startedAt
       : undefined;
+  const timer = startedAt !== undefined && Number.isFinite(startedAt) && startedAt > 0
+    ? <AgentElapsedTime startedAt={startedAt} />
+    : null;
   const activity =
     runStatus === "Working" ? currentTurnActivity(turns.at(-1)) : "";
   const researchTurns = researchTurnsFromProgress(turns, bridge.actions);
@@ -491,7 +495,7 @@ export function AgentTranscript({
       {questionText && (
         <button
           className="fq-agent-pinned-question"
-          aria-label="Jump to question"
+          aria-label={tr("Jump to question")}
           title={questionText}
           onClick={() => {
             const node = viewport.current,
@@ -507,7 +511,6 @@ export function AgentTranscript({
             target.focus({ preventScroll: true });
           }}
         >
-          <span className="fq-agent-question-label">Question</span>
           <span className="fq-agent-question-preview">{questionText}</span>
           <span aria-hidden="true">↑</span>
         </button>
@@ -576,12 +579,13 @@ export function AgentTranscript({
             const question = turn.visible.filter((row) => row.kind === "user");
             const remaining = turn.visible.filter((row) => row.kind !== "user");
             const duration = workDuration(turn.durationMs);
+            const task = progress?.todos?.find((item) => item.status === "in_progress")?.content;
             const liveSummary = liveActivitySummary(
               turn.rows,
               turn.active ? runStatus : "Running subagents",
-              progress?.todos?.find((item) => item.status === "in_progress")
-                ?.content,
+              task,
             );
+            const preview = tools.length ? task : liveSummary.detail;
             const actions = bridge.actions.filter(
               (action) =>
                 action.origin !== "ui" &&
@@ -642,8 +646,7 @@ export function AgentTranscript({
                   researchTurns={researchTurns}
                 />
                 {live && progressPanel}
-                {(live ||
-                  workRows.length > 0 ||
+                {(workRows.length > 0 ||
                   (!live && (hasProgress || actions.length > 0))) && (
                   <details
                     className={
@@ -687,50 +690,46 @@ export function AgentTranscript({
                     >
                       {live ? (
                         <span className="fq-live-activity-summary">
-                          <strong>{liveSummary.label}</strong>
-                          {tools.length > 0 && (
-                            <span
-                              className="fq-tool-strip"
-                              aria-label="Recent tools"
-                            >
-                              {tools.map((tool) => (
+                          <strong role="status">{tr(liveSummary.label)}</strong>
+                          {(tools.length > 0 || preview) && (
+                            <span className="fq-live-activity-preview" aria-label="Current activity">
+                              {tools.length > 0 && (
                                 <span
-                                  className="fq-tool-step"
-                                  key={tool.id}
-                                  data-state={tool.state}
+                                  className="fq-tool-strip"
+                                  aria-label="Recent tools"
                                 >
-                                  <span>{tool.label}</span>
-                                  <code title={tool.target}>{tool.target}</code>
-                                  <span>{tool.state}</span>
+                                  {tools.map((tool) => (
+                                    <span
+                                      className="fq-tool-step"
+                                      key={tool.id}
+                                      data-state={tool.state}
+                                    >
+                                      <span>{tool.label}</span>
+                                      <code title={tool.target}>{tool.target}</code>
+                                      <span>{tool.state}</span>
+                                    </span>
+                                  ))}
                                 </span>
-                              ))}
-                            </span>
-                          )}
-                          {liveSummary.detail && (
-                            <span
-                              className="fq-live-activity-preview"
-                              aria-label="Current activity"
-                            >
-                              {tools.length
-                                ? progress?.todos?.find(
-                                    (item) => item.status === "in_progress",
-                                  )?.content || "Expand for commands and output"
-                                : liveSummary.detail}
+                              )}
+                              {preview && <span className="fq-activity-detail">{preview}</span>}
                             </span>
                           )}
                         </span>
                       ) : (
                         <span>
-                          {"Worked" + (duration ? " for " + duration : "")}
+                          {chinese ? (duration ? "用时 " + duration : "工作记录")
+                            : "Worked" + (duration ? " for " + duration : "")}
                         </span>
                       )}
-                      <span className="fq-agent-work-count">
-                        {turn.toolCount > 0
-                          ? `${turn.toolCount} tool ${turn.toolCount === 1 ? "call" : "calls"}`
-                          : hasProgress || actions.length > 0
-                            ? "Task activity"
-                            : "Thought"}
-                      </span>
+                      {turn === activeTurn ? timer : (
+                        <span className="fq-agent-work-count">
+                          {turn.toolCount > 0
+                            ? chinese ? `${turn.toolCount} 次工具调用` : `${turn.toolCount} tool ${turn.toolCount === 1 ? "call" : "calls"}`
+                            : hasProgress || actions.length > 0
+                              ? tr("Task activity")
+                              : tr("Thought")}
+                        </span>
+                      )}
                       {!live &&
                         turn.outcome &&
                         turn.outcome !== "completed" && (
@@ -746,11 +745,6 @@ export function AgentTranscript({
                     </summary>
                     <div className="fq-agent-work-body">
                       {!live && progressPanel}
-                      {live && !workRows.length && (
-                        <p className="fq-live-activity-empty">
-                          No tool activity reported yet.
-                        </p>
-                      )}
                       <ToolTimeline rows={workRows} renderRow={renderRow} />
                       {!live && workspaceActivity}
                     </div>
@@ -867,24 +861,24 @@ export function AgentTranscript({
               agent={agent}
             />
           ))}
-          {(agent.view.working ||
+          {!activeTurn && (agent.view.working ||
             Object.keys(agent.view.permissions).length > 0 ||
             Object.keys(agent.view.questions).length > 0) && (
-            <div className="fq-agent-live">
+            <div className="fq-agent-live fq-agent-work-live">
               <div className="fq-agent-live-status" role="status">
                 <span aria-hidden="true" className="fq-activity-marker active">
                   ◌
                 </span>{" "}
-                <span>{runStatus}</span>
-                {activity && (
-                  <span className="fq-agent-live-activity" title={activity}>
-                    · {activity}
-                  </span>
-                )}
+                <span className="fq-live-activity-summary">
+                  <strong>{tr(runStatus)}</strong>
+                  {activity && (
+                    <span className="fq-live-activity-preview fq-activity-detail" title={activity}>
+                      {activity}
+                    </span>
+                  )}
+                </span>
               </div>
-              {startedAt !== undefined &&
-                Number.isFinite(startedAt) &&
-                startedAt > 0 && <AgentElapsedTime startedAt={startedAt} />}
+              {timer}
             </div>
           )}
           {stopNotice && (
@@ -898,7 +892,7 @@ export function AgentTranscript({
         <button
           className="fq-agent-jump-latest"
           aria-label="Jump to latest output"
-          title={unreadReply ? "New reply" : "Latest output"}
+          title={tr(unreadReply ? "New reply" : "Latest output")}
           aria-description={unreadReply ? "New reply available" : undefined}
           data-unread={unreadReply || undefined}
           onClick={() => {

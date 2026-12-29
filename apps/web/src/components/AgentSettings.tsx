@@ -38,16 +38,12 @@ export function AgentSettings({
   };
   const { t: tr } = useLocale();
   const initialHeading = useRef<HTMLHeadingElement>(null);
-  const [collapsed, setCollapsed] = useState(false);
   const locked =
     agent.busy ||
     agent.sending ||
     agent.view.working ||
     !!Object.keys(agent.view.permissions).length ||
     !!Object.keys(agent.view.questions).length;
-  const backends = agent.backends.length
-    ? agent.backends
-    : [{ id: "dsh", label: "DSH" }];
   return (
     <Modal
       initialFocus={initialHeading}
@@ -56,87 +52,15 @@ export function AgentSettings({
       onClose={closeSettings}
       layout="flush"
     >
-      <div className="fq-agent-settings-layout" data-collapsed={collapsed}>
-        <aside className="fq-agent-settings-sidebar">
-          <div className="fq-settings-brand">
-            <img src="/assets/flagqai-agent.svg" alt="" />
-            <h2>FlagQAI</h2>
-            <button
-              type="button"
-              className="fq-settings-icon fq-settings-collapse"
-              aria-label={
-                collapsed ? "Expand Agent sidebar" : "Collapse Agent sidebar"
-              }
-              aria-expanded={!collapsed}
-              onClick={() => setCollapsed(!collapsed)}
-            >
-              <UIIcon name="collapse" size={17} />
-            </button>
-          </div>
-          <nav className="fq-agent-backend-list" aria-label="Agent backends">
-            {backends.map((backend) => {
-              const identity = agentIdentities[backend.id];
-              const label = identity?.label || backend.label || backend.id;
-              return (
-                <button
-                  key={backend.id}
-                  type="button"
-                  aria-label={label}
-                  title={label}
-                  aria-pressed={agent.backend === backend.id}
-                  disabled={locked}
-                  onClick={() => agent.setBackend(backend.id)}
-                >
-                  <span className="fq-agent-backend-logo" aria-hidden="true">
-                    {identity ? (
-                      <img src={identity.logo} alt="" />
-                    ) : (
-                      label.slice(0, 1)
-                    )}
-                  </span>
-                  <span className="fq-agent-backend-name">
-                    {label}
-                    {agent.session?.backendId === backend.id && (
-                      <small>{tr("Current chat")}</small>
-                    )}
-                  </span>
-                </button>
-              );
-            })}
-          </nav>
-          <div className="fq-settings-links">
-            <button
-              type="button"
-              onClick={onHistory}
-              aria-label={tr("Chat history")}
-              title={tr("Chat history")}
-            >
-              <UIIcon name="clock" size={17} />
-              <span>{tr("Chat history")}</span>
-            </button>
-          </div>
-          <div className="fq-settings-appearance">
-            <button
-              type="button"
-              onClick={closeSettings}
-              aria-label={tr("Back to workspace")}
-              title={tr("Back to workspace")}
-            >
-              <UIIcon name="workspace" size={16} />
-              <span>{tr("Workspace")}</span>
-            </button>
-            <ThemeButton showLabel />
-          </div>
-        </aside>
-        <AgentSettingsForBackend
-          initialHeading={initialHeading}
-          key={agent.backend}
-          agent={agent}
-          initialTab={initialTab}
-          locked={locked}
-          onClose={closeSettings}
-        />
-      </div>
+      <AgentSettingsForBackend
+        initialHeading={initialHeading}
+        key={agent.backend}
+        agent={agent}
+        initialTab={initialTab}
+        locked={locked}
+        onClose={closeSettings}
+        onHistory={onHistory}
+      />
     </Modal>
   );
 }
@@ -212,7 +136,9 @@ function AgentSettingsForBackend({
   onClose,
   locked,
   initialHeading,
+  onHistory,
 }: AgentSettingsProps & {
+  onHistory: () => void;
   locked: boolean;
   initialHeading: React.RefObject<HTMLHeadingElement | null>;
 }) {
@@ -309,12 +235,17 @@ function AgentSettingsForBackend({
     setModelProvider(route);
     setTab("models");
   };
+  const refresh = () => {
+    void agent.refreshBackends();
+    void settings.load();
+  };
   return (
     <section className="fq-agent-settings-content" aria-label={heading}>
       <div className="fq-agent-settings-toolbar">
         <div className="fq-settings-heading">
           {providerEditor && (
             <button
+              className="fq-settings-icon"
               onClick={closeEditor}
               disabled={settings.busy}
               aria-label={tr("Back to providers")}
@@ -322,50 +253,44 @@ function AgentSettingsForBackend({
               <UIIcon name="arrow" className="fq-settings-back" />
             </button>
           )}
-          {!providerEditor && identity && (
-            <img
-              className="fq-settings-agent-logo"
-              src={identity.logo}
-              alt=""
-            />
-          )}
-          <div>
-            <h3 ref={initialHeading} tabIndex={-1}>
-              {providerEditor === "new"
-                ? tr("Add provider")
-                : providerEditor
-                  ? tr("Edit provider")
-                  : heading}
-            </h3>
-            {providerEditor && <small>{heading}</small>}
-          </div>
-          {!providerEditor && activeProvider && (
-            <span
-              className="fq-provider-indicator"
-              title={`${settings.activeProvider ? "Default provider" : "Current provider"} · ${providerName(activeProvider.route)}`}
-            >
-              {providerName(activeProvider.route)}
-            </span>
+          {providerEditor ? (
+            <h3 ref={initialHeading} tabIndex={-1}>{tr(providerEditor === "new" ? "Add provider" : "Edit provider")}</h3>
+          ) : agent.backends.length > 1 ? (
+            <nav className="fq-agent-backend-list" aria-label="Agent backends">
+              {agent.backends.map((item) => {
+                const brand = agentIdentities[item.id];
+                const label = brand?.label || item.label || item.id;
+                return (
+                  <button
+                    key={item.id}
+                    autoFocus={agent.backend === item.id}
+                    aria-label={label}
+                    title={label}
+                    aria-pressed={agent.backend === item.id}
+                    disabled={locked}
+                    onClick={() => agent.setBackend(item.id)}
+                  >
+                    {brand && <img src={brand.logo} alt="" />}
+                    <span>{label}</span>
+                    {agent.session?.backendId === item.id && <small>{tr("Current chat")}</small>}
+                  </button>
+                );
+              })}
+            </nav>
+          ) : (
+            <>
+              {identity && <img className="fq-settings-agent-logo" src={identity.logo} alt="" />}
+              <h3 ref={initialHeading} tabIndex={-1}>{heading}</h3>
+            </>
           )}
         </div>
         {!providerEditor && (
           <div className="fq-settings-actions">
-            {!showModels && (
-              <button
-                className="fq-add-provider"
-                disabled={locked || settings.busy || !providers?.available}
-                onClick={addProvider}
-              >
-                <UIIcon name="plus" size={19} />
-                {tr("Add provider")}
-              </button>
-            )}
             <button
               className="primary fq-start-chat"
               disabled={!canStart || locked || settings.busy}
               onClick={() => void startChat()}
             >
-              <UIIcon name="plus" size={17} />
               {tr("Start new chat")}
             </button>
             <ToolbarMenu
@@ -373,15 +298,13 @@ function AgentSettingsForBackend({
               className="fq-settings-menu"
               closeOnSelect
             >
-              <button
-                disabled={settings.busy}
-                onClick={() => {
-                  void agent.refreshBackends();
-                  void settings.load();
-                }}
-              >
-                {tr("Refresh")}
+              <button disabled={settings.busy} onClick={refresh}>
+                <UIIcon name="refresh" />{tr("Refresh")}
               </button>
+              <button onClick={onHistory}>
+                <UIIcon name="clock" />{tr("Chat history")}
+              </button>
+              <ThemeButton showLabel />
             </ToolbarMenu>
           </div>
         )}
@@ -398,24 +321,21 @@ function AgentSettingsForBackend({
               aria-pressed={!showModels}
               onClick={() => setTab("providers")}
             >
-              <UIIcon name="plug" size={16} />
               {tr("Providers")}
             </button>
             <button aria-pressed={showModels} onClick={() => openModels()}>
-              <UIIcon name="layers" size={16} />
               {tr("Models")}
             </button>
           </div>
-          {providers && (
-            <small className="fq-route-count">
-              {showModels
-                ? chinese
-                  ? `${filteredModels.length} 个模型`
-                  : `${filteredModels.length} models`
-                : chinese
-                  ? `${providers.configured.length} 个供应商`
-                  : `${providers.configured.length} providers`}
-            </small>
+          {!showModels && (
+            <button
+              className="fq-add-provider"
+              disabled={locked || settings.busy || !providers?.available}
+              onClick={addProvider}
+            >
+              <UIIcon name="plus" size={15} />
+              {tr("Add provider")}
+            </button>
           )}
         </div>
       )}
@@ -426,6 +346,9 @@ function AgentSettingsForBackend({
         {settings.error && (
           <p role="alert" className="fq-settings-error">
             {settings.error}
+            {!providers && !settings.busy && (
+              <button onClick={refresh}>{tr("Refresh")}</button>
+            )}
           </p>
         )}
         {settings.notice && <p role="status">{settings.notice}</p>}
@@ -541,15 +464,7 @@ function AgentSettingsForBackend({
                         <article
                           className="fq-provider-row"
                           key={provider.route}
-                          data-active={active}
                         >
-                          <span
-                            className="fq-provider-tile"
-                            data-protocol={provider.api}
-                            aria-hidden="true"
-                          >
-                            {name.slice(0, 2).toUpperCase()}
-                          </span>
                           <div className="fq-provider-details">
                             <div className="fq-provider-title">
                               <strong>{name}</strong>
@@ -567,31 +482,12 @@ function AgentSettingsForBackend({
                               )}
                             </div>
                             <div className="fq-route-detail">
-                              <span
-                                title={
-                                  provider.keyConfigured
-                                    ? chinese
-                                      ? "密钥已保存"
-                                      : "Key saved"
-                                    : chinese
-                                      ? "未保存密钥"
-                                      : "No stored key"
-                                }
-                              >
-                                <UIIcon
-                                  name={
-                                    provider.keyConfigured ? "check" : "info"
-                                  }
-                                  size={14}
-                                />
-                                {provider.keyConfigured
-                                  ? chinese
-                                    ? "密钥已保存"
-                                    : "Key saved"
-                                  : chinese
-                                    ? "未保存密钥"
-                                    : "No stored key"}
-                              </span>
+                              {!provider.keyConfigured && (
+                                <span className="fq-missing-key">
+                                  <UIIcon name="info" size={13} />
+                                  {chinese ? "未保存密钥" : "No stored key"}
+                                </span>
+                              )}
                               {provider.baseURL && (
                                 <small
                                   className="fq-provider-url"
@@ -638,11 +534,11 @@ function AgentSettingsForBackend({
                           <div className="fq-provider-actions">
                             {isDefault ? (
                               <span className="fq-provider-indicator">
-                                {tr("Default")}
+                                <UIIcon name="check" size={14} />{tr("Default")}
                               </span>
                             ) : (
                               <button
-                                className="fq-settings-icon fq-provider-activate"
+                                className="fq-provider-activate"
                                 aria-label={`Set ${name} as default provider`}
                                 title={chinese ? "设为默认" : "Set as default"}
                                 disabled={
@@ -657,7 +553,6 @@ function AgentSettingsForBackend({
                                   )
                                 }
                               >
-                                <UIIcon name="play" size={18} />
                                 <span>
                                   {chinese ? "设为默认" : "Set default"}
                                 </span>
@@ -682,7 +577,7 @@ function AgentSettingsForBackend({
                         </article>
                       );
                     })}
-                    {providers &&
+                    {providers && !settings.error &&
                       !providers.configured.length &&
                       !settings.busy && (
                         <div className="fq-provider-empty">
@@ -802,6 +697,7 @@ function AgentSettingsForBackend({
                           {tr("API key")}
                           <input
                             type="password"
+                            title={chinese ? "密钥由本地服务保存" : "API keys are stored by the local service."}
                             value={form.apiKey}
                             onChange={(e) =>
                               setForm({ ...form, apiKey: e.target.value })
@@ -816,7 +712,6 @@ function AgentSettingsForBackend({
                           />
                         </label>
                       </div>
-                      <small>API keys are stored by the local service.</small>
                     </section>
                     <ProviderModels
                       key={JSON.stringify([

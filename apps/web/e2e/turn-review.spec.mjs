@@ -14,8 +14,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 
-for (const backendId of ["dsh", "codex"])
-  test("Chat review " + backendId, async ({ page }) => {
+for (const scenario of ["dsh", "codex", "missing checkpoint"])
+  test("Chat review " + scenario, async ({ page }) => {
+    const backendId = scenario === "missing checkpoint" ? "codex" : scenario;
     const root = await realpath(await mkdtemp(join(tmpdir(), "fq-task-")));
     const repo = join(root, "code");
     await mkdir(repo);
@@ -241,12 +242,8 @@ for (const backendId of ["dsh", "codex"])
       if ((await toggle.getAttribute("aria-expanded")) !== "true")
         await toggle.click();
       await button("Connect Agent").click();
-      const mode = (name) =>
-        page
-          .getByRole("group", { name: "Chat mode" })
-          .getByRole("button", { name, exact: true });
       const input = page.locator("#fq-agent-request");
-      await expect(mode("Agent")).toHaveAttribute("aria-pressed", "true");
+      await expect(input).toBeEnabled();
       await input.fill("Optimize solve_qaoa");
       await button("Fix & test").click();
       const task = page.getByRole("dialog", { name: "Project task" });
@@ -274,11 +271,48 @@ for (const backendId of ["dsh", "codex"])
       await expect(preview).not.toContainText("outside_selection");
       await button("Close attachment preview").click();
       if (backendId === "dsh") await button("Auto context").click();
-      await button("Related files · Off").click();
+      const related = button("Related files · Off");
+      const fileBox = await context.boundingBox();
+      const relatedBox = await related.boundingBox();
+      expect(Math.abs(fileBox.y - relatedBox.y)).toBeLessThan(3);
+      const shortHeight = (await input.boundingBox()).height;
+      expect(shortHeight).toBeGreaterThanOrEqual(96);
+      await input.fill("请帮我检查这段程序的运行结果。\n".repeat(16));
+      expect((await input.boundingBox()).height).toBeGreaterThan(200);
+      await expect(button("Send message")).toBeInViewport({ ratio: 1 });
+      await input.fill("Optimize solve_qaoa");
+      await expect.poll(async () => (await input.boundingBox()).height).toBe(shortHeight);
+      await related.click();
       await expect(page.locator(".fq-project-links")).toContainText(
         "test_cost.py:2",
       );
       await expect(page.locator(".fq-project-links")).toContainText("run.py:2");
+      if (scenario === "missing checkpoint") {
+        const error = "Incomplete project scan. Check file sizes and permissions.";
+        await page.route("**/api/projects/*/source-control", (route) =>
+          route.request().postDataJSON().action === "turn-begin"
+            ? route.fulfill({ status: 409, json: { error } })
+            : route.fallback(),
+        );
+        await button("Send message").click();
+        const warning = page.locator(".fq-turn-warning");
+        const summary = warning.locator("summary");
+        await expect(summary).toHaveText("No checkpoint for this turn");
+        await expect(warning.getByText(error)).toBeHidden();
+        const icon = await warning.locator("svg").boundingBox();
+        const label = await summary.boundingBox();
+        expect(Math.abs(icon.y + icon.height / 2 - label.y - label.height / 2)).toBeLessThan(2);
+        await summary.focus();
+        await page.keyboard.press("Enter");
+        await expect(warning.getByText(error)).toBeVisible();
+        await page.setViewportSize({ width: 390, height: 800 });
+        await expect(warning).toBeInViewport({ ratio: 1 });
+        await expect(input).toBeInViewport();
+        await summary.click();
+        await expect(warning.getByText(error)).toBeHidden();
+        await input.focus();
+        return;
+      }
       await button("Send message").click();
       await button("Review Agent changes in solver.py").click();
       const inline = page.locator(".fq-model-center .turn-review");

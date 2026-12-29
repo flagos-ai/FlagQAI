@@ -1,3 +1,4 @@
+import { ProjectFileIcon } from "./ProjectFileIcon";
 import { useDirectoryPage } from "../hooks/useDirectoryPage";
 import { FileMenu } from "./FileMenu";
 import { circuitProject, jobProject } from "../state/project-session";
@@ -159,12 +160,7 @@ function FileTree({
               aria-busy={busy}
               onClick={(e) => onOpen(file.path, e.detail < 2)}
             >
-              <span aria-hidden="true" className="fq-project-file-kind">
-                <UIIcon
-                  name={file.kind === "artifact" ? "circuit" : "file"}
-                  size={14}
-                />
-              </span>
+              <ProjectFileIcon path={file.path} />
               <span className="fq-project-file-name">
                 {flat ? file.path : file.path.split("/").at(-1)}
               </span>
@@ -479,6 +475,7 @@ export function ProjectExplorer({
                 void paste(menu.entry.path.split("/").slice(0, -1).join("/"))}>
                 {cn ? "粘贴" : "Paste"}
               </button>}
+              <hr />
               {!menu.batch && <button role="menuitem" onClick={() => setAction({ entry: menu.entry, mode: "rename" })}>
                 {cn ? "重命名" : "Rename"}<kbd>F2</kbd>
               </button>}
@@ -514,7 +511,7 @@ export function ProjectExplorer({
               }
               onClick={onTask}
             >
-              <span>{cn ? "智能体" : "Agent "}</span>{cn ? "任务" : "Task"}
+              <span lang={cn ? "zh" : "en"}>{cn ? "智能体" : "Agent"}</span>{cn ? "任务" : "Task"}
             </button>
             <button
               className="fq-sc-trigger"

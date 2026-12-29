@@ -39,7 +39,7 @@ export function MonacoSource(props: {
     remember: (view: EditorPosition) => void;
   };
   remotePython?: PythonLink;
-  select: (start: number, end: number) => void;
+  select: (start: number, end: number, backward?: boolean) => void;
   save: () => void;
   edit?: (start: number, end: number) => void;
   run?: () => void;
@@ -198,6 +198,7 @@ export function MonacoSource(props: {
           latest.current.select(
             model.getOffsetAt(selection.getStartPosition()),
             model.getOffsetAt(selection.getEndPosition()),
+            selection.getDirection() === api.SelectionDirection.RTL,
           ),
         );
         if (props.edit) instance.addAction({
@@ -331,7 +332,7 @@ export function MonacoSource(props: {
             ? api.Selection.fromPositions(end, start)
             : api.Selection.fromPositions(start, end));
           instance.setScrollPosition({ scrollTop: view.top, scrollLeft: view.left });
-          latest.current.select(view.start, view.end);
+          latest.current.select(view.start, view.end, view.direction === "backward");
           const remember = () => {
             const selection = instance.getSelection();
             if (!selection || disposed) return;

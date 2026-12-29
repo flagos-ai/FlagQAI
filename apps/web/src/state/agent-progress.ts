@@ -216,6 +216,6 @@ export function liveActivitySummary(
   }
   return {
     label: latest?.kind === "reasoning" ? "Thinking" : "Working",
-    detail: task || "No tool activity reported yet. Expand to view details.",
+    detail: task,
   };
 }

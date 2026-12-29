@@ -387,5 +387,5 @@ test("live activity names native tools and distinguishes waiting and historical 
   assert.equal(recovery.label, "Thinking");
   assert.match(recovery.detail, /Inspect saved run/);
   assert.match(recovery.detail, /Last tool .*Failed/);
-  assert.match(liveActivitySummary([], "Working").detail, /No tool activity/);
+  assert.equal(liveActivitySummary([], "Working").detail, "");
 });

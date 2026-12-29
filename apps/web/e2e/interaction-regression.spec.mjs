@@ -218,6 +218,19 @@ test("composer distinguishes identical model IDs from different providers", asyn
   await button(page, "Choose Agent model").click({ timeout: 3000 });
   const list = page.getByRole("menuitemradio").filter({ hasText: "Shared" });
   await expect(list).toHaveCount(2, { timeout: 1300 });
+  await expect(list.first()).toBeFocused();
+  const selection = () => list.evaluateAll(items => items.map(item => item.getAttribute("aria-checked")));
+  const before = await selection();
+  await page.keyboard.press("b");
+  await expect(list.last()).toBeFocused();
+  expect(await selection()).toEqual(before);
+  await page.keyboard.press("Escape");
+  const trigger = button(page, "Choose Agent model");
+  await expect(trigger).toBeFocused();
+  await trigger.press("ArrowDown");
+  await expect(list.first()).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(list).toHaveCount(0);
 });
 
 test("project file actions protect drafts, move files and restore deleted sources after reload", async ({
@@ -402,7 +415,7 @@ test("resetting layout is cancellable and preserves theme and editor content", a
   });
   await editor.fill("# layout draft");
   await button(page, "Workspace settings").click();
-  for (const label of ["Dark", "Icons only", "Left", "Collapsed"])
+  for (const label of ["Dark", "Labels", "Left", "Collapsed"])
     await button(page, label).click();
   const search = page.getByRole("searchbox");
   await search.fill("reset layout");
@@ -416,7 +429,7 @@ test("resetting layout is cancellable and preserves theme and editor content", a
   await expect(search).toHaveValue("reset layout");
   await button(page, "Reset layout").click();
   await dialog.getByRole("button", { name: "Reset layout" }).click();
-  for (const label of ["Dark", "Labels", "Right", "Expanded"])
+  for (const label of ["Dark", "Icons only", "Right", "Expanded"])
     await expect(button(page, label)).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
   await expect(editor).toHaveValue("# layout draft");
@@ -735,4 +748,96 @@ test("file tree undo restores a rename and a deletion and protects changed copie
   await b("Open a_copy.py").press("ControlOrMeta+z");
   await expect(b("Open a.py")).toBeVisible();
   await expect(editor(page)).toHaveValue("# changed");
+});
+
+test("selection menu preserves the draft, follows viewport changes and restores focus", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 780 });
+  await page.goto("/#model");
+  const field = editor(page);
+  const draft = "print('keep this selection')";
+  await field.fill(draft);
+  await field.selectText();
+  await field.press("Shift+F10");
+  const menu = page.getByRole("menu", { name: "Editor tools" });
+  await expect(menu.getByRole("menuitem").first()).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("menuitem").last()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue(draft);
+  expect(await field.evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd))).toBe(draft);
+  await field.dispatchEvent("contextmenu", { clientX: 1365, clientY: 779 });
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 1060, height: 620 });
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+});
+
+test("keyboard navigation out of the editor toolbar dismisses its menu", async ({ page }) => {
+  await page.goto("/#model");
+  await page.setViewportSize({ width: 750, height: 955 });
+  const tools = button(page, "Editor tools");
+  await tools.press("ArrowDown");
+  const panel = page.locator(".fq-editor-tools .fq-toolbar-menu-items");
+  await expect(panel).toBeVisible();
+  await expect(panel).toBeInViewport({ ratio: 1 });
+  expect(await panel.evaluate(el => el.scrollHeight <= el.clientHeight)).toBe(true);
+  await page.keyboard.press("Shift+Tab");
+  await expect(tools).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(panel).toBeHidden();
+});
+
+test("menu typeahead moves focus without invoking actions or replacing native select keys", async ({ page }) => {
+  await page.setViewportSize({ width: 750, height: 410 });
+  await page.goto("/#model");
+  const tools = button(page, "Editor tools");
+  await tools.press("Enter");
+  await expect(button(page, "Use Monaco Editor")).toBeFocused();
+  await page.keyboard.type("sem");
+  await expect(button(page, "Semantic search")).toBeFocused();
+  await page.keyboard.press("End");
+  const style = page.locator(".fq-python-style");
+  await expect(style).toBeFocused();
+  await expect(style).toBeInViewport({ ratio: 1 });
+  expect(await style.evaluate(el => el.dispatchEvent(new KeyboardEvent("keydown", {
+    key: "ArrowDown", bubbles: true, cancelable: true,
+  })))).toBe(true);
+  await style.selectOption("gates");
+  await expect(style).toHaveValue("gates");
+  await page.keyboard.press("Escape");
+  await expect(tools).toBeFocused();
+  await expect(style).toBeHidden();
+  await tools.press("Space");
+  await expect(button(page, "Use Monaco Editor")).toBeFocused();
+  await page.keyboard.press("Escape");
+});
+
+test("selection actions stay separate from sharing and keep the right-click selection", async ({ page }) => {
+  await page.goto("/#model");
+  const field = editor(page);
+  await field.fill("print('retain my selection')");
+  await field.press("ControlOrMeta+a");
+  await expect(page.locator(".fq-editor-status .fq-selection-action").first()).toBeVisible();
+  for (const width of [750, 390]) {
+    await page.setViewportSize({ width, height: 480 });
+    const controls = page.locator(".fq-editor-status button:visible");
+    await expect.poll(() => controls.evaluateAll(items => {
+      const boxes = items.map(item => item.getBoundingClientRect());
+      return boxes.length >= 3 && boxes.every((box, i) =>
+        box.left >= 0 && box.right <= window.innerWidth &&
+        boxes.slice(i + 1).every(other =>
+          box.right <= other.left || other.right <= box.left ||
+          box.bottom <= other.top || other.bottom <= box.top
+        )
+      );
+    }), { message: "Selection controls fit at " + width + "px" }).toBe(true);
+  }
+  await field.press("Shift+F10");
+  await page.keyboard.press("s");
+  await expect(page.getByRole("menuitem", { name: "Send selection to Agent" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(field).toBeFocused();
+  expect(await field.evaluate(el => el.selectionEnd - el.selectionStart)).toBe((await field.inputValue()).length);
 });

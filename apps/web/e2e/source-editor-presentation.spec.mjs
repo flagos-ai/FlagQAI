@@ -287,3 +287,40 @@ test("editor tools keep undo and download reachable without extra toolbar button
   expect(download.suggestedFilename()).toMatch(/\.py$/);
   await expect(tools).toBeFocused();
 });
+
+test("backward selections and diagnostic markers follow the code grid after scrolling", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("fq-editor-options-v1", JSON.stringify({
+      font: "Menlo", size: 18, height: 28, indent: 2,
+    }));
+  });
+  await page.goto("/#model");
+  const field = page.getByLabel("Quantum model code editor", { exact: true });
+  const prefix = "# line\n".repeat(99);
+  const source = prefix + "print(]\n# next\n" + "# line\n".repeat(905);
+  await field.fill(source);
+  const marker = page.locator(".fq-line-error").filter({ hasText: /^100$/ });
+  await expect(marker).toHaveAccessibleName(/^Line 100 · /);
+  const error = page.locator('[data-editor-line="100"] .code-error');
+  await expect(error).toHaveText("]");
+  await expect(error).toHaveCSS("text-decoration-style", "wavy");
+  await field.evaluate((el, start) => {
+    el.focus();
+    el.setSelectionRange(start + 10, start + 10);
+    el.scrollTop = 96 * 28;
+  }, prefix.length);
+  for (let i = 0; i < 4; i++) await field.press("Shift+ArrowLeft");
+  await expect(page.locator(".fq-caret-position")).toContainText("Ln 100, Col 7");
+  await expect(page.locator(".fq-line-numbers [data-current]")).toHaveText("100");
+  await expect(marker).toHaveCSS("height", "28px");
+  await expect(marker).toBeInViewport({ ratio: 1 });
+  await expect.poll(async () => {
+    const a = await marker.boundingBox(), b = await error.boundingBox();
+    return Math.abs(a.y + a.height / 2 - b.y - b.height / 2);
+  }).toBeLessThan(3);
+  await expect(page.locator(".fq-editor")).not.toHaveCSS("background-image", "none");
+  await marker.click();
+  await expect(field).toBeFocused();
+  expect(await field.evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd))).toBe("]");
+  await expect(field).toHaveValue(source);
+});

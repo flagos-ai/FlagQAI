@@ -2,15 +2,15 @@
 .fq-workspace.fq-ui-controls {
   --fq-header-height: 38px;
   --pane-heading-height: 44px;
-  --chrome: light-dark(#f0f3f8, #141820);
-  --paper: light-dark(#fff, #1c1e24);
-  --wash: light-dark(#f7f9fc, #191e27);
-  --rule: light-dark(#dce2eb, #313947);
-  --ink: light-dark(#1d2432, #eff2fa);
-  --quiet: light-dark(#526177, #afbbcd);
-  --tint: light-dark(#e5edff, #25395b);
-  --mark: light-dark(#2556c4, #9cbdff);
-  --action: light-dark(#285ad1, #375fc8);
+  --chrome: light-dark(#f5f5f6, #202123);
+  --paper: light-dark(#fff, #1b1c1e);
+  --wash: light-dark(#fafafa, #232426);
+  --rule: light-dark(#e2e2e5, #37383b);
+  --ink: light-dark(#242528, #ededee);
+  --quiet: light-dark(#606268, #b4b5bb);
+  --tint: light-dark(#e9effb, #273852);
+  --mark: light-dark(#2258b5, #96bdff);
+  --action: light-dark(#245fc5, #3265bd);
   --success: light-dark(#137b5d, #68dcb6);
   --success-bg: light-dark(#e5f7ef, #143a34);
 }
@@ -29,7 +29,7 @@
   font-size: 11.5px;
   font-weight: 500;
   letter-spacing: 0;
-  border-radius: 11px;
+  border-radius: var(--control-radius);
   gap: 6px;
 }
 .fq-workspace .fq-nav button[aria-label="Experiments"] span {
@@ -47,7 +47,7 @@
   background: var(--mark);
   height: 22px;
   top: calc(50% - 11px);
-  width: 3px;
+  width: 2px;
 }
 /* An open Agent pane can coexist with the selected page. */
 .fq-workspace .fq-nav button[aria-expanded="true"].active {
@@ -91,7 +91,7 @@
   flex: 1 1 118px;
   min-width: 0;
   border: 1px solid var(--rule);
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   background: var(--paper);
   padding: 0 9px;
   gap: 5px;
@@ -122,7 +122,7 @@
   margin: 8px 0;
 }
 .fq-workspace.fq-ui-controls .fq-job-row {
-  border-radius: 9px;
+  border-radius: var(--control-radius);
   padding: 0 9px;
   gap: 9px;
   margin: 3px 0;
@@ -193,7 +193,7 @@
   font-size: 13px;
   font-weight: 550;
   padding: 8px 14px;
-  border-radius: 9px;
+  border-radius: var(--control-radius);
   min-height: 36px;
 }
 .fq-workspace.fq-ui-controls
@@ -213,7 +213,7 @@
   border: 1px solid var(--rule);
   color: var(--ink);
   min-height: 36px;
-  border-radius: 9px;
+  border-radius: var(--control-radius);
   padding: 6px 12px;
 }
 .fq-workspace .fq-jobs-redesign .fq-job-metrics {
@@ -221,7 +221,7 @@
   grid-template-columns: repeat(auto-fit, minmax(min(132px, 100%), 1fr));
   gap: 16px 0;
   background: var(--wash);
-  border-radius: 10px;
+  border-radius: var(--control-radius);
   margin: 8px 0 4px;
   padding: 7px 0;
   font-variant-numeric: tabular-nums;
@@ -281,12 +281,12 @@
   background: var(--wash);
   padding: 3px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--control-radius);
 }
 .fq-workspace.fq-ui-controls .fq-job-chart-controls .fq-job-segment button {
   font-size: 12px;
   padding: 5px 9px;
-  border-radius: 7px;
+  border-radius: var(--control-radius);
   color: var(--quiet);
 }
 .fq-workspace.fq-ui-controls
@@ -352,7 +352,7 @@
   color: var(--mark);
   background: transparent;
   border-color: transparent;
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   font-size: 12px;
   font-weight: 500;
   min-height: 27px;
@@ -425,7 +425,7 @@
   display: grid;
   place-items: center;
   background: var(--tint);
-  border-radius: 11px;
+  border-radius: var(--control-radius);
   color: var(--mark);
   width: 36px;
   height: 36px;
@@ -528,7 +528,7 @@
   padding: 7px 6px;
   color: var(--ink);
   text-align: left;
-  border-radius: 10px;
+  border-radius: var(--control-radius);
 }
 .fq-workspace.fq-ui-controls .fq-queue .queue-recent button:hover {
   background: var(--wash);
@@ -538,7 +538,7 @@
   width: 34px;
   height: 34px;
   padding: 7px;
-  border-radius: 9px;
+  border-radius: var(--control-radius);
   background: var(--tint);
   flex: none;
 }
@@ -572,7 +572,7 @@
   :is(input, textarea, select) {
   border: 1px solid var(--rule);
   background-color: var(--wash);
-  border-radius: 9px;
+  border-radius: var(--control-radius);
   color: var(--ink);
   box-shadow: none;
   font-size: 13px;
@@ -600,7 +600,7 @@
 }
 .fq-workspace.fq-ui-controls .fq-queue .queue-pick {
   border: 1px solid var(--rule);
-  border-radius: 11px;
+  border-radius: var(--control-radius);
   padding: 10px 14px;
   margin: 8px 0;
   cursor: pointer;
@@ -618,7 +618,7 @@
 }
 .fq-queue .queue-row {
   border: 1px solid var(--rule);
-  border-radius: 12px;
+  border-radius: var(--dialog-radius);
   padding: 14px;
   margin-bottom: 10px;
 }
@@ -661,24 +661,13 @@
 
 /* Shared workspace controls and panels */
 .fq-workspace.fq-ui-controls {
-  --ui-work: var(--wash);
-  --ui-panel: var(--wash);
-  --ui-field: var(--paper);
-  --ui-raised: var(--paper);
-  --ui-text: var(--ink);
-  --ui-line: var(--rule);
-  --ui-muted: var(--quiet);
-  --ui-selection: var(--tint);
   --ui-positive: var(--success);
   --accent: var(--mark);
   --text: var(--ink);
   --focus-ring: var(--mark);
   --input-focus-border: var(--mark);
-  --control-radius: 8px;
-  --dialog-radius: 16px;
   --canvas: var(--paper);
   --border: var(--rule);
-  --control-hover: var(--tint);
 }
 .fq-workspace.fq-ui-controls button.primary,
 .fq-workspace .fq-agent-composer-actions .fq-agent-send:enabled {
@@ -700,21 +689,39 @@
   color: var(--ink);
 }
 /* Keep the full drag target, with one quiet edge at rest. */
-.fq-workspace .fq-separator:not(:hover, :focus-visible) {
-  background: var(--paper);
+.fq-workspace .fq-separator {
   border: 0;
+  background: var(--paper);
+  box-shadow: inset 0 1px var(--rule);
 }
-.fq-workspace .fq-separator.vertical:not(:hover, :focus-visible) {
+.fq-workspace .fq-separator.vertical {
   box-shadow: inset 1px 0 var(--rule);
 }
-.fq-workspace .fq-separator:not(:hover, :focus-visible) span {
+.fq-workspace .fq-separator span {
   opacity: 0;
+  pointer-events: none;
 }
-.fq-workspace .fq-separator:is(:hover, :focus-visible) {
-  background: var(--ui-selection);
+.fq-workspace .fq-separator:is(:hover, :focus-visible, [data-dragging]) {
+  background: var(--tint);
+  box-shadow: none;
 }
-.fq-workspace .fq-separator:is(:hover, :focus-visible) span {
+.fq-workspace .fq-separator:is(:hover, :focus-visible, [data-dragging]) span {
   background: var(--mark);
+  opacity: 1;
+}
+.fq-workspace .fq-separator[data-dragging] span {
+  width: 2px;
+  height: 100%;
+}
+.fq-workspace .fq-separator.horizontal[data-dragging] span {
+  width: 100%;
+  height: 2px;
+}
+@media (forced-colors: active) {
+  .fq-workspace .fq-separator:is(:hover, :focus-visible, [data-dragging]) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 .fq-workspace.fq-ui-controls
   :is(
@@ -752,7 +759,7 @@
 .fq-workspace.fq-ui-controls
   :is(.fq-execution-settings, .fq-synth-evidence, .fq-library-card) {
   border: 1px solid var(--rule);
-  border-radius: 11px;
+  border-radius: var(--control-radius);
   background: var(--paper);
 }
 .fq-workspace.fq-ui-controls .fq-synth-evidence {
@@ -814,11 +821,9 @@
 .fq-workspace .fq-agent-task-icon {
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
-  background: var(--tint);
-  color: var(--mark);
-  border-radius: 10px;
+  width: 20px;
+  height: 20px;
+  color: var(--quiet);
 }
 .fq-workspace.fq-ui-controls .fq-model-center > .fq-errors .fq-pane-title {
   background: var(--wash);
@@ -838,10 +843,6 @@
 .fq-workspace :is(.fq-model-output-title, .fq-console-title) {
   font-size: 13px;
   font-weight: 600;
-}
-.fq-workspace .fq-project-tabs > div.selected {
-  box-shadow: inset 0 -2px var(--mark);
-  background: var(--tint) !important;
 }
 .fq-workspace.fq-ui-controls .fq-model-center > .fq-editor {
   border: 0;
@@ -883,9 +884,9 @@
 }
 .fq-workspace .fq-agent-panel .fq-agent-header > button {
   color: var(--quiet);
-  border-radius: 8px;
+  border-radius: var(--control-radius);
 }
-.fq-workspace .fq-agent-panel .fq-agent-header > button[aria-label="New chat"] {
+.fq-workspace .fq-agent-panel .fq-agent-header > .fq-agent-new-chat {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -915,21 +916,16 @@
   background: var(--wash);
   padding: 16px;
 }
-.fq-agent-orbit {
-  display: block;
-  width: 44px;
-  height: 44px;
-  color: var(--mark);
-  margin: 0 auto 13px;
-}
-.fq-workspace .fq-agent-welcome :is(h2, p) {
-  text-align: center;
+.fq-workspace .fq-agent-empty-thread {
+  width: min(100%, 320px);
+  margin-inline: auto;
 }
 .fq-workspace .fq-agent-welcome h2 {
-  font-size: 23px;
-  letter-spacing: -0.65px;
+  font-size: 18px;
+  letter-spacing: -0.3px;
   color: var(--ink);
-  font-weight: 650;
+  font-weight: 600;
+  margin-left: 10px;
 }
 .fq-workspace .fq-agent-welcome p {
   font-size: 13px;
@@ -940,7 +936,7 @@
 }
 .fq-workspace .fq-agent-suggestions button {
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--dialog-radius);
   background: transparent;
   margin: 3px 0;
   padding: 10px 12px;
@@ -949,28 +945,22 @@
 .fq-workspace .fq-agent-suggestions button:hover {
   background: var(--ui-hover);
 }
-.fq-workspace .fq-agent-suggestions b {
-  font-size: 14px;
-  color: var(--ink);
-  font-weight: 500;
-}
+
 .fq-workspace .fq-agent-suggestions button small {
   font-size: 12px;
   line-height: 1.4;
   color: var(--quiet);
   margin-top: 2px;
 }
-.fq-workspace .fq-agent-task-arrow {
-  font-size: 16px;
-  color: var(--quiet);
-}
 .fq-workspace .fq-agent-message.user {
   border: 0;
-  border-radius: 15px 15px 4px 15px;
+  border-radius: 8px;
+  width: fit-content;
   max-width: 94%;
   margin-inline-start: auto;
-  padding-block: 12px;
-  background: var(--tint);
+  padding-block: 9px;
+  padding-inline-start: 12px;
+  background: var(--chrome);
   color: var(--ink);
 }
 .fq-workspace .fq-agent-composer {
@@ -981,29 +971,25 @@
 .fq-workspace .fq-agent-input {
   background: var(--paper);
   border: 1px solid var(--rule);
-  border-radius: 19px;
-  box-shadow: 0 4px 16px #1523450c;
+  border-radius: 8px;
+  box-shadow: none;
 }
 .fq-workspace.fq-ui-controls .fq-agent-input:focus-within {
   border-color: var(--mark);
-  box-shadow: 0 0 0 3px var(--tint);
+  box-shadow: 0 0 0 2px var(--tint);
 }
 .fq-workspace .fq-agent-input textarea {
   font-size: 14px;
-  padding: 12px 14px;
+  line-height: 20px;
+  padding: 8px 14px;
   color: var(--ink);
 }
 .fq-workspace .fq-agent-composer-actions .fq-agent-send {
   width: 30px;
   height: 30px;
-  border-radius: 10px;
+  border-radius: var(--control-radius);
 }
 @media (max-height: 750px) {
-  .fq-agent-orbit {
-    width: 30px;
-    height: 30px;
-    margin-bottom: 6px;
-  }
   .fq-workspace .fq-agent-suggestions {
     margin-top: 12px;
   }
@@ -1051,7 +1037,7 @@
   min-width: 0;
   max-height: calc(100dvh - 128px);
   overflow: auto;
-  box-shadow: 0 8px 20px #1419331c;
+  box-shadow: var(--popup-shadow);
 }
 .fq-workspace.fq-ui-controls .fq-editor-tools .fq-toolbar-menu-items > button {
   white-space: normal;
@@ -1060,7 +1046,7 @@
   padding: 5px 9px;
   color: var(--ink);
 }
-.fq-editor-tools kbd {
+.fq-tab-overlay kbd, .fq-editor-tools kbd {
   margin-inline-start: auto;
   font: inherit;
   font-size: var(--label-text);
@@ -1087,8 +1073,8 @@
 .fq-workspace.fq-ui-controls .fq-model-center > .fq-editor-status {
   background: var(--paper);
   align-items: center;
-  padding: 3px 12px;
-  gap: 4px 10px;
+  padding: 1px 10px;
+  gap: 4px 8px;
   color: var(--quiet);
   font-size: 12px;
 }
@@ -1115,19 +1101,6 @@
 .fq-workspace .fq-editor:focus-within::before {
   box-shadow: inset 2px 0 var(--tint);
 }
-@container (max-width:670px) {
-  .fq-source-bar .fq-model-commands {
-    order: 1;
-    flex-basis: 100%;
-  }
-  .fq-source-bar .fq-run-primary {
-    margin-left: auto;
-  }
-  .fq-workspace .fq-source-bar .fq-language-tabs button {
-    padding-inline: 5px;
-    font-size: 11px;
-  }
-}
 .fq-workspace .fq-project-tree button,
 .fq-workspace .fq-project-folder > summary {
   padding-block: 4px;
@@ -1140,14 +1113,23 @@
 }
 .fq-workspace .fq-agent-message > .fq-agent-markdown {
   font-size: 14px;
-  line-height: 1.65;
+  line-height: 1.6;
+  color: var(--ink);
+}
+.fq-agent-message .fq-agent-markdown :is(h1, h2, h3) {
+  font-weight: 600;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+.fq-agent-message .fq-agent-markdown h2 {
+  font-size: 16px;
+}
+.fq-agent-message .fq-agent-markdown > :last-child {
+  margin-bottom: 0;
 }
 .fq-workspace .fq-agent-suggestions {
   max-width: 370px;
   margin-inline: auto;
-}
-.fq-workspace .fq-agent-suggestions button:hover .fq-agent-task-arrow {
-  color: var(--mark);
 }
 .fq-workspace
   .fq-agent-settings-dialog
@@ -1155,14 +1137,7 @@
   > button[aria-pressed="true"] {
   color: var(--mark);
 }
-.fq-provider-row:not([data-active="true"]):hover {
-  border-color: var(--ui-line-strong);
-  background: var(--wash);
-}
-.fq-workspace .fq-provider-tile {
-  background: var(--wash);
-  border-color: transparent;
-}
+.fq-provider-row:hover { background: var(--wash); }
 @media (prefers-reduced-motion: no-preference) {
   .fq-workspace
     :is(
@@ -1215,9 +1190,21 @@
 }
 
 /* Daylight code palette. Keep the textarea and its painted text on one grid. */
-.fq-workspace[data-theme="light"] .fq-editor {
+.fq-workspace .fq-editor {
+  --fq-gutter: max(48px, calc(26px + var(--fq-digits, 2) * 8px));
   font-size: 14px;
   font-variant-ligatures: none;
+}
+.fq-workspace .fq-editor:has(> textarea:focus) {
+  --line-tint: color-mix(in srgb, var(--mark) 6%, transparent);
+  background-image: linear-gradient(var(--line-tint), var(--line-tint));
+  background-repeat: no-repeat;
+  background-size: 100% var(--fq-line-height, 0px);
+  background-position: 0 calc(14px + var(--fq-caret-y, 0px));
+}
+.fq-workspace .fq-editor:focus-within .fq-line-numbers [data-current] {
+  color: var(--ink);
+  font-weight: 600;
 }
 .fq-workspace[data-theme="light"]
   :is(.fq-editor, .fq-notebook-source)
@@ -1263,10 +1250,6 @@
   justify-content: space-between;
   gap: 8px;
 }
-.fq-settings-viewbar .fq-route-count {
-  color: var(--quiet);
-  font-variant-numeric: tabular-nums;
-}
 .fq-workspace .fq-settings-body[data-list="models"] {
   display: flex;
   flex-direction: column;
@@ -1309,8 +1292,6 @@
   max-height: none;
   margin: 0;
   overflow: auto;
-  border: 1px solid var(--rule);
-  border-radius: 12px;
 }
 .fq-workspace .fq-settings-model-list label {
   border: 0;
@@ -1318,9 +1299,9 @@
   margin: 0;
   border-radius: 0;
   gap: 12px;
-  min-height: 47px;
+  min-height: 39px;
   cursor: pointer;
-  padding: 8px 14px;
+  padding: 6px 10px;
 }
 .fq-settings-model-list label:last-child {
   border-bottom: none;
@@ -1329,8 +1310,8 @@
   background: var(--wash);
 }
 .fq-workspace .fq-settings-model-list label[data-selected="true"] {
-  background: var(--tint);
-  box-shadow: inset 3px 0 var(--mark);
+  background: var(--ui-hover);
+  box-shadow: inset 2px 0 var(--mark);
 }
 .fq-settings-model-list label > span {
   display: flex;
@@ -1345,78 +1326,6 @@
 .fq-settings-model-list p {
   padding: 15px;
 }
-.fq-workspace .fq-settings-appearance {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  padding: 7px 12px;
-}
-.fq-workspace .fq-settings-appearance button {
-  justify-content: flex-start;
-}
-.fq-workspace .fq-settings-links {
-  padding-bottom: 0;
-}
-.fq-workspace .fq-provider-row {
-  min-height: 82px;
-  border-radius: 14px;
-}
-.fq-workspace .fq-provider-tile {
-  background: var(--tint);
-  color: var(--mark);
-  font-weight: 650;
-  letter-spacing: -0.03em;
-  font-size: 15px;
-}
-.fq-provider-tile[data-protocol="anthropic-messages"] {
-  background: light-dark(#fff0e6, #503327);
-  color: light-dark(#ae4f24, #ffbb8b);
-}
-.fq-workspace .fq-provider-title {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-.fq-api-chip {
-  font-size: 11px;
-  font-weight: 500;
-  border-radius: 6px;
-  border: 1px solid var(--rule);
-  padding: 1px 6px;
-  color: var(--quiet);
-  background: var(--paper);
-}
-.fq-route-detail {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  flex-wrap: wrap;
-  margin-top: 3px;
-  min-width: 0;
-}
-.fq-route-detail > span {
-  display: inline-flex;
-  gap: 3px;
-  align-items: center;
-  color: var(--quiet);
-  font-size: 12px;
-}
-.fq-route-detail > span svg {
-  color: var(--success);
-}
-.fq-route-detail .fq-provider-url {
-  min-width: 0;
-  max-width: 100%;
-  text-overflow: ellipsis;
-  overflow: hidden;
-  white-space: nowrap;
-}
-.fq-provider-meta {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
-}
 .fq-workspace.fq-ui-controls
   .fq-provider-meta
   :is(.fq-latency-test, .fq-provider-model-link) {
@@ -1430,12 +1339,9 @@
   min-height: 23px;
   box-shadow: none;
   background: transparent;
-  border-radius: 6px;
-  color: var(--mark);
-  margin: 0;
-}
-.fq-workspace.fq-ui-controls .fq-provider-meta .fq-provider-model-link {
+  border-radius: var(--control-radius);
   color: var(--quiet);
+  margin: 0;
 }
 .fq-workspace.fq-ui-controls .fq-provider-meta button:hover:not(:disabled) {
   background: var(--ui-hover);
@@ -1443,20 +1349,22 @@
   color: var(--mark);
 }
 .fq-workspace .fq-workspace-empty {
-  gap: 15px;
+  gap: 12px;
   min-height: 0;
   overflow: auto;
   justify-content: safe center;
-  padding: 24px;
+  padding: 16px;
 }
 .fq-workspace-empty .fq-circuit-glyph {
-  width: 120px;
-  height: 52px;
+  width: 96px;
+  height: 42px;
   color: var(--mark);
   flex-shrink: 0;
 }
-.fq-workspace .fq-workspace-empty :is(h1, h2) {
-  font-size: 22px;
+.fq-workspace .fq-workspace-empty :is(h1, h2, h3),
+.fq-workspace .fq-ex-hub .fq-hub-empty h3 {
+  font-size: 18px;
+  line-height: 1.35;
   font-weight: 600;
   letter-spacing: -0.025em;
   color: var(--ink);
@@ -1476,42 +1384,6 @@
   gap: 9px;
   margin-top: 5px;
 }
-@media (max-width: 920px) {
-  .fq-provider-meta {
-    flex-direction: row;
-    align-items: center;
-    flex-wrap: wrap;
-  }
-  .fq-workspace .fq-provider-row {
-    padding: 9px 11px;
-  }
-  .fq-workspace .fq-route-detail {
-    gap: 5px;
-  }
-}
-@media (max-width: 700px) {
-  .fq-workspace .fq-settings-appearance {
-    padding: 4px;
-  }
-  .fq-workspace .fq-settings-appearance button {
-    justify-content: center;
-  }
-  .fq-route-count {
-    display: none;
-  }
-  .fq-workspace .fq-agent-settings-toolbar:has(.fq-settings-actions) {
-    position: relative;
-  }
-  .fq-agent-settings-toolbar:has(.fq-settings-actions) .fq-settings-close {
-    position: absolute;
-    right: 12px;
-    top: 7px;
-  }
-  .fq-agent-settings-toolbar:has(.fq-settings-actions) .fq-settings-heading {
-    padding-right: 30px;
-  }
-}
-
 .fq-workspace .fq-execution-content .fq-run-guidance {
   display: flex;
   align-items: center;
@@ -1519,7 +1391,7 @@
   gap: 8px;
   background: var(--tint);
   color: var(--ink);
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   padding: 10px 12px;
   line-height: 1.5;
 }
@@ -1533,29 +1405,6 @@
   font-weight: 600;
   white-space: nowrap;
   margin-left: auto;
-}
-
-.fq-provider-activate > span {
-  display: none;
-}
-@media (min-width: 990px) {
-  .fq-workspace.fq-ui-controls .fq-provider-actions .fq-provider-activate {
-    width: auto;
-    padding-inline: 7px;
-    font-size: 13px;
-    color: var(--settings-blue-ink);
-    white-space: nowrap;
-  }
-  .fq-provider-activate > svg {
-    display: none;
-  }
-  .fq-provider-activate > span {
-    display: inline;
-  }
-  .fq-provider-actions .fq-provider-indicator {
-    min-width: 81px;
-    text-align: center;
-  }
 }
 
 .fq-workspace .fq-edit-availability {

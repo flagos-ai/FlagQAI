@@ -1,3 +1,4 @@
+import { useMenuNavigation } from "../hooks/useMenuNavigation";
 import { useLocale } from "./Locale";
 import { useEffect, useId, useRef, useState } from "react";
 import { harnessClient } from "../api/harness";
@@ -15,6 +16,7 @@ export function AgentModelSelect({
   disabled: boolean;
   settingsOpen: boolean;
 }) {
+  const navigateMenu = useMenuNavigation();
   const { t: tr } = useLocale();
   const menuId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -105,8 +107,23 @@ export function AgentModelSelect({
         ref={trigger}
         type="button"
         className="fq-composer-model-trigger"
-        aria-label="Choose Agent model"
-        title={!sessionId ? "Start a chat to choose its model" : placeholder}
+        aria-label={tr("Choose Agent model")}
+        title={
+          !sessionId ? tr("Start a chat to choose its model") : placeholder
+        }
+        onKeyDown={(event) => {
+          if (
+            event.nativeEvent.isComposing ||
+            event.altKey ||
+            event.metaKey ||
+            event.ctrlKey
+          )
+            return;
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault();
+            menu.current?.showPopover();
+          }
+        }}
         disabled={!canChoose}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -135,7 +152,15 @@ export function AgentModelSelect({
             initial?.focus();
           }
         }}
+        onBlur={(event) => {
+          if (
+            event.relatedTarget &&
+            !event.currentTarget.contains(event.relatedTarget)
+          )
+            event.currentTarget.hidePopover();
+        }}
         onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
           if (event.key === "Escape") {
             event.preventDefault();
             event.stopPropagation();
@@ -143,26 +168,7 @@ export function AgentModelSelect({
             trigger.current?.focus();
             return;
           }
-          if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key))
-            return;
-          const items = Array.from(
-            event.currentTarget.querySelectorAll("button"),
-          );
-          if (!items.length) return;
-          event.preventDefault();
-          const active = items.indexOf(
-            document.activeElement as HTMLButtonElement,
-          );
-          const next =
-            event.key === "Home"
-              ? 0
-              : event.key === "End"
-                ? items.length - 1
-                : (active +
-                    (event.key === "ArrowDown" ? 1 : -1) +
-                    items.length) %
-                  items.length;
-          items[next]?.focus();
+          navigateMenu(event, event.currentTarget);
         }}
       >
         {models.map((model) => {

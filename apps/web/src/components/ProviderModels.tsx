@@ -15,12 +15,13 @@ export function ProviderModels({
   canDiscover: boolean;
   onDiscover: () => Promise<void>;
 }) {
-  const { t: tr } = useLocale();
+  const { t: tr, chinese } = useLocale();
   const [view, setView] = useState<"selected" | "discover" | "edit">(
     "selected",
   );
   const [query, setQuery] = useState("");
   const ids = providerModelIds(value);
+  const empty = view === "selected" && !ids.length;
   const updateIds = (next: string[]) => onChange(next.join("\n"));
   const visibleModels = discovered.filter(({ id, name }) =>
     (id + " " + (name ?? ""))
@@ -38,14 +39,16 @@ export function ProviderModels({
         <h3 id="fq-settings-provider-models">
           {view === "discover"
             ? tr("Discovered models")
-            : view === "edit"
-              ? "Edit model IDs"
-              : "Selected models"}
+            : view === "edit" || empty
+              ? tr("Model IDs")
+              : chinese ? "已选模型" : "Selected models"}
         </h3>
         <div className="fq-settings-model-actions">
           {view === "selected" ? (
             <>
-              <button onClick={() => setView("edit")}>Edit IDs</button>
+              {!empty && (
+                <button onClick={() => setView("edit")}>{chinese ? "编辑 ID" : "Edit IDs"}</button>
+              )}
               <button
                 title="Contacts the selected provider"
                 disabled={!canDiscover}
@@ -63,15 +66,17 @@ export function ProviderModels({
           )}
         </div>
       </div>
-      {view === "edit" ? (
+      {view === "edit" || empty ? (
         <>
           <label className="fq-settings-model-editor">
-            {tr("Model IDs")}
             <textarea
-              aria-label="Provider model IDs"
+              aria-label={chinese ? "供应商模型 ID" : "Provider model IDs"}
               rows={6}
               value={value}
-              onChange={(event) => onChange(event.target.value)}
+              onChange={(event) => {
+                if (empty) setView("edit");
+                onChange(event.target.value);
+              }}
               placeholder="model-id"
               spellCheck={false}
             />

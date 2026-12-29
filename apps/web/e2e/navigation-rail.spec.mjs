@@ -86,7 +86,7 @@ test("navigation uses workflow order and finds legacy destinations in the palett
     "Experiments",
     "Agent",
   ]);
-  await rail.getByRole("button", { name: "Collapse navigation" }).click();
+  await expect(rail).toHaveCSS("width", "48px");
   for (const [query, label, hash] of [
     ["Go to Quantum", "Circuits", "program"],
     ["Go to Model", "Editor", "model"],
@@ -190,7 +190,9 @@ test("navigation keeps the command palette anchored across pages and docked Agen
         );
         await expect(bar).toHaveCSS("height", "44px");
         await expect(
-          bar.getByRole("button", { name: "Run setup" }),
+          bar.getByRole("button", {
+            name: name === "Circuits" ? "Gate reference" : "Run setup",
+          }),
         ).toBeInViewport();
       }
     }
@@ -212,4 +214,27 @@ test("navigation keeps the command palette anchored across pages and docked Agen
     for (const toggle of await toggles.all())
       await expect(toggle).toBeEnabled();
   }
+});
+
+test("compact editor keeps commands reachable without wrapping", async ({ page }) => {
+  await page.goto("/#model");
+  const agent = page.locator(".fq-nav").getByRole("button", { name: "FlagQAI Agent" });
+  if (await agent.getAttribute("aria-expanded") === "true") await agent.click();
+  const bar = page.locator(".fq-source-bar");
+  const button = name => bar.getByRole("button", { name, exact: true });
+  for (const width of [750, 390]) {
+    await page.setViewportSize({ width, height: 780 });
+    await expect(bar).toHaveCSS("height", "44px");
+    for (const name of ["Save", "Run Python", "Editor tools"])
+      await expect(button(name)).toBeInViewport({ ratio: 0.99 });
+    await button("Editor tools").click();
+    const focus = button("Focus model editor");
+    await expect(focus).toBeVisible();
+    expect(await focus.evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+    await focus.press("Escape");
+    await expect(button("Editor tools")).toBeFocused();
+  }
+  await button("Source language").click();
+  await button("OpenQASM").click();
+  await expect(button("Compile")).toBeInViewport();
 });

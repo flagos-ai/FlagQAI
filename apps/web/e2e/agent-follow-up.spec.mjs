@@ -33,6 +33,7 @@ test("inline follow-up accepts with Right Arrow without sending or replacing dra
   await composer.fill("transcript scroll acceptance\nExplain this circuit");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await expect(composer).toHaveAttribute("data-follow-up", "true");
+  await expect.poll(() => composer.evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
   const prompt = await composer.getAttribute("placeholder");
   await page.screenshot({ path: "test-results/agent-follow-up-inline.png" });
   await expect(composer).toHaveValue("");
@@ -155,4 +156,59 @@ test("recommended follow-up preserves conversation scope despite an unrelated ed
   await expect(editor).toHaveValue(
     "# Another unrelated unsaved Shor draft\nprint(21)",
   );
+});
+
+test("streaming code preserves the reading position and the next draft in a compact dock", async ({ page }) => {
+  await page.setViewportSize({ width: 790, height: 555 });
+  await page.goto("/#model");
+  const button = name => page.getByRole("button", { name, exact: true });
+  const toggle = button("FlagQAI Agent");
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+  await button("Connect Agent").click();
+  await expect(page.getByRole("status", { name: "Connected", exact: true })).toBeVisible();
+  const input = page.getByRole("textbox", { name: "Message FlagQAI", exact: true });
+  const log = page.getByRole("log", { name: "Agent conversation" });
+  const send = button("Send message");
+  const stop = button("Stop Agent");
+  const prompt = "Show a Python circuit example";
+  const draft = "Next question\n".repeat(8);
+  await input.fill("transcript scroll acceptance\nFirst request");
+  await send.click();
+  await expect(log.getByText("Recorded finding 32.")).toBeVisible();
+  await input.fill(prompt);
+  await send.click();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("");
+  await expect(log.getByRole("timer")).toHaveCount(1);
+  await expect(log.locator(".fq-agent-work-live")).toHaveCount(1);
+  await input.fill(draft);
+  const sameRow = () => page.locator(".fq-agent-composer-actions").evaluate(el =>
+    new Set([...el.children].filter(item => item.offsetWidth).map(item =>
+      Math.round(item.getBoundingClientRect().top + item.offsetHeight / 2)
+    )).size === 1);
+  await expect(stop).toBeVisible();
+  await expect.poll(sameRow).toBe(true);
+  await log.evaluate(el => el.scrollTop = 0);
+  const latest = button("Jump to latest output");
+  await expect(latest).toBeVisible();
+  await expect(log.getByText("Local workflow", { exact: true })).toHaveCount(1);
+  await expect(send).toBeEnabled();
+  await expect.poll(() => log.evaluate(el => el.scrollTop)).toBe(0);
+  await expect(input).toHaveValue(draft);
+  await expect(input).toBeFocused();
+  await expect.poll(sameRow).toBe(true);
+  await latest.click();
+  const code = log.getByRole("region", { name: "Python", exact: true });
+  await expect(code).toBeInViewport();
+  await expect(code.locator("pre")).toContainText("print(result.statevector())");
+  await expect(log.locator(".fq-code-example")).toHaveCount(2);
+  expect(await log.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await input.fill(prompt);
+  await send.click();
+  await expect(input).toHaveValue("");
+  await input.fill(draft);
+  await stop.click();
+  await expect(send).toBeEnabled();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue(draft);
 });

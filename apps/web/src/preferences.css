@@ -8,10 +8,10 @@
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--rule);
-  border-radius: 16px;
+  border-radius: var(--dialog-radius);
   background: var(--paper);
   color: var(--ink);
-  box-shadow: 0 20px 74px #10163233;
+  box-shadow: var(--popup-shadow);
 }
 .fq-workspace .fq-pref-dialog > header,
 .fq-pref-row,
@@ -47,15 +47,15 @@
   padding-top: 16px;
 }
 .fq-pref-row {
-  min-height: 45px;
+  min-height: 42px;
   font-size: 13px;
 }
 .fq-pref-choice {
   display: grid;
   grid-template-columns: 1fr 1fr;
   width: min(198px, 58%);
-  background: var(--wash);
-  border-radius: 9px;
+  background: var(--chrome);
+  border-radius: var(--control-radius);
   padding: 3px;
 }
 .fq-workspace.fq-ui-controls :is(.fq-pref-body, .fq-welcome) button {
@@ -68,26 +68,27 @@
   color: var(--ink);
   border: 0;
   box-shadow: none;
-  border-radius: 7px;
+  border-radius: var(--control-radius);
   padding: 7px 5px;
   font-size: 13px;
   white-space: normal;
   line-height: 1.35;
 }
 .fq-workspace.fq-ui-controls .fq-pref-choice button {
+  padding-block: 4px;
   font-size: 12px;
   color: var(--quiet);
 }
 .fq-workspace.fq-ui-controls .fq-pref-choice button[aria-pressed="true"] {
   background: var(--paper);
   color: var(--mark);
-  box-shadow: 0 1px 4px #0a153522;
+  box-shadow: none;
 }
 .fq-workspace.fq-ui-controls .fq-pref-body .fq-pref-link {
   width: 100%;
   justify-content: flex-start;
   gap: 10px;
-  padding: 10px 6px;
+  padding: 7px 6px;
 }
 .fq-pref-link svg:last-child {
   margin-left: auto;
@@ -128,7 +129,7 @@
   box-sizing: border-box;
   background: var(--paper);
   border: 1px solid var(--rule);
-  border-radius: 12px;
+  border-radius: var(--dialog-radius);
   text-align: left;
   font-size: 13px;
 }
@@ -138,9 +139,18 @@
   color: var(--quiet);
   line-height: 1.5;
 }
-.fq-workspace .fq-welcome > div {
-  flex-wrap: wrap;
+.fq-workspace .fq-welcome > div:last-child {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
   gap: 3px;
+}
+@container library (max-width: 240px) {
+  .fq-workspace .fq-welcome > div:last-child {
+    grid-template-columns: auto 1fr auto;
+  }
+  .fq-welcome > div:last-child button:first-child svg {
+    display: none;
+  }
 }
 .fq-workspace.fq-ui-controls .fq-welcome button {
   font-size: 12px;
@@ -180,18 +190,18 @@
   height: min(670px, 90dvh);
   max-height: calc(100dvh - 20px);
   width: min(520px, calc(100vw - 20px));
-  border-radius: 12px;
+  border-radius: var(--dialog-radius);
 }
-.fq-workspace .fq-settings-search > header { flex: none; padding: 12px 18px; border: 0; }
+.fq-workspace .fq-settings-search > header { flex: none; padding: 12px 20px; border: 0; }
 .fq-pref-filter {
   flex: none;
   display: flex;
   gap: 8px;
   align-items: center;
-  margin: 0 18px 4px;
+  margin: 0 20px 4px;
   padding: 0 8px;
   border: 1px solid var(--rule);
-  border-radius: 6px;
+  border-radius: var(--control-radius);
   color: var(--quiet);
   font-size: 12px;
   white-space: nowrap;
@@ -213,6 +223,7 @@
 .fq-pref-empty { display: grid; justify-items: center; gap: 8px; margin-top: 10%; font-size: 13px; }
 .fq-workspace.fq-ui-controls .fq-pref-empty button { color: var(--mark); }
 @media(max-width: 420px){
+  .fq-workspace .fq-settings-search > header { padding-inline: 12px; }
   .fq-pref-row {flex-direction: column; align-items: stretch; gap: 5px; margin-bottom: 14px;}
   .fq-pref-choice {width: 100%;}
   .fq-pref-body {padding: 12px;}
@@ -227,8 +238,8 @@
   background: var(--paper);
   color: var(--ink);
   border: 1px solid var(--rule);
-  border-radius: 12px;
-  box-shadow: 0 18px 64px #10163233;
+  border-radius: var(--dialog-radius);
+  box-shadow: var(--popup-shadow);
 }
 .fq-workspace.fq-ui-controls .fq-modal.fq-decision input { width:100%; margin-top:6px; }
 .fq-workspace.fq-ui-controls .fq-modal.fq-decision footer button.fq-destructive { background:#b22533; border-color:#b22533; color:white; }

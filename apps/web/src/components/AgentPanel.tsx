@@ -1,3 +1,4 @@
+import { AgentPopover } from "./AgentPopover";
 import { documentLanguage } from "../state/document-language";
 import type { useDocuments } from "../hooks/useDocuments";
 import { projectAgentKey } from "../state/agent-recovery";
@@ -72,7 +73,7 @@ import {
 import { AgentHistory } from "./AgentHistory";
 import { AgentSettings } from "./AgentSettings";
 import { AgentAutoCompaction } from "./AgentAutoCompaction";
-import { AgentContextUsage } from "./AgentContextUsage";
+import { AgentContextButton, AgentContextUsage } from "./AgentContextUsage";
 import { AgentTranscript } from "./AgentTranscript";
 import type { PythonRepairRequest } from "../state/python-failure";
 const DRAFT_KEY = "fq-agent-prompt-draft-v1";
@@ -106,6 +107,7 @@ const suggestions = [
   },
 ];
 function TaskIcon({ name }: { name: string }) {
+  if (name === "circuit" || name === "code") return <UIIcon name={name} size={18} />;
   return (
     <svg
       width="18"
@@ -118,21 +120,8 @@ function TaskIcon({ name }: { name: string }) {
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      {name === "code" ? (
-        <path d="m6 5-4 5 4 5m8-10 4 5-4 5m-3-12-2 14" />
-      ) : name === "circuit" ? (
-        <>
-          <path d="M2 6h16M2 14h16M13 6v8" />
-          <rect x="5" y="3" width="5" height="6" rx="1" fill="#2d2d30" />
-          <circle cx="13" cy="14" r="2.5" fill="#2d2d30" />
-          <path d="M13 12v4m-2-2h4" />
-        </>
-      ) : (
-        <>
-          <path d="M7 2h6m-5 0v6l-5 8a1.2 1.2 0 0 0 1 2h12a1.2 1.2 0 0 0 1-2l-5-8V2M6 12h8" />
-          <path d="M8 15h1m3 0h1" />
-        </>
-      )}
+      <path d="M7 2h6m-5 0v6l-5 8a1.2 1.2 0 0 0 1 2h12a1.2 1.2 0 0 0 1-2l-5-8V2M6 12h8" />
+      <path d="M8 15h1m3 0h1" />
     </svg>
   );
 }
@@ -231,8 +220,14 @@ export function AgentPanel({
   const [inputFocused, setInputFocused] = useState(false),
     [commandDismissed, setCommandDismissed] = useState(false),
     [commandIndex, setCommandIndex] = useState(0);
-  const [details, setDetails] = useState(false),
-    [draft, setDraft] = useState(() => {
+  const [details, setDetails] = useState<{
+    anchor: HTMLButtonElement;
+    connection: boolean;
+  }>();
+  const closeOptions = () => setDetails(undefined);
+  const openOptions = (event: React.MouseEvent<HTMLButtonElement>) =>
+    setDetails(details?.anchor === event.currentTarget ? undefined : { anchor: event.currentTarget, connection: false });
+  const [draft, setDraft] = useState(() => {
       try {
         return (localStorage.getItem(draftKey) || "").slice(0, 6000);
       } catch {
@@ -609,7 +604,6 @@ export function AgentPanel({
   const input = useRef<HTMLTextAreaElement>(null),
     copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined),
     composing = useRef(false);
-  useAutoGrowTextarea(input, draft);
   useEffect(() => {
     if (agent.confirmedDraft !== null)
       setDraft((current) => (current === agent.confirmedDraft ? "" : current));
@@ -684,6 +678,14 @@ export function AgentPanel({
   };
   const mode = chatMode(agent.view.controls);
   const editable = mode === "agent";
+  const fullAccess = agent.view.controls?.mode.current === "danger-full-access";
+  const accessNotice = fullAccess
+    ? tr("Full access")
+    : mode === "ask"
+      ? tr("Read only")
+      : mode === "plan"
+        ? tr("Plan only")
+        : null;
   const { experiment } = bridge;
   useEffect(() => {
     if (!editable && experiment.enabled && !experiment.progress?.busy)
@@ -780,6 +782,8 @@ export function AgentPanel({
       return;
     }
     if (!canSend || reading || (useRelated && sourceIndex.loading)) return;
+    // Return focus before Send becomes Stop. Never take it back on a late reply.
+    input.current?.focus({ preventScroll: true });
     const submitted = draft;
     const routing = githubContext(submitted, githubName);
     const snapshot = [...pinned, ...related];
@@ -832,6 +836,8 @@ export function AgentPanel({
     pending > 0;
   const runStatus = agentRunStatus(agent);
   const statusLabel = tr(runStatus);
+  const connecting = ["Connecting…", "Synchronizing…", "Reconnecting…"].includes(runStatus);
+  const restoring = connecting && !!agent.session && !hasThread;
   const activeBackend = agent.session?.backendId ?? agent.backend;
   const issue = agent.startupIssue;
   const configure = issue === "provider";
@@ -872,6 +878,13 @@ export function AgentPanel({
     dismissedFollowUp !== followUpKey
       ? followUp?.prompt
       : undefined;
+  const placeholder = suggestedPrompt ||
+    (mode === "ask"
+      ? tr("Ask a question or attach code with @…")
+      : mode === "plan"
+        ? tr("What should the plan cover?")
+        : tr("Ask FlagQAI about your quantum work…"));
+  useAutoGrowTextarea(input, draft || placeholder);
   return (
     <section className="fq-agent-panel" aria-label="FlagQAI Agent workspace">
       {repairOffer && (
@@ -951,6 +964,7 @@ export function AgentPanel({
           <div className="fq-github-host" ref={setGithubHost} />
         </div>
         <button
+          data-connecting={connecting || undefined}
           className={"fq-agent-connection-status " + (ready ? "available" : "")}
           disabled={agent.busy && agent.phase !== "connected"}
           aria-label={
@@ -958,16 +972,17 @@ export function AgentPanel({
               ? tr("Agent connection details")
               : tr("Connect Agent")
           }
-          aria-expanded={agent.phase === "connected" ? details : undefined}
+          aria-expanded={agent.phase === "connected" ? !!details?.connection : undefined}
           title={
             statusLabel +
             (agent.phase === "connected"
               ? tr(" · Connection details")
               : tr(" · Click to connect"))
           }
-          onClick={() =>
+          aria-haspopup={agent.phase === "connected" ? "dialog" : undefined}
+          onClick={(event) =>
             agent.phase === "connected"
-              ? setDetails(!details)
+              ? setDetails(details?.connection ? undefined : { anchor: event.currentTarget, connection: true })
               : start()
           }
         >
@@ -997,6 +1012,7 @@ export function AgentPanel({
           </svg>
         </button>
         <button
+          className="fq-agent-new-chat"
           aria-label={tr("New chat")}
           title={tr("New chat") + " · /new"}
           disabled={!agent.cwd || agent.busy || running || !!pending}
@@ -1049,15 +1065,15 @@ export function AgentPanel({
           {target && <span title={target.name}>{target.name}</span>}
         </div>
       )}
-      {!issue && !["Connected", "Working", "Not connected"].includes(runStatus) && (
+      {!issue && !connecting && !["Connected", "Working", "Not connected"].includes(runStatus) && (
         <div className="fq-agent-state-note">{statusLabel}</div>
       )}
       {hasThread && startupStatus}
       {!issue && agent.error && (
         <div className="fq-agent-error" role="alert">
           <span>{agent.error}</span>
-          <button aria-label={tr("Dismiss Agent error")} onClick={agent.clearError}>
-            ×
+          <button aria-label={tr("Dismiss Agent error")} title={tr("Dismiss Agent error")} onClick={agent.clearError}>
+            <UIIcon name="close" size={14} />
           </button>
         </div>
       )}
@@ -1093,38 +1109,11 @@ export function AgentPanel({
         >
           <div className="fq-agent-empty-thread">
             <div className="fq-agent-welcome">
-              <svg
-                className="fq-agent-orbit"
-                viewBox="0 0 48 48"
-                aria-hidden="true"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <ellipse
-                  cx="24"
-                  cy="24"
-                  rx="21"
-                  ry="9"
-                  transform="rotate(-36 24 24)"
-                />
-                <ellipse
-                  cx="24"
-                  cy="24"
-                  rx="21"
-                  ry="9"
-                  transform="rotate(36 24 24)"
-                />
-                <circle cx="24" cy="24" r="3" fill="currentColor" />
-                <circle cx="39" cy="12" r="3" fill="currentColor" />
-              </svg>
               <h2>
-                {["connecting", "reconnecting"].includes(agent.phase)
-                  ? tr("Restoring your conversation…")
-                  : tr("How can I help?")}
+                {restoring ? tr("Restoring your conversation…") : tr("How can I help?")}
               </h2>
             </div>
-            {!["connecting", "reconnecting"].includes(agent.phase) && (
+            {!restoring && (
               <div
                 className="fq-agent-suggestions"
                 role="group"
@@ -1145,12 +1134,7 @@ export function AgentPanel({
                     <span className="fq-agent-task-icon">
                       <TaskIcon name={task.icon} />
                     </span>
-                    <span>
-                      <b>{tr(task.title)}</b>
-                    </span>
-                    <span className="fq-agent-task-arrow" aria-hidden="true">
-                      ↗
-                    </span>
+                    <span>{tr(task.title)}</span>
                   </button>
                 ))}
               </div>
@@ -1525,7 +1509,17 @@ export function AgentPanel({
           </div>
         )}
         {agent.changes.warning && (
-          <small role="alert">{agent.changes.warning}</small>
+          <div className="fq-turn-warning" role="alert">
+            <UIIcon name="warning" size={14} />
+            {agent.changes.warning.detail ? (
+              <details key={agent.changes.warning.title + agent.changes.warning.detail}>
+                <summary>{tr(agent.changes.warning.title)}</summary>
+                <div>{agent.changes.warning.detail}</div>
+              </details>
+            ) : (
+              tr(agent.changes.warning.title)
+            )}
+          </div>
         )}
         {project && agent.changes.turns.length > 0 && (
           <button
@@ -1571,186 +1565,149 @@ export function AgentPanel({
             </div>
           )}
         {hasModes(agent.view.controls) && (
-          <div className="fq-chat-mode">
-            <div role="group" aria-label="Chat mode">
-              {(["ask", "plan", "agent"] as ChatMode[]).map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={mode === id}
-                  title={
-                    id === "ask"
-                      ? "Answer questions with read-only access"
-                      : id === "plan"
-                        ? "Prepare a plan before making changes"
-                        : "Edit files and run tasks with workspace permissions"
-                  }
-                  disabled={
-                    !ready ||
-                    running ||
-                    agent.busy ||
-                    !!agent.pendingDelivery ||
-                    !!agent.view.context?.compaction ||
-                    (id === "plan" && !agent.view.controls?.plan?.available)
-                  }
-                  onClick={() => {
-                    if (mode !== id) void agent.setChatMode(id);
-                  }}
-                >
-                  {id === "ask" ? "Ask" : id === "plan" ? "Plan" : "Agent"}
-                </button>
-              ))}
-            </div>
-            {lastPlan && !draft.trim() && !attachments.length ? (
-              <button
-                className="fq-use-plan"
-                title="Switch to Agent and prepare a message for review"
-                disabled={
-                  !ready || running || agent.busy || !!agent.pendingDelivery
+          lastPlan && !draft.trim() && !attachments.length ? (
+            <button
+              className="fq-use-plan"
+              title="Switch to Agent and prepare a message for review"
+              disabled={
+                !ready || running || agent.busy || !!agent.pendingDelivery
+              }
+              onClick={async () => {
+                if (await agent.setChatMode("agent")) {
+                  setDraft((value) =>
+                    value.trim()
+                      ? value
+                      : "Implement the plan above and verify the changes.",
+                  );
+                  input.current?.focus();
                 }
-                onClick={async () => {
-                  if (await agent.setChatMode("agent")) {
-                    setDraft((value) =>
-                      value.trim()
-                        ? value
-                        : "Implement the plan above and verify the changes.",
-                    );
-                    input.current?.focus();
-                  }
-                }}
-              >
-                Use plan →
-              </button>
-            ) : (
-              <small>
-                {editable
-                  ? agent.view.controls?.mode.current === "danger-full-access"
-                    ? "Full access"
-                    : "Workspace edits"
-                  : mode === "ask"
-                    ? "Read only"
-                    : "Plan only"}
-              </small>
-            )}
-          </div>
+              }}
+            >
+              Use plan →
+            </button>
+          ) : accessNotice ? (
+            <span className="fq-access-notice">{accessNotice}</span>
+          ) : null
         )}
         <div className="fq-agent-input">
-          {allowRelated && (
-            <div className="fq-project-context">
-              <button
-                aria-pressed={!!useRelated}
-                title="Attach up to two snippets and a list of related paths and lines. Click to inspect before sending."
-                onClick={() => {
-                  setRelatedScope(useRelated ? "" : scope);
-                  setExcluded(new Set());
-                }}
-              >
-                {githubChinese ? "关联文件" : "Related files"} · {useRelated ? (githubChinese ? "开" : "On") : (githubChinese ? "关" : "Off")}
-              </button>
-              {useRelated && (
-                <small>
-                  {sourceIndex.loading
-                    ? "Indexing…"
-                    : pinned.length >= 4
-                      ? "Attachment limit"
-                      : related.length +
-                        " snippets" +
-                        (related[0]?.references?.length
-                          ? " · " + related[0].references.length + " links"
-                          : "")}
-                  {sourceIndex.missing ||
-                  project?.truncated ||
-                  !!project?.errors?.length
-                    ? " · Partial index"
-                    : ""}
-                </small>
-              )}
-              {useRelated && !!excluded.size && (
-                <button onClick={() => setExcluded(new Set())}>
-                  Reset exclusions
+          <div className="fq-composer-context">
+            {contextItem && (agent.session || selectionRef) && (
+              <div className="fq-smart-context">
+                <button
+                  aria-label="Auto context"
+                  aria-pressed={contextOn}
+                  disabled={!agent.session?.id}
+                  title={githubChinese ? "附上当前选区或文件、路径和相关诊断" :
+                    "Include selection or file, path and matching diagnostics for this session"}
+                  onClick={() =>
+                    setContextSession(contextOn ? undefined : agent.session?.id)
+                  }
+                >
+                  <UIIcon name="file" size={13} />{" "}
+                  {contextOn ? (githubChinese ? "已附上" : "Included") : (githubChinese ? "附上" : "Include")}
                 </button>
-              )}
-              {related[0]?.references?.length && (
-                <details className="fq-project-links">
-                  <summary>Related files</summary>
-                  {related[0].references.map((ref) => {
-                    const doc = sourceIndex.index.docs.find(
-                      (d) =>
-                        d.projectId === project?.id &&
-                        (d.path ?? d.file?.path ?? d.name) === ref.path,
-                    );
-                    return (
-                      <div key={ref.path + ":" + ref.line}>
-                        <span>
-                          {ref.role} · {ref.path}:{ref.line}
-                        </span>
-                        {doc && (
-                          <button
-                            aria-label={
-                              "Exclude linked file " +
-                              ref.path +
-                              " line " +
-                              ref.line
-                            }
-                            onClick={() =>
-                              setExcluded(new Set([...excluded, doc.id]))
-                            }
-                          >
-                            ×
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </details>
-              )}
-              {related.map((item) => (
-                <div key={item.id}>
-                  <button
-                    title={item.reason + " · Preview matching code"}
-                    onClick={() => setPreview(item)}
-                  >
-                    {item.name} <small>{item.reason}</small>
+                <button
+                  className="fq-context-source"
+                  title={"Preview context · " + contextItem.name}
+                  onClick={() => setPreview(contextItem)}
+                >
+                  {contextOn && !includeContext ? "Skipped · " : ""}
+                  {contextItem.name}
+                  {contextItem.failure ? " · Error" : ""}
+                  {contextItem.diagnostics?.length ? " · " + contextItem.diagnostics.length +
+                    (githubChinese ? " 个问题" : contextItem.diagnostics.length === 1 ? " issue" : " issues") : ""}
+                  {contextItem.truncated ? " · Truncated" : ""}
+                </button>
+              </div>
+            )}
+            {allowRelated && (
+              <div className="fq-project-context">
+                <button
+                  aria-pressed={!!useRelated}
+                  title="Attach up to two snippets and a list of related paths and lines. Click to inspect before sending."
+                  onClick={() => {
+                    setRelatedScope(useRelated ? "" : scope);
+                    setExcluded(new Set());
+                  }}
+                >
+                  {githubChinese ? "关联文件" : "Related files"} · {useRelated ? (githubChinese ? "开" : "On") : (githubChinese ? "关" : "Off")}
+                </button>
+                {useRelated && (
+                  <small>
+                    {sourceIndex.loading
+                      ? "Indexing…"
+                      : pinned.length >= 4
+                        ? "Attachment limit"
+                        : related.length +
+                          " snippets" +
+                          (related[0]?.references?.length
+                            ? " · " + related[0].references.length + " links"
+                            : "")}
+                    {sourceIndex.missing ||
+                    project?.truncated ||
+                    !!project?.errors?.length
+                      ? " · Partial index"
+                      : ""}
+                  </small>
+                )}
+                {useRelated && !!excluded.size && (
+                  <button onClick={() => setExcluded(new Set())}>
+                    Reset exclusions
                   </button>
-                  <button
-                    aria-label={"Exclude " + item.name}
-                    onClick={() => setExcluded(new Set([...excluded, item.id]))}
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-          {contextItem && (agent.session || selectionRef) && (
-            <div className="fq-smart-context">
-              <button
-                aria-label="Auto context"
-                aria-pressed={contextOn}
-                disabled={!agent.session?.id}
-                title={githubChinese ? "附上当前选区或文件、路径和相关诊断" :
-                  "Include selection or file, path and matching diagnostics for this session"}
-                onClick={() =>
-                  setContextSession(contextOn ? undefined : agent.session?.id)
-                }
-              >
-                <UIIcon name="file" size={13} />{" "}
-                {contextOn ? (githubChinese ? "已附上" : "Included") : (githubChinese ? "附上" : "Include")}
-              </button>
-              <button
-                className="fq-context-source"
-                title={"Preview context · " + contextItem.name}
-                onClick={() => setPreview(contextItem)}
-              >
-                {contextOn && !includeContext ? "Skipped · " : ""}
-                {contextItem.name}
-                {contextItem.failure ? " · Error" : ""}
-                {contextItem.diagnostics?.length ? " · " + contextItem.diagnostics.length +
-                  (githubChinese ? " 个问题" : contextItem.diagnostics.length === 1 ? " issue" : " issues") : ""}
-                {contextItem.truncated ? " · Truncated" : ""}
-              </button>
-            </div>
-          )}
+                )}
+                {related[0]?.references?.length && (
+                  <details className="fq-project-links">
+                    <summary>Related files</summary>
+                    {related[0].references.map((ref) => {
+                      const doc = sourceIndex.index.docs.find(
+                        (d) =>
+                          d.projectId === project?.id &&
+                          (d.path ?? d.file?.path ?? d.name) === ref.path,
+                      );
+                      return (
+                        <div key={ref.path + ":" + ref.line}>
+                          <span>
+                            {ref.role} · {ref.path}:{ref.line}
+                          </span>
+                          {doc && (
+                            <button
+                              aria-label={
+                                "Exclude linked file " +
+                                ref.path +
+                                " line " +
+                                ref.line
+                              }
+                              onClick={() =>
+                                setExcluded(new Set([...excluded, doc.id]))
+                              }
+                            >
+                              ×
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </details>
+                )}
+                {related.map((item) => (
+                  <div key={item.id}>
+                    <button
+                      title={item.reason + " · Preview matching code"}
+                      onClick={() => setPreview(item)}
+                    >
+                      {item.name} <small>{item.reason}</small>
+                    </button>
+                    <button
+                      aria-label={"Exclude " + item.name}
+                      onClick={() => setExcluded(new Set([...excluded, item.id]))}
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
           {attachments.length > 0 && (
             <div
               className="fq-agent-attachment-chips"
@@ -1920,14 +1877,7 @@ export function AgentPanel({
                 void submit();
               }
             }}
-            placeholder={
-              suggestedPrompt ||
-              (mode === "ask"
-                ? tr("Ask a question or attach code with @…")
-                : mode === "plan"
-                  ? tr("What should the plan cover?")
-                  : tr("Ask FlagQAI about your quantum work…"))
-            }
+            placeholder={placeholder}
           />
           {suggestedPrompt && (
             <small id="fq-agent-follow-up-hint" className="fq-sr-only">
@@ -2060,16 +2010,26 @@ export function AgentPanel({
                 <UIIcon name="follow" size={15} />
               </button>
             )}
-            <button
-              type="button"
-              className="fq-chat-options"
-              aria-label="Conversation options"
-              aria-haspopup="dialog"
-              title="Connection, context usage and automatic compaction"
-              onClick={() => setDetails(true)}
-            >
-              <UIIcon name="more" size={16} />
-            </button>
+            {agent.session ? (
+              <AgentContextButton
+                view={agent.view}
+                compacting={agent.compacting}
+                expanded={details?.connection === false}
+                onClick={openOptions}
+              />
+            ) : (
+              <button
+                type="button"
+                className="fq-chat-options"
+                aria-label={tr("Conversation options")}
+                aria-haspopup="dialog"
+                title={tr("Conversation options")}
+                aria-expanded={details?.connection === false}
+                onClick={openOptions}
+              >
+                <UIIcon name="more" size={16} />
+              </button>
+            )}
             {startChat ? (
               <button
                 type="button"
@@ -2090,23 +2050,20 @@ export function AgentPanel({
                   agent.stopping ||
                   agent.view.stop === "stopping"
                 }
-                onClick={() =>
-                  experiment.studies.locked
-                    ? void experiment.studies.control(
-                        "cancel",
-                        experiment.studies.sessionTask?.id,
-                      )
-                    : progress?.busy
-                      ? experiment.stop()
-                      : void agent.stop()
-                }
+                onClick={() => {
+                  input.current?.focus({ preventScroll: true });
+                  if (experiment.studies.locked) {
+                    void experiment.studies.control("cancel", experiment.studies.sessionTask?.id);
+                  } else if (progress?.busy) experiment.stop();
+                  else void agent.stop();
+                }}
                 aria-label="Stop Agent"
                 title={
                   agent.stopping || agent.view.stop === "stopping"
                     ? "Waiting for native stop confirmation"
                     : !ready
                       ? "Reconnect to check the task before stopping"
-                      : "Stop Agent; retain existing code and results"
+                      : tr("Stop Agent; retain existing code and results")
                 }
               >
                 <svg
@@ -2136,7 +2093,7 @@ export function AgentPanel({
                         ? bridge.error || "Connecting workbench controls…"
                         : pending
                           ? "Answer the pending request first"
-                          : "Send (Enter)"
+                          : tr("Send (Enter)")
                 }
               >
                 <svg
@@ -2183,82 +2140,99 @@ export function AgentPanel({
         </div>
         {agent.compactionNotice && (
           <small className="fq-agent-compact-notice" role="status">
-            {agent.compactionNotice}
+            {tr(agent.compactionNotice)}
           </small>
         )}
         {details && (
-          <Modal
-            className="fq-agent-connection-dialog"
-            label="Agent connection"
-            onClose={() => setDetails(false)}
+          <AgentPopover
+            anchor={details.anchor}
+            label={tr(details.connection ? "Agent connection" : "Conversation options")}
+            onClose={closeOptions}
           >
-            <header>
-              <h2>Agent connection</h2>
-              <CloseButton
-                label="Close connection details"
-                onClick={() => setDetails(false)}
-              />
-            </header>
-            <div className="fq-agent-connection-details">
-              <div className="fq-agent-connection-summary">
-                <p role="status">{statusLabel}</p>
-                <button
-                  disabled={agent.busy}
-                  onClick={() => void agent.connect()}
-                >
-                  {ready ? tr("Reconnect Agent") : tr("Connect Agent")}
+            {details.connection || !agent.session ? (
+              <>
+                <div className="fq-agent-connection-summary">
+                  <p role="status">{statusLabel}</p>
+                  <button
+                    disabled={agent.busy}
+                    onClick={() => void agent.connect()}
+                  >
+                    {ready ? tr("Reconnect Agent") : tr("Connect Agent")}
+                  </button>
+                </div>
+                <div className="fq-agent-connection-workspace" title={agent.cwd}>
+                  <UIIcon name="folder" size={14} />
+                  <span dir="rtl"><bdi>{agent.cwd || tr("Workspace configuration unavailable")}</bdi></span>
+                </div>
+              </>
+            ) : (
+              <>
+                <AgentContextUsage
+                  view={agent.view}
+                  onCompact={() => {
+                    closeOptions();
+                    input.current?.focus();
+                    void agent.compact();
+                  }}
+                  onConfigure={() => {
+                    closeOptions();
+                    setAutoCompactionOpen(true);
+                  }}
+                  compacting={agent.compacting}
+                  disabled={
+                    !ready ||
+                    agent.busy ||
+                    agent.sending ||
+                    running ||
+                    !!pending ||
+                    !!agent.view.context?.compaction
+                  }
+                />
+                {hasModes(agent.view.controls) && (
+                  <label className="fq-chat-mode">
+                    {tr("Chat mode")}
+                    <select
+                      value={mode}
+                      disabled={
+                        !ready ||
+                        running ||
+                        agent.busy ||
+                        !!agent.pendingDelivery ||
+                        !!agent.view.context?.compaction
+                      }
+                      onChange={(event) =>
+                        void agent.setChatMode(event.currentTarget.value as ChatMode)
+                      }
+                    >
+                      <option value="ask">Ask · {tr("Read only")}</option>
+                      {agent.view.controls?.plan?.available && (
+                        <option value="plan">Plan · {tr("Plan only")}</option>
+                      )}
+                      <option value="agent">
+                        Agent · {fullAccess ? tr("Full access") : tr("Workspace edits")}
+                      </option>
+                    </select>
+                  </label>
+                )}
+              </>
+            )}
+            {draft.trim() && !details.connection && (
+              <div className="fq-draft-actions">
+                <button onClick={() => void copy()} aria-label={tr("Copy agent request")}>
+                  <UIIcon name="copy" size={14} />
+                  {copied ? tr("Copied") + " ✓" : tr("Copy draft")}
+                </button>
+                <button onClick={() => {
+                  setDraft("");
+                  closeOptions();
+                  input.current?.focus();
+                }}>
+                  <UIIcon name="trash" size={14} />
+                  {tr("Clear draft")}
                 </button>
               </div>
-              {agent.session && (
-                <section className="fq-usage-controls">
-                  <strong>Context window</strong>{" "}
-                  <AgentContextUsage
-                    view={agent.view}
-                    onCompact={() => void agent.compact()}
-                    onConfigure={() => {
-                      setDetails(false);
-                      setAutoCompactionOpen(true);
-                    }}
-                    compacting={agent.compacting}
-                    disabled={
-                      !ready ||
-                      agent.busy ||
-                      running ||
-                      !!pending ||
-                      !!agent.view.context?.compaction
-                    }
-                  />
-                </section>
-              )}
-              <div className="fq-agent-connection-workspace">
-                <span>{tr("Workspace")}</span>
-                <p>{agent.cwd || "Workspace configuration unavailable"}</p>
-              </div>
-            </div>
-            <footer>
-              <button
-                onClick={() => {
-                  setDetails(false);
-                  setSettingsTab("providers");
-                }}
-              >
-                Models & providers
-              </button>
-              <button
-                className="fq-agent-copy"
-                disabled={!draft.trim()}
-                onClick={() => void copy()}
-                aria-label="Copy agent request"
-              >
-                {copied ? "Copied ✓" : "Copy draft"}
-              </button>
-              {draft && (
-                <button className="link" onClick={() => setDraft("")}>
-                  Clear draft
-                </button>
-              )}
-            </footer>
-          </Modal>
+            )}
+          </AgentPopover>
         )}
       </div>
     </section>

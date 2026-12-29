@@ -34,6 +34,7 @@ import { MonacoSource, type EditorHandle } from "../components/MonacoSource";
 import { Terminal } from "../components/Terminal";
 import { pythonFailure } from "../state/python-failure";
 type BottomPanel = "Output" | "Terminal" | "Problems";
+import { FileMenu } from "../components/FileMenu";
 import { ToolbarMenu } from "../components/ToolbarMenu";
 import type { NotebookContext } from "../state/notebook-context";
 import { NotebookWorkspace } from "../components/NotebookWorkspace";
@@ -55,7 +56,7 @@ import { LivePythonPreview } from "../components/LivePythonPreview";
 import type { AgentCodePreview } from "../state/agent-code-preview";
 import { UIIcon } from "../components/UIIcon";
 import { EditorFind } from "../components/EditorFind";
-import { markCodeMatch, type CodeMatch } from "../state/editor-find";
+import { markCodeMatch, markDiagnostic, type CodeMatch } from "../state/editor-find";
 import { CloseButton } from "../components/CloseButton";
 import { useEditorPosition } from "../hooks/useEditorPosition";
 import { workspaceShortcut } from "../state/workspace-continuity";
@@ -215,7 +216,14 @@ export function ModelPage({
     setFindRequest(null);
     setFindMatch(null);
   }, [monaco, state.language, state.activeProjectTab, state.name]);
-  const [selection, setSelection] = useState({ start: 0, end: 0 });
+  const [selection, setSelection] = useState<CodeMatch & { backward?: boolean }>({ start: 0, end: 0 });
+  const readSelection = (field: HTMLTextAreaElement) => {
+    setSelection({
+      start: field.selectionStart,
+      end: field.selectionEnd,
+      backward: field.selectionDirection === "backward",
+    });
+  };
   const [findRequest, setFindRequest] = useState<{
     sequence: number;
     seed: string;
@@ -276,6 +284,12 @@ export function ModelPage({
       language: state.language === "python" ? "python" : "qasm",
     });
   };
+  const openSelectionMenu = (field: HTMLTextAreaElement, x: number, y: number) => {
+    if (field.selectionEnd <= field.selectionStart) return false;
+    readSelection(field);
+    setContextMenu({ x, y });
+    return true;
+  };
   const sendSelection = () => {
     if (selection.end <= selection.start) return;
     onAttachSelection(
@@ -286,16 +300,6 @@ export function ModelPage({
     );
     setContextMenu(null);
   };
-  useEffect(() => {
-    if (!contextMenu) return;
-    const close = () => setContextMenu(null);
-    window.addEventListener("pointerdown", close);
-    window.addEventListener("keydown", close);
-    return () => {
-      window.removeEventListener("pointerdown", close);
-      window.removeEventListener("keydown", close);
-    };
-  }, [contextMenu]);
   const stacked = useStackedPanels();
   const runOpen = state.page === "execution";
   const setRunOpen = (open: boolean) => {
@@ -305,7 +309,7 @@ export function ModelPage({
   const editor = useRef<HTMLTextAreaElement>(null),
     highlight = useRef<HTMLPreElement>(null),
     [scroll, setScroll] = useState({ top: 0, left: 0 });
-  const [errorsHeight, setErrorsHeight] = usePanelSize("errors", 180, 80, 500, state.project?.id),
+  const [errorsHeight, setErrorsHeight, resizingErrors] = usePanelSize("errors", 180, 80, 500, state.project?.id),
     [compilationHeight, setCompilationHeight] = usePanelSize(
       "compilation-results",
       260,
@@ -351,12 +355,13 @@ export function ModelPage({
     />
   );
   const resizingCompilation = bottom === "Output" && resultPanel === "compilation";
-  const outputHeight =
-    resizingCompilation
-      ? compilationHeight
-      : state.language === "python" && compactOutput && bottom === "Output"
-        ? 112
-        : errorsHeight;
+  const [outputLimit, setOutputLimit] = useState(500);
+  const maxOutput = notebookEditor.active ? 500 : Math.max(resizingCompilation ? 120 : 80, outputLimit);
+  const outputHeight = Math.min(maxOutput, resizingCompilation
+    ? compilationHeight
+    : state.language === "python" && compactOutput && !resizingErrors && bottom === "Output"
+      ? 112
+      : errorsHeight);
   const tabs = openTabs(state);
   const activeId = state.activeProjectTab ?? state.activeLibraryTab;
   const activeTab = tabs.find(t => t.id === activeId);
@@ -417,7 +422,7 @@ export function ModelPage({
     !monaco && !codePreview && !notebookEditor.active,
     (view) => {
       setScroll({ top: view.top, left: view.left });
-      setSelection({ start: view.start, end: view.end });
+      setSelection({ start: view.start, end: view.end, backward: view.direction === "backward" });
     },
     !!other,
   );
@@ -446,7 +451,7 @@ export function ModelPage({
     textarea.scrollTop = view.top;
     textarea.scrollLeft = view.left;
     capturePosition(textarea);
-    setSelection({ start: view.start, end: view.end });
+    setSelection({ start: view.start, end: view.end, backward: view.direction === "backward" });
     setScroll({ top: textarea.scrollTop, left: textarea.scrollLeft });
   }, [state.source]);
   const isPython = state.language === "python";
@@ -635,16 +640,17 @@ export function ModelPage({
       return start;
     });
   }, [state.source]);
+  const caret = Math.min(state.source.length, selection.backward ? selection.start : selection.end);
   const cursorLine = useMemo(() => {
     let low = 0,
       high = lineStarts.length;
     while (low + 1 < high) {
       const mid = (low + high) >>> 1;
-      if (lineStarts[mid] <= selection.end) low = mid;
+      if (lineStarts[mid] <= caret) low = mid;
       else high = mid;
     }
     return low;
-  }, [lineStarts, selection.end]);
+  }, [lineStarts, caret]);
   useEffect(() => {
     if (focus || notebookEditor.active) return;
     function toggle(e: KeyboardEvent) {
@@ -697,8 +703,10 @@ export function ModelPage({
       if (circuits.run && circuits.run.status !== "completed")
         return tr(circuits.run.status);
       if (compiled) return chinese ? "已保存电路" : "Saved circuit available";
-      return circuits.run ? (chinese ? "脚本已完成" : "Script completed")
-        : (chinese ? "当前脚本" : "Current script");
+      if (circuits.run && !focus && !folded && !researchOpen &&
+          bottom === "Output" && python.selectedRunId === circuits.run.id)
+        return null;
+      return circuits.run ? (chinese ? "脚本已完成" : "Script completed") : undefined;
     }
     if (compilingSource === state.source) return tr("Compiling…");
     if (errors.length) return chinese ? `${errors.length} 个错误` : `${errors.length} errors`;
@@ -706,6 +714,8 @@ export function ModelPage({
     if (compiled) return tr("Compiled");
     return chinese ? "待编译" : "Not compiled";
   }
+  const status = runStatus();
+  const statusLabel = status ?? (chinese ? "当前脚本" : "Current script");
   const agentLines = useMemo(() => {
     const latest = state.checkpoints?.[0];
     if (latest?.label === "AI edit") {
@@ -1367,7 +1377,7 @@ export function ModelPage({
             language={isPython ? "python" : "qasm"}
             issues={issues}
             change={(source) => dispatch({ type: "edit", source })}
-            select={(start, end) => setSelection({ start, end })}
+            select={(start, end, backward) => setSelection({ start, end, backward })}
             run={runCurrent}
             save={() => {
               if (!projectWorkspace.busy && !python.submitting)
@@ -1383,6 +1393,9 @@ export function ModelPage({
                 fontFamily: fonts[options.font],
                 lineHeight: options.height + "px",
                 "--fq-indent": options.indent,
+                "--fq-digits": String(lines.length).length,
+                "--fq-line-height": options.height + "px",
+                "--fq-caret-y": cursorLine * options.height - scroll.top + "px",
               } as React.CSSProperties
             }
           >
@@ -1422,6 +1435,7 @@ export function ModelPage({
               {lines.map((_, i) => (
                 <div
                   key={i}
+                  data-current={i === cursorLine || undefined}
                   className={[
                     issueLines.get(i + 1)?.severity === "error"
                       ? "invalid"
@@ -1436,13 +1450,13 @@ export function ModelPage({
                   {issueLines.has(i + 1) ? (
                     <button
                       className="fq-line-error"
-                      title={
-                        issueLines.get(i + 1)!.message + " · Show problems"
-                      }
+                      aria-label={`${chinese ? "行" : "Line"} ${i + 1} · ${issueLines.get(i + 1)!.message}`}
+                      title={issueLines.get(i + 1)!.message + (chinese ? " · 查看问题" : " · Show problems")}
                       onClick={() => {
                         setFocus(false);
                         setBottom("Problems");
-                        locate(issueLines.get(i + 1)!.start, 1);
+                        const issue = issueLines.get(i + 1)!;
+                        locate(issue.start, Math.max(1, issue.length));
                       }}
                     >
                       {i + 1}
@@ -1461,57 +1475,57 @@ export function ModelPage({
                 transform: `translate(${-scroll.left}px,${-scroll.top}px)`,
               }}
             >
-              {highlightedLines.map((tokens, i) => (
-                <span
-                  data-editor-line={i + 1}
-                  key={(state.editorLink?.updated || 0) + ":" + i}
-                  className={[
-                    issueLines.get(i + 1)?.severity === "error"
-                      ? "code-error"
-                      : "",
-                    agentLines.added.has(i + 1) ||
-                    agentLines.removedAt.has(i + 1)
-                      ? "fq-agent-changed-line"
-                      : "",
-                  ].join(" ")}
-                >
-                  {markCodeMatch(
-                    tokens.length ? tokens : [{ text: " ", kind: "plain" }],
-                    findMatch?.source === state.source
-                      ? findMatch.start - lineStarts[i]
-                      : -1,
-                    findMatch?.source === state.source
-                      ? findMatch.end - lineStarts[i]
-                      : -1,
-                  ).map((token, j) => (
-                    <span key={j} className={"fq-token-" + token.kind}>
-                      {token.matched ? (
-                        <mark className="fq-code-search-match">
-                          {token.text}
-                        </mark>
-                      ) : (
-                        token.text
-                      )}
-                    </span>
-                  ))}
-                  {ghost &&
-                    ghost.source === state.source &&
-                    ghost.line === i + 1 && (
-                      <span className="fq-ghost">
-                        {ghost.text.split("\n")[0]}
-                        {ghost.text.includes("\n") && (
-                          <span
-                            className="fq-ghost-lines"
-                            style={{ top: options.height * ghost.line }}
-                          >
-                            {ghost.text.slice(ghost.text.indexOf("\n") + 1)}
-                          </span>
+              {highlightedLines.map((tokens, i) => {
+                const issue = issueLines.get(i + 1);
+                const parts = markCodeMatch(
+                  tokens.length ? tokens : [{ text: " ", kind: "plain" }],
+                  findMatch?.source === state.source ? findMatch.start - lineStarts[i] : -1,
+                  findMatch?.source === state.source ? findMatch.end - lineStarts[i] : -1,
+                );
+                const painted = issue
+                  ? markDiagnostic(parts, lines[i], issue.start - lineStarts[i], issue.length)
+                  : parts;
+                return (
+                  <span
+                    data-editor-line={i + 1}
+                    key={(state.editorLink?.updated || 0) + ":" + i}
+                    className={[
+                      agentLines.added.has(i + 1) ||
+                      agentLines.removedAt.has(i + 1)
+                        ? "fq-agent-changed-line"
+                        : "",
+                    ].join(" ")}
+                  >
+                    {painted.map((token, j) => (
+                      <span key={j} className={"fq-token-" + token.kind + (token.problem ? " code-" + issue?.severity : "")}>
+                        {token.matched ? (
+                          <mark className="fq-code-search-match">
+                            {token.text}
+                          </mark>
+                        ) : (
+                          token.text
                         )}
                       </span>
-                    )}
-                  <br />
-                </span>
-              ))}
+                    ))}
+                    {ghost &&
+                      ghost.source === state.source &&
+                      ghost.line === i + 1 && (
+                        <span className="fq-ghost">
+                          {ghost.text.split("\n")[0]}
+                          {ghost.text.includes("\n") && (
+                            <span
+                              className="fq-ghost-lines"
+                              style={{ top: options.height * ghost.line }}
+                            >
+                              {ghost.text.slice(ghost.text.indexOf("\n") + 1)}
+                            </span>
+                          )}
+                        </span>
+                      )}
+                    <br />
+                  </span>
+                );
+              })}
             </pre>
             <textarea
               ref={editor}
@@ -1524,26 +1538,11 @@ export function ModelPage({
               aria-hidden={codePreview ? true : undefined}
               onSelect={(event) => {
                 capturePosition(event.currentTarget);
-                setSelection({
-                  start: event.currentTarget.selectionStart,
-                  end: event.currentTarget.selectionEnd,
-                });
+                readSelection(event.currentTarget);
               }}
               onContextMenu={(event) => {
-                if (
-                  event.currentTarget.selectionEnd <=
-                  event.currentTarget.selectionStart
-                )
-                  return;
-                event.preventDefault();
-                setSelection({
-                  start: event.currentTarget.selectionStart,
-                  end: event.currentTarget.selectionEnd,
-                });
-                setContextMenu({
-                  x: Math.min(event.clientX, window.innerWidth - 220),
-                  y: Math.min(event.clientY, window.innerHeight - 48),
-                });
+                if (openSelectionMenu(event.currentTarget, event.clientX, event.clientY))
+                  event.preventDefault();
               }}
               value={state.source}
               aria-label={tr("Quantum model code editor")}
@@ -1577,10 +1576,7 @@ export function ModelPage({
               }}
               spellCheck={false}
               onChange={(e) => {
-                setSelection({
-                  start: e.currentTarget.selectionStart,
-                  end: e.currentTarget.selectionEnd,
-                });
+                readSelection(e.currentTarget);
                 capturePosition(e.currentTarget);
                 if (!(e.nativeEvent as InputEvent).isComposing) {
                   suggest(e.currentTarget);
@@ -1596,10 +1592,7 @@ export function ModelPage({
                 cancelTab();
                 setHint(undefined);
                 capturePosition(e.currentTarget);
-                setSelection({
-                  start: e.currentTarget.selectionStart,
-                  end: e.currentTarget.selectionEnd,
-                });
+                readSelection(e.currentTarget);
               }}
               onKeyUp={(e) => capturePosition(e.currentTarget)}
               onScroll={(e) => {
@@ -1611,6 +1604,14 @@ export function ModelPage({
               }}
               onKeyDown={(e) => {
                 if (!e.nativeEvent.isComposing) {
+                  if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    if (openSelectionMenu(e.currentTarget, rect.left + 56, rect.top + 12)) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      return;
+                    }
+                  }
                   if (pendingTab.current) {
                     const field = e.currentTarget;
                     if (["Meta", "Control", "Shift", "Alt"].includes(e.key))
@@ -1800,6 +1801,138 @@ export function ModelPage({
             )}
           </div>
         );
+  // The editor resizes independently of the viewport as panels dock.
+  const toolbar = useRef<HTMLDivElement>(null);
+  const [barSize, setBarSize] = useState("wide");
+  useLayoutEffect(() => {
+    const element = toolbar.current!;
+    const measure = () => {
+      const width = element.clientWidth;
+      const height = element.parentElement!.clientHeight;
+      if (height) setOutputLimit(Math.floor(Math.min(500, height * 0.52, Math.max(110, window.innerHeight - 310))));
+      setBarSize(width < 440 ? "small" : width < 660 ? "compact" : "wide");
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    observer.observe(element.parentElement!);
+    return () => observer.disconnect();
+  }, []);
+  const smallBar = barSize === "small";
+  const compactBar = barSize !== "wide";
+  const languages = (
+    <div
+      className="fq-language-tabs"
+      role="group"
+      aria-label={tr("Source language")}
+    >
+      <button
+        disabled={!!state.activeProjectTab && !isPython}
+        aria-pressed={!notebookEditor.active && isPython}
+        onClick={() => {
+          onNotebookEditorChange({ ...notebookEditor, active: false });
+          if (runOpen && !isPython && !state.execution && backend.targetPreview === "simulator") setRunOpen(false);
+          dispatch({ type: "language", language: "python" });
+        }}
+      >
+        Python
+      </button>{" "}
+      <button
+        disabled={!!state.activeProjectTab && isPython}
+        aria-pressed={!notebookEditor.active && !isPython}
+        onClick={() => {
+          onNotebookEditorChange({ ...notebookEditor, active: false });
+          dispatch({ type: "language", language: "qasm" });
+        }}
+      >
+        OpenQASM
+      </button>
+      <button
+        aria-pressed={notebookEditor.active}
+        onClick={() => {
+          if (runOpen) setRunOpen(false);
+          onNotebookEditorChange({ active: true, id: notebookId });
+        }}
+      >
+        {tr("Notebook")}
+      </button>
+    </div>
+  );
+  const secondaryCommands = (
+    <>
+      {state.project && (needsProjectSave || projectWorkspace.documentDirty) && (
+        <button
+          className="fq-save-all"
+          disabled={projectWorkspace.busy || python.submitting}
+          onClick={() => void projectWorkspace.saveAll()}
+        >
+          {tr("Save all")}
+        </button>
+      )}
+      <button
+        className="fq-model-reference"
+        aria-label={tr("Reference in chat ↗")}
+        title={chinese ? "将快照附到下一条消息，暂不发送" : "Attach a snapshot to the next message without sending it"}
+        onClick={onReferenceDocument}
+      >
+        {compactBar ? tr("Reference in chat ↗") : <UIIcon name="attach" size={16} />}
+      </button>
+      <button
+        className="fq-source-settings"
+        aria-label={tr("Configuration")}
+        title={
+          isPython ? tr("Python environment") : tr("Synthesis configuration")
+        }
+        aria-expanded={configuration && !runOpen}
+        onClick={() => {
+          if (runOpen) setRunOpen(false);
+          setConfiguration(runOpen || !configuration);
+        }}
+      >
+        {!compactBar && <UIIcon name="settings" size={16} />}
+        <span className={compactBar ? undefined : "fq-model-command-label"}>
+          {isPython ? tr("Environment") : tr("Configuration")}
+        </span>
+      </button>
+    </>
+  );
+  const setupCommand = (
+    <button
+      className="fq-run-config-toggle"
+      aria-label={chinese ? "运行配置" : "Run configuration"}
+      aria-expanded={runOpen}
+      title={chinese ? "运行配置 · 模拟器与真机" : "Run configuration · Simulator and Real QPU"}
+      onClick={() => setRunOpen(!runOpen)}
+    >
+      {!smallBar && <UIIcon name="server" size={16} />}
+      <span className={smallBar ? undefined : "fq-model-command-label"}>{chinese ? "运行配置" : "Run setup"}</span>
+    </button>
+  );
+  const viewCommands = (
+    <>
+      {!notebookEditor.active && !target && (
+        <button
+          className={compactBar ? undefined : "fq-open-edit"}
+          disabled={!state.source.trim() || !!codePreview}
+          onClick={() => startEdit()}
+          title={`${chinese ? "编辑代码或多个已打开的文件" : "Edit code or multiple open files"} (${mac ? "⌘" : "Ctrl+"}I)`}
+        >
+          {tr("AI Edit")}
+        </button>
+      )}
+      <button
+        title={focus ? tr("Exit focus mode") : tr("Focus model editor")}
+        className={compactBar ? undefined : "fq-control-icon"}
+        aria-pressed={focus}
+        aria-label={tr("Focus model editor")}
+        onClick={() => setFocus(!focus)}
+      >
+        {compactBar
+          ? (focus ? tr("Exit focus mode") : tr("Focus model editor"))
+          : <UIIcon name={focus ? "restore" : "expand"} />}
+      </button>
+    </>
+  );
   return (
     <div
       className={"fq-model-workspace " + (focus ? "focused" : "")}
@@ -1835,43 +1968,17 @@ export function ModelPage({
           split(e.dataTransfer.getData("application/x-flagqai-tab"), drop === "left");
         }}
       >
-        <div className="fq-toolbar fq-model-toolbar fq-source-bar" inert={!!reviewSlot}>
-          <div
-            className="fq-language-tabs"
-            role="group"
-            aria-label={tr("Source language")}
-          >
-            <button
-              disabled={!!state.activeProjectTab && !isPython}
-              aria-pressed={!notebookEditor.active && isPython}
-              onClick={() => {
-                onNotebookEditorChange({ ...notebookEditor, active: false });
-                if (runOpen && !isPython && !state.execution && backend.targetPreview === "simulator") setRunOpen(false);
-                dispatch({ type: "language", language: "python" });
-              }}
+        <div ref={toolbar} className="fq-toolbar fq-model-toolbar fq-source-bar" inert={!!reviewSlot}>
+          {smallBar ? (
+            <ToolbarMenu
+              label={tr("Source language")}
+              trigger={notebookEditor.active ? tr("Notebook") : isPython ? "Python" : "OpenQASM"}
+              className="fq-language-picker"
+              closeOnSelect
             >
-              Python
-            </button>{" "}
-            <button
-              disabled={!!state.activeProjectTab && isPython}
-              aria-pressed={!notebookEditor.active && !isPython}
-              onClick={() => {
-                onNotebookEditorChange({ ...notebookEditor, active: false });
-                dispatch({ type: "language", language: "qasm" });
-              }}
-            >
-              OpenQASM
-            </button>
-            <button
-              aria-pressed={notebookEditor.active}
-              onClick={() => {
-                if (runOpen) setRunOpen(false);
-                onNotebookEditorChange({ active: true, id: notebookId });
-              }}
-            >
-              {tr("Notebook")}
-            </button>
-          </div>
+              {languages}
+            </ToolbarMenu>
+          ) : languages}
           {notebookEditor.active && (
             <NotebookPicker
               value={notebookId}
@@ -1889,46 +1996,13 @@ export function ModelPage({
                 <button
                   disabled={projectWorkspace.busy || python.submitting}
                   aria-label={tr("Save")}
-                  title="Save current file (⌘S / Ctrl+S)"
+                  title={`${chinese ? "保存当前文件" : "Save current file"} (${mac ? "⌘" : "Ctrl+"}S)`}
                   onClick={() => void projectWorkspace.save()}
                 >
                   <UIIcon name="save" size={14} />
                   <span className="fq-save-label">{tr("Save")}</span>
                 </button>
-                {state.project && (needsProjectSave || projectWorkspace.documentDirty) && (
-                  <button
-                    className="fq-save-all"
-                    disabled={projectWorkspace.busy || python.submitting}
-                    onClick={() => void projectWorkspace.saveAll()}
-                  >
-                    {tr("Save all")}
-                  </button>
-                )}
-                <button
-                  className="fq-model-reference"
-                  aria-label={tr("Reference in chat ↗")}
-                  title={chinese ? "将快照附到下一条消息，暂不发送" : "Attach a snapshot to the next message without sending it"}
-                  onClick={onReferenceDocument}
-                >
-                  <UIIcon name="attach" size={15} />
-                </button>
-                <button
-                  className="fq-source-settings"
-                  aria-label={tr("Configuration")}
-                  title={
-                    isPython ? tr("Python environment") : tr("Synthesis configuration")
-                  }
-                  aria-expanded={configuration && !runOpen}
-                  onClick={() => {
-                    if (runOpen) setRunOpen(false);
-                    setConfiguration(runOpen || !configuration);
-                  }}
-                >
-                  <UIIcon name="settings" size={14} />
-                  <span className="fq-model-command-label">
-                    {isPython ? tr("Environment") : tr("Configuration")}
-                  </span>
-                </button>
+                {!compactBar && secondaryCommands}
               </div>
               <button
                 className="primary fq-run-primary"
@@ -1991,42 +2065,16 @@ export function ModelPage({
                     ? tr("Compiling…")
                     : tr("Compile")}
               </button>
-              <button
-                className="fq-run-config-toggle"
-                aria-label={chinese ? "运行配置" : "Run configuration"}
-                aria-expanded={runOpen}
-                title={chinese ? "运行配置 · 模拟器与真机" : "Run configuration · Simulator and Real QPU"}
-                onClick={() => setRunOpen(!runOpen)}
-              >
-                <UIIcon name="server" size={15} />
-                <span className="fq-model-command-label">{chinese ? "运行配置" : "Run setup"}</span>
-              </button>
+              {!smallBar && setupCommand}
             </div>
           )}
-          {!notebookEditor.active && !target && (
-            <button
-              className="fq-open-edit"
-              disabled={!state.source.trim() || !!codePreview}
-              onClick={() => startEdit()}
-              title="Edit code or multiple open files (⌘I / Ctrl+I)"
-            >
-              {tr("AI Edit")}
-            </button>
-          )}
-          <button
-            title={focus ? tr("Exit focus mode") : tr("Focus model editor")}
-            className="fq-control-icon"
-            aria-pressed={focus}
-            aria-label={tr("Focus model editor")}
-            onClick={() => setFocus(!focus)}
-          >
-            <UIIcon name={focus ? "restore" : "expand"} />
-          </button>
+          {!compactBar && viewCommands}
           <ToolbarMenu
             label={tr("Editor tools")}
             className="fq-editor-tools"
             closeOnSelect
           >
+            {compactBar && notebookEditor.active && viewCommands}
             {!notebookEditor.active && (
               <button
                 onClick={() => {
@@ -2060,6 +2108,14 @@ export function ModelPage({
                   >
                     {chinese?"格式化 Python":"Format Python"} · Ruff
                   </button>
+                )}
+                {compactBar && (
+                  <>
+                    <hr />
+                    {!codePreview && secondaryCommands}
+                    {smallBar && !codePreview && setupCommand}
+                    {viewCommands}
+                  </>
                 )}
                 <hr />
                 <button onClick={openFind} aria-keyshortcuts="Meta+F Control+F">
@@ -2101,7 +2157,7 @@ export function ModelPage({
             <button
               aria-keyshortcuts="Meta+P Control+P"
               aria-label={tr("Find file")}
-              title="Find file (⌘P / Ctrl+P)"
+              title={`${chinese ? "查找文件" : "Find file"} (${mac ? "⌘" : "Ctrl+"}P)`}
               onClick={() => onFindFile()}
             >
               {tr("Find file")}<kbd aria-hidden="true">{mac ? "⌘P" : "Ctrl+P"}</kbd>
@@ -2258,19 +2314,19 @@ export function ModelPage({
           />
         )}
         {contextMenu && (
-          <div
-            className="fq-editor-context-menu"
-            role="menu"
-            style={{ left: contextMenu.x, top: contextMenu.y }}
-            onPointerDown={(event) => event.stopPropagation()}
+          <FileMenu
+            {...contextMenu}
+            origin={editor.current}
+            label={tr("Editor tools")}
+            close={() => setContextMenu(null)}
           >
-            <button role="menuitem" onClick={() => startEdit()}>
+            <button role="menuitem" autoFocus onClick={() => startEdit()}>
               {tr("Edit with Agent")}
             </button>
             <button role="menuitem" onClick={sendSelection}>
               {tr("Send selection to Agent")}
             </button>
-          </div>
+          </FileMenu>
         )}
 
         {projectWorkspace.error &&
@@ -2382,25 +2438,30 @@ export function ModelPage({
             selection.end > selection.start && (
               <>
                 <button
-                  className="fq-selection-action"
-                  title="Edit selection (⌘I / Ctrl+I)"
+                  className="fq-selection-action compact-action"
+                  aria-label={tr("Edit with Agent")}
+                  title={`${chinese ? "编辑选区" : "Edit selection"} (${mac ? "⌘" : "Ctrl+"}I)`}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => startEdit()}
                 >
-                  {tr("Edit with Agent")}
+                  <UIIcon name="edit" size={15} />
+                  <span>{tr("Edit with Agent")}</span>
                 </button>
                 <button
-                  className="fq-selection-action"
+                  className="fq-selection-action compact-action"
+                  aria-label={tr("Send selection to Agent")}
+                  title={tr("Send selection to Agent")}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={sendSelection}
                 >
-                  Send selection to Agent ↗
+                  <UIIcon name="arrow" size={15} />
+                  <span>{tr("Send selection to Agent")} ↗</span>
                 </button>
               </>
             )}
-          <span className="fq-caret-position" title="Line and column">
-            Ln {cursorLine + 1}, Col{" "}
-            {selection.end - lineStarts[cursorLine] + 1}
+          <span className="fq-caret-position" title={chinese ? "行和列" : "Line and column"}>
+            {chinese ? "行" : "Ln"} {cursorLine + 1}, {chinese ? "列" : "Col"}{" "}
+            {caret - lineStarts[cursorLine] + 1}
           </span>
           {!notebookEditor.active && !target && (
             <RunContext
@@ -2410,7 +2471,11 @@ export function ModelPage({
               previous={!state.execution && !!circuits.previous}
               unverified={circuits.unverified}
             >
-              <span className="fq-run-state">{runStatus()}</span>
+              {status !== null && (
+                <span className="fq-run-state" title={statusLabel} data-idle={!status}>
+                  {statusLabel}
+                </span>
+              )}
             </RunContext>
           )}
         </div>
@@ -2422,13 +2487,13 @@ export function ModelPage({
                 orientation="horizontal"
                 reverse
                 value={outputHeight}
-                onChange={(height) => {
-                  if (resizingCompilation) return setCompilationHeight(height);
-                  changeOutputMode(false);
-                  setErrorsHeight(height);
+                onChange={(height, phase) => {
+                  if (resizingCompilation) return setCompilationHeight(height, phase);
+                  if (!phase && compactOutput) changeOutputMode(false);
+                  setErrorsHeight(height, phase);
                 }}
                 min={resizingCompilation ? 120 : 80}
-                max={500}
+                max={maxOutput}
                 initial={resizingCompilation ? 260 : 180}
               />
             )}
@@ -2446,6 +2511,7 @@ export function ModelPage({
                 {(["Terminal", "Problems"] as const).map((name) => (
                   <button
                     key={name}
+                    title={tr(name)}
                     aria-pressed={
                       !folded &&
                       bottom === name &&
@@ -2464,7 +2530,7 @@ export function ModelPage({
                       }
                       size={14}
                     />
-                    {tr(name)}
+                    <span className="fq-panel-label">{tr(name)}</span>
                     {name === "Problems" && issues.length > 0
                       ? " · " + issues.length
                       : ""}
@@ -2472,6 +2538,7 @@ export function ModelPage({
                 ))}
                 {research && (
                   <button
+                    title={tr("Research")}
                     aria-pressed={research.bridge.experiment.studies.open}
                     onClick={() =>
                       research.bridge.experiment.studies.setOpen(
@@ -2480,7 +2547,7 @@ export function ModelPage({
                     }
                   >
                     <UIIcon name="book" size={14} />
-                    {tr("Research")}
+                    <span className="fq-panel-label">{tr("Research")}</span>
                   </button>
                 )}
                 <button

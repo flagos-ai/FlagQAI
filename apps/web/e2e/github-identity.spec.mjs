@@ -56,8 +56,7 @@ test("two GitHub logins require a choice and the selected account is confirmed b
   const agent = button("FlagQAI Agent");
   if ((await agent.getAttribute("aria-expanded")) === "false")
     await agent.click();
-  const switcher = button("GitHub account");
-  await expect(switcher).toContainText("Connect GitHub");
+  await expect(button("GitHub account")).toHaveCount(0);
   await page.setViewportSize({ width: 458, height: 800 });
   const toolbar = button("GitHub accounts");
   await expect(toolbar).toBeInViewport({ ratio: 1 });
@@ -66,34 +65,34 @@ test("two GitHub logins require a choice and the selected account is confirmed b
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await button("Check GitHub CLI accounts").click();
   await page.getByRole("button", { name: /@bob · GitHub CLI/ }).click();
-  await expect(switcher).toContainText("@bob");
+  await expect(button("GitHub account")).toHaveCount(0);
+  await expect(toolbar).toContainText("@bob");
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(toolbar).toContainText("@bob");
   await agent.click();
-  await expect(switcher).toHaveCount(0);
   await expect(toolbar).toHaveCount(0);
   await agent.click();
   await expect(toolbar).toContainText("@bob");
   await toolbar.click();
   await button("@alice · GitHub CLI").click();
-  await expect(switcher).toContainText("@alice");
-  await switcher.click();
+  await expect(toolbar).toContainText("@alice");
+  await toolbar.click();
   await button("@bob · GitHub CLI").click();
   await expect(toolbar).toContainText("@bob");
-  await expect(switcher).toHaveAttribute("aria-expanded", "false");
-  await switcher.click();
+  await expect(toolbar).toHaveAttribute("aria-expanded", "false");
+  await toolbar.click();
   await page.keyboard.press("Escape");
-  await expect(switcher).toHaveAttribute("aria-expanded", "false");
+  await expect(toolbar).toHaveAttribute("aria-expanded", "false");
   const choice = page.getByRole("combobox", { name: "PR account" });
   const editor = page.getByRole("textbox", {
     name: "Message FlagQAI",
     exact: true,
   });
   await editor.fill("Keep this draft");
-  await switcher.click();
+  await toolbar.click();
   await editor.click();
-  await expect(switcher).toHaveAttribute("aria-expanded", "false");
-  await switcher.click();
+  await expect(toolbar).toHaveAttribute("aria-expanded", "false");
+  await toolbar.click();
   await button("Add or manage accounts").click();
   await expect(
     page.getByRole("dialog").getByLabel("Filter by category"),
@@ -106,7 +105,7 @@ test("two GitHub logins require a choice and the selected account is confirmed b
   ).toBeVisible();
   await button("Close credentials").click();
   await expect(editor).toHaveValue("Keep this draft");
-  await expect(switcher).toContainText("@bob");
+  await expect(toolbar).toContainText("@bob");
   await editor.fill("/pr @alice Verify choice");
   await editor.press("Enter");
   await expect(choice).toHaveValue("gh:alice");
@@ -118,7 +117,7 @@ test("two GitHub logins require a choice and the selected account is confirmed b
   await button("Cancel").click();
   await expect(editor).toHaveValue("/pr @alice Verify choice");
   await editor.fill("");
-  await switcher.click();
+  await toolbar.click();
   await button("New draft PR").click();
   await expect(choice).toHaveValue("gh:bob");
   await page.getByLabel("Title", { exact: true }).fill("Synthetic test");
@@ -254,17 +253,19 @@ test("toolbar manages accounts without a repository while the composer stays cle
     name: "GitHub accounts",
     exact: true,
   });
-  await page.setViewportSize({ width: 370, height: 800 });
-  await expect(toolbar).toHaveText("GitHub accounts");
-  await expect(toolbar).toBeInViewport({ ratio: 1 });
-  await expect(
-    page.getByRole("button", { name: "Workspace settings" }),
-  ).toBeInViewport({ ratio: 1 });
-  expect(
-    await toolbar
-      .locator("span")
-      .evaluate((el) => el.scrollWidth <= el.clientWidth),
-  ).toBe(true);
+  for (const width of [750, 370]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(toolbar).toHaveText("GitHub accounts");
+    await expect(toolbar).toBeInViewport({ ratio: 1 });
+    await expect(
+      page.getByRole("button", { name: "Workspace settings" }),
+    ).toBeInViewport({ ratio: 1 });
+    expect(
+      await toolbar
+        .locator("span")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+  }
   await toolbar.click();
   await expect(page.getByText(/Default GitHub account/)).toBeVisible();
   await page.getByRole("button", { name: "Add or manage accounts" }).click();
@@ -389,9 +390,15 @@ test("GitHub stays next to the Agent title and outside the workspace header", as
     identity.getByRole("button", { name: "GitHub accounts" }),
   ).toContainText("@engineering-workspace-administrator");
   for (const width of [
-    1498, 1250, 1181, 1100, 1041, 960, 861, 800, 720, 520, 458, 370,
+    1498, 1250, 1181, 1100, 1041, 960, 861, 800, 750, 720, 520, 458, 370,
   ]) {
     await page.setViewportSize({ width, height: 850 });
+    if (width === 750) {
+      const tools = page.locator(".fq-agent-header > button");
+      await expect.poll(() => tools.evaluateAll(items =>
+        new Set(items.filter(el => el.offsetWidth).map(el => el.offsetTop)).size
+      )).toBe(1);
+    }
     await expect
       .poll(
         () =>

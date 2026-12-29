@@ -476,7 +476,6 @@ export function GitHubIdentity({
       back={() => setManage(false)}
     />
   );
-  // Both triggers share one menu, including its in-flight checks and chat bindings.
   const switchable = repo && !intent && loaded;
   const checking = !!project && !repo && !unavailable;
   const hasMenu = switchable || (!repo && !intent && !source);
@@ -616,24 +615,6 @@ export function GitHubIdentity({
     return (
       <>
         {toolbar}
-        <button
-          type="button"
-          className="fq-github-button"
-          onClick={(event) => {
-            trigger.current = event.currentTarget;
-          }}
-          popoverTarget={id}
-          aria-expanded={expanded}
-          aria-label={t("GitHub account", "GitHub 账号")}
-          title={repo.repo}
-        >
-          {selected
-            ? "GitHub · @" + selected.login
-            : choices.length
-              ? t("Choose GitHub account", "选择 GitHub 账号")
-              : t("Connect GitHub", "连接 GitHub")}{" "}
-          ▾
-        </button>
         <div {...menuProps}>
           <small>
             {t("Next PR", "下一次 PR")} · {repo.repo}

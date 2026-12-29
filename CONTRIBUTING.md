@@ -78,6 +78,53 @@ method. Check what happens on success, failure, cancellation and return
 where applicable. Verify that users can tell what changed, what was saved
 and how to continue. Record the relevant observations in the pull request.
 
+### Desktop application quality bar
+
+Treat the workbench as a desktop application from the first interaction.
+Apply the same standard to every reachable surface, including menus opened
+from other menus, contextual tools, empty views, diagnostics and recovery.
+Keep the current distribution boundary. A desktop build is a separate
+release decision.
+
+Review the entire affected workflow before submitting a change.
+
+- **Visual craft.** Compare the resting, hover, focus, pressed, selected,
+  disabled and busy states that apply. Use shared typography, icons, spacing,
+  colors and motion. Check baselines, hit targets, scrollbars and clipping.
+  Keep global controls and both brand marks stable across destinations.
+- **Window behavior.** Resize continuously from a wide workspace to a narrow
+  split and a short window. Dock and reopen panels. Keep the active tab,
+  primary action and dismissal controls reachable. Check long filenames,
+  translated labels and real content at normal and enlarged text sizes.
+- **Input and accessibility.** Complete the task by pointer and keyboard.
+  Verify focus order, shortcuts, selection, clipboard behavior, IME composition
+  and focus return. Check meaningful accessible names and state announcements.
+  Preserve distinctions in light, dark and high-contrast modes. Respect
+  reduced motion and never rely on color alone.
+- **Feedback and performance.** Exercise cold start, slow responses, long
+  transcripts or large projects as applicable. Typing, scrolling and resizing
+  should stay responsive. Avoid layout jumps, stale results, duplicate notices
+  and background work after a task ends. Measure regressions on a repeatable
+  workload and record the environment.
+- **Continuity and trust.** Switch projects, interrupt a request and reopen
+  the workspace. Verify drafts, selection, scroll position, layout and run
+  identity. Distinguish a missing resource from a temporary disconnect.
+  Recovery must never silently resend a message, rerun code, change the
+  execution target or grant additional access.
+
+For visible changes, inspect the rendered result at desktop and constrained
+sizes, including English and Chinese where text changes. Record the relevant
+states, checks and remaining gaps in the PR. Add a focused regression test
+for reproducible interaction defects. Treat lost work, unintended actions,
+inaccessible controls and visible clipping in the changed flow as defects
+to fix before handoff.
+
+Before shipping a native desktop build, verify on each supported OS with
+the installed application. Exercise system menus and shortcuts, file pickers
+and permissions, window focus, multiple displays and scale changes, assistive
+technology, sleep and resume, offline startup, updates and crash recovery.
+Browser emulation alone cannot establish native behavior.
+
 ## Development
 
 Use Node.js 24+ and pnpm 11.26.0. From the repository root:

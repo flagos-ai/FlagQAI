@@ -56,6 +56,13 @@ function Choice({
           <button
             key={i}
             aria-pressed={selected === !!i}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing || event.altKey || event.metaKey || event.ctrlKey) return;
+              if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+              event.preventDefault();
+              const sibling = i ? event.currentTarget.previousElementSibling : event.currentTarget.nextElementSibling;
+              if (sibling instanceof HTMLButtonElement) sibling.focus();
+            }}
             onClick={() => choose(!!i)}
           >
             {name}
@@ -179,13 +186,13 @@ export function WorkspaceSettings({
       !(await ask({
         title: cn ? "恢复默认布局？" : "Reset layout?",
         message: cn
-          ? "显示导航文字，将 Agent 停靠在右侧并展开底部面板。保留语言、主题、编辑器和草稿。"
-          : "Show navigation labels, dock Agent on the right and expand the bottom panel. Keep your language, theme, editor and drafts.",
+          ? "仅显示导航图标，将 Agent 停靠在右侧并展开底部面板。保留语言、主题、编辑器和草稿。"
+          : "Use navigation icons only, dock Agent on the right and expand the bottom panel. Keep your language, theme, editor and drafts.",
         action: cn ? "恢复布局" : "Reset layout",
       }))
     )
       return;
-    setSlim(false);
+    setSlim(true);
     setLeft(false);
     collapse(false);
     clear();

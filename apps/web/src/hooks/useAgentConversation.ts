@@ -108,6 +108,15 @@ export function useAgentConversation(project?: string, panelOpen = false) {
     [answering, setAnswering] = useState<string | null>(null),
     [compacting, setCompacting] = useState(false),
     [compactionNotice, setCompactionNotice] = useState("");
+  useEffect(() => {
+    if (!compactionNotice) return;
+    if (view.context?.compaction) {
+      setCompactionNotice("");
+      return;
+    }
+    const timer = window.setTimeout(() => setCompactionNotice(""), 4000);
+    return () => window.clearTimeout(timer);
+  }, [compactionNotice, view.context?.compaction]);
   const stream = useRef<AbortController | null>(null),
     active = useRef<SessionResource | null>(null),
     cursor = useRef(0),

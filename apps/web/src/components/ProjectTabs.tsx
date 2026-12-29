@@ -1,10 +1,11 @@
+import { ProjectFileIcon } from "./ProjectFileIcon";
 import { useContext } from "react";
 import { DocumentContext, documentDirty } from "../hooks/useDocuments";
 import { FileMenu } from "./FileMenu";
 import { useLocale } from "./Locale";
 import { groupTabs, openTabs } from "../state/editor-tabs";
 import { CloseButton } from "./CloseButton";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useLayoutEffect } from "react";
 import { Modal } from "./Modal";
 import { projectDirty, projectNeedsReview } from "../state/project-workspace";
 import type {
@@ -67,7 +68,10 @@ export function ProjectTabs({
       (a, b) => (ranks.get(a.id) ?? Infinity) - (ranks.get(b.id) ?? Infinity),
     );
   const text = (id?: string) => docs?.tabs.find((t) => t.file.id === id);
+  const restoreFocus = useRef(false);
   const dispatch = (action: WorkspaceAction) => {
+    if (action.type === "project-close-tab")
+      restoreFocus.current = !!menu || !!bar.current?.contains(document.activeElement);
     if (docs && action.type === "project-tab") {
       const t = text(action.id);
       if (t) {
@@ -132,6 +136,12 @@ export function ProjectTabs({
       : !state.editorLayout?.split?.left;
   const pins = state.editorLayout?.pins ?? [];
   const pinned = menu && pins.includes(menu.id);
+  const dirty = open.map((tab) =>
+    "project" in tab ? projectDirty(tab)
+      : "document" in tab ? documentDirty(tab.document)
+      : tab.source !== tab.base,
+  );
+  const unsaved = cn ? "未保存的更改" : "Unsaved changes";
   const names = open.map((tab) => tab.path.split("/").at(-1));
   const active = secondary
     ? docs?.side?.file.id
@@ -141,10 +151,28 @@ export function ProjectTabs({
         ? state.editorLayout?.split?.id
         : (state.activeProjectTab ?? state.activeLibraryTab);
   const bar = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!restoreFocus.current) return;
+    restoreFocus.current = false;
+    if (document.activeElement === document.body)
+      bar.current?.querySelector<HTMLButtonElement>('button[aria-current="true"]')?.focus();
+  });
+
   useEffect(() => {
-    bar.current
-      ?.querySelector(".selected")
-      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const strip = bar.current;
+    if (!strip) return;
+    const reveal = () => {
+      const selected = strip.querySelector<HTMLElement>(":scope > :focus-within") ??
+        strip.querySelector<HTMLElement>(":scope > .selected");
+      if (!selected || !strip.clientWidth) return;
+      const bounds = strip.getBoundingClientRect();
+      const tab = selected.getBoundingClientRect();
+      if (tab.left < bounds.left) strip.scrollLeft += tab.left - bounds.left;
+      else if (tab.right > bounds.right) strip.scrollLeft += tab.right - bounds.right;
+    };
+    const observer = new ResizeObserver(reveal);
+    observer.observe(strip);
+    return () => observer.disconnect();
   }, [active]);
   const index = open.findIndex((t) => t.id === menu?.id);
   const right = open.slice(index + 1).filter((t) => !pins.includes(t.id));
@@ -163,6 +191,23 @@ export function ProjectTabs({
       <div
         ref={bar}
         className="fq-project-tabs"
+        role="group"
+        onKeyDown={(event) => {
+          if (event.defaultPrevented || event.nativeEvent.isComposing ||
+              event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+          const { key } = event;
+          if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(key)) return;
+          const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>(
+            "button[aria-current]",
+          ));
+          const index = tabs.indexOf(event.target as HTMLButtonElement);
+          if (index < 0) return;
+          event.preventDefault();
+          event.stopPropagation();
+          const next = key === "Home" ? 0 : key === "End" ? tabs.length - 1
+            : (index + (key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+          tabs[next].focus();
+        }}
         aria-label={
           grouped || docs?.side
             ? left
@@ -204,6 +249,7 @@ export function ProjectTabs({
         {!secondary && (!grouped || left) && (
           <button
             className={!active ? "selected" : ""}
+            aria-current={!active}
             onClick={() => dispatch({ type: "project-tab" })}
           >
             {cn ? "临时草稿" : "Scratch"}
@@ -258,6 +304,8 @@ export function ProjectTabs({
           >
             <button
               aria-haspopup="menu"
+              aria-current={tab.id === active}
+              aria-description={dirty[i] ? unsaved : undefined}
               onKeyDown={(e) => {
                 if (
                   e.key === "ContextMenu" ||
@@ -280,6 +328,7 @@ export function ProjectTabs({
               {pins.includes(tab.id) && (
                 <span aria-label={cn ? "已固定" : "Pinned"}>◆ </span>
               )}
+              <ProjectFileIcon path={tab.path} />
               {names[i]}
               {names.indexOf(names[i]) !== names.lastIndexOf(names[i]) && (
                 <span className="fq-tab-parent">
@@ -287,16 +336,8 @@ export function ProjectTabs({
                     ("project" in tab ? "./" : tr("Models"))}
                 </span>
               )}
-              {("project" in tab
-                ? projectDirty(tab)
-                : "document" in tab
-                  ? documentDirty(tab.document)
-                  : tab.source !== tab.base) && (
-                <span
-                  className="fq-tab-unsaved"
-                  title="Unsaved changes"
-                  aria-label={cn ? "未保存的更改" : "Unsaved changes"}
-                />
+              {dirty[i] && (
+                <span className="fq-tab-unsaved" title={unsaved} aria-hidden="true" />
               )}
             </button>
             {"project" in tab && projectNeedsReview(tab) && (
@@ -353,6 +394,7 @@ export function ProjectTabs({
           >
             {cn ? "打开文件" : "Open file"}
           </button>
+          <hr />
           {[-1, 1].map((n) => (
             <button
               key={n}
@@ -403,6 +445,7 @@ export function ProjectTabs({
                 ? "固定标签页"
                 : "Pin tab"}
           </button>
+          <hr />
           <button
             role="menuitem"
             onClick={() => dispatch({ type: "project-close-tab", id: menu.id })}

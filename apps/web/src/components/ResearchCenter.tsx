@@ -151,7 +151,7 @@ export function ResearchCenter({
           <input
             type="search"
             aria-label={tr("Search studies")}
-            placeholder={tr("Search studies, IDs, agents…")}
+            placeholder={tr("Search studies") + "…"}
             value={query}
             onChange={(e) => search(e.target.value)}
           />

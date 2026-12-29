@@ -57,12 +57,14 @@ export function PythonConsole({
   compilation?: React.ReactNode;
 }) {
   const { t: tr } = useLocale();
-  const { error } = python;
+  const { error, missingRun } = python;
   const [researchOpen, setResearchOpen] = useState(false);
   const run =
     !python.submitting && python.run?.id === python.selectedRunId
       ? python.run
       : undefined;
+  const [detailsId, setDetailsId] = useState<string>();
+  const detailsOpen = !!run && detailsId === run.id;
   const researchAction =
     run?.status === "completed" &&
     run.collection_status === "completed" &&
@@ -195,7 +197,7 @@ export function PythonConsole({
           />
         </Modal>
       )}
-      <div className="fq-pane-title">
+      <div className="fq-pane-title" data-missing-run={missingRun || undefined}>
         <span className="fq-console-title">{tr("Run")}</span>
         <span
           className={
@@ -205,12 +207,44 @@ export function PythonConsole({
           }
           role="status"
           aria-label="Python run status"
-          title={tr(feedback.label) + " · " + tr(feedback.message)}
+          title={missingRun ? tr("Run not found") : tr(feedback.label) + " · " + tr(feedback.message)}
         >
           {feedback.busy && <i aria-hidden="true" />}
-          <span>{tr(feedback.label)}</span>
+          {run && !showCompilation ? (
+            <button
+              className="fq-run-disclosure"
+              aria-label={tr("Run details")}
+              aria-expanded={detailsOpen}
+              onClick={() => setDetailsId(detailsOpen ? undefined : run.id)}
+            >
+              <span>{tr(feedback.label)}</span>
+              <UIIcon name="chevron" size={12} />
+            </button>
+          ) : (
+            <span>{tr(missingRun ? "Run not found" : feedback.label)}</span>
+          )}
         </span>
         <div className="fq-console-actions">
+          {missingRun && !showCompilation && (
+            <>
+              <button
+                className="fq-console-icon"
+                aria-label={tr("Retry loading")}
+                title={tr("Retry loading")}
+                onClick={python.retryLoading}
+              >
+                <UIIcon name="refresh" size={14} />
+              </button>
+              <button
+                className="fq-console-icon"
+                aria-label={tr("Dismiss missing run")}
+                title={tr("Dismiss missing run")}
+                onClick={() => dispatch({ type: "python-run", id: "" })}
+              >
+                <UIIcon name="close" size={14} />
+              </button>
+            </>
+          )}
           <button
             className="fq-console-icon"
             aria-label={python.importing ? tr("Importing…") : "Import .fqx"}
@@ -241,7 +275,7 @@ export function PythonConsole({
               <UIIcon name={compact ? "expand" : "restore"} size={14} />
             </button>
           )}
-          {!showCompilation && !idle && (
+          {!showCompilation && !idle && (run || outputText) && (
             <>
               <button
                 className="fq-console-icon"
@@ -298,7 +332,7 @@ export function PythonConsole({
           {python.selectedRunId &&
             !python.runs.some((item) => item.id === python.selectedRunId) && (
               <option value={python.selectedRunId}>
-                Selected run · {python.selectedRunId.slice(0, 8)}
+                {missingRun ? python.selectedRunId.slice(0, 8) : "Selected run · " + python.selectedRunId.slice(0, 8)}
               </option>
             )}
           {python.runs.map((item) => (
@@ -310,6 +344,43 @@ export function PythonConsole({
       </div>
       {showCompilation && compilation}
       <div style={{ display: showCompilation ? "none" : "contents" }}>
+        {run && detailsOpen && (
+          <div className="fq-python-run-details">
+            {pythonRunTime(run.created_at) && (
+              <small>Submitted {pythonRunTime(run.created_at)}</small>
+            )}{" "}
+            {run?.project && (
+              <small>
+                {run.project.name} / {run.project.entry} ·{" "}
+                {run.project.files.length} frozen input files ·{" "}
+                {run.project.snapshot_hash.slice(0, 8)}
+              </small>
+            )}
+            {run && (
+              <small>
+                {tr("Run")} {run.id.slice(0, 8)} · execution{" "}
+                {run.execution_status || run.status} · collection{" "}
+                {run.collection_status || "pending"}
+              </small>
+            )}
+            <small>
+              {run?.runtime
+                ? `Python ${run.runtime.python} · ${run.environment.transport}`
+                : `${python.environment?.transport || "Configured environment"} · Python task`}
+              {run?.elapsed_seconds !== undefined
+                ? ` · ${run.elapsed_seconds}s · exit ${run.exit_code ?? "—"}`
+                : ""}
+            </small>
+            {run?.runtime?.sdk_version && (
+              <small>
+                FlagQuantum {run.runtime.sdk_version} ·{" "}
+                {run.runtime.save_load_supported
+                  ? "save/load ready"
+                  : "SDK upgrade needed for .fqx"}
+              </small>
+            )}
+          </div>
+        )}
         <PythonRunSummary
           state={state}
           run={run}
@@ -549,46 +620,6 @@ export function PythonConsole({
               event.target.value = "";
             }}
           />
-          {run && (
-            <details className="fq-python-run-details">
-              <summary>Run details</summary>
-              <div>
-                {pythonRunTime(run.created_at) && (
-                  <small>Submitted {pythonRunTime(run.created_at)}</small>
-                )}{" "}
-                {run?.project && (
-                  <small>
-                    {run.project.name} / {run.project.entry} ·{" "}
-                    {run.project.files.length} frozen input files ·{" "}
-                    {run.project.snapshot_hash.slice(0, 8)}
-                  </small>
-                )}
-                {run && (
-                  <small>
-                    {tr("Run")} {run.id.slice(0, 8)} · execution{" "}
-                    {run.execution_status || run.status} · collection{" "}
-                    {run.collection_status || "pending"}
-                  </small>
-                )}
-                <small>
-                  {run?.runtime
-                    ? `Python ${run.runtime.python} · ${run.environment.transport}`
-                    : `${python.environment?.transport || "Configured environment"} · Python task`}
-                  {run?.elapsed_seconds !== undefined
-                    ? ` · ${run.elapsed_seconds}s · exit ${run.exit_code ?? "—"}`
-                    : ""}
-                </small>
-                {run?.runtime?.sdk_version && (
-                  <small>
-                    FlagQuantum {run.runtime.sdk_version} ·{" "}
-                    {run.runtime.save_load_supported
-                      ? "save/load ready"
-                      : "SDK upgrade needed for .fqx"}
-                  </small>
-                )}
-              </div>
-            </details>
-          )}
           {run?.collection_status === "collecting" && (
             <small role="status">Collecting saved experiments…</small>
           )}
@@ -644,11 +675,11 @@ export function PythonConsole({
             ))}
           </section>
         )}
-        {error && (
+        {error && !missingRun && (
           <div className="fq-python-request-error" role="alert">
             {error}
             {!run && python.selectedRunId && (
-              <button onClick={python.retryLoading}>Retry loading</button>
+              <button onClick={python.retryLoading}>{tr("Retry loading")}</button>
             )}
           </div>
         )}
@@ -678,7 +709,7 @@ export function PythonConsole({
                 {log.text}
               </span>
             ))
-          ) : !idle ? (
+          ) : !idle && !(error && !run) ? (
             <span className="muted">{tr(feedback.message)}</span>
           ) : null}
           {run?.truncated && <span>\nOutput truncated at 64 KiB.</span>}
