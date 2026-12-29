@@ -985,6 +985,7 @@ export function AgentPanel({
           </svg>
         </button>
         <button
+          className="fq-agent-new-chat"
           aria-label={tr("New chat")}
           title={tr("New chat") + " · /new"}
           disabled={!agent.cwd || agent.busy || running || !!pending}

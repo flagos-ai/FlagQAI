@@ -872,7 +872,7 @@
   color: var(--quiet);
   border-radius: var(--control-radius);
 }
-.fq-workspace .fq-agent-panel .fq-agent-header > button[aria-label="New chat"] {
+.fq-workspace .fq-agent-panel .fq-agent-header > .fq-agent-new-chat {
   display: inline-flex;
   align-items: center;
   justify-content: center;

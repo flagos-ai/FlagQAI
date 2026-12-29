@@ -389,9 +389,15 @@ test("GitHub stays next to the Agent title and outside the workspace header", as
     identity.getByRole("button", { name: "GitHub accounts" }),
   ).toContainText("@engineering-workspace-administrator");
   for (const width of [
-    1498, 1250, 1181, 1100, 1041, 960, 861, 800, 720, 520, 458, 370,
+    1498, 1250, 1181, 1100, 1041, 960, 861, 800, 750, 720, 520, 458, 370,
   ]) {
     await page.setViewportSize({ width, height: 850 });
+    if (width === 750) {
+      const tools = page.locator(".fq-agent-header > button");
+      await expect.poll(() => tools.evaluateAll(items =>
+        new Set(items.filter(el => el.offsetWidth).map(el => el.offsetTop)).size
+      )).toBe(1);
+    }
     await expect
       .poll(
         () =>
