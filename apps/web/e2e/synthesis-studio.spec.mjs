@@ -658,6 +658,8 @@ test("synthesis studio recommends compatible plans and undoes a topology switch"
 test("synthesis studio chip placement imports and routes on calibrated edges", async ({
   page,
 }, info) => {
+  // Two individual runs plus a four-plan sweep include SDK archive collection.
+  test.setTimeout(210000);
   await page.goto("/#synthesis");
   const btn = (name) => page.getByRole("button", { name, exact: true });
   await btn("Programs").click();
@@ -691,8 +693,15 @@ test("synthesis studio chip placement imports and routes on calibrated edges", a
   const map = page.locator(".fq-chip-map");
   await map.getByRole("button", { name: /^P2 ·/ }).click();
   await expect(map).toContainText("Readout 0.30%");
-  await btn("Synthesize circuit").click();
-  await expect(map).toContainText("Layouts evaluated", { timeout: 24000 });
+  const synthesize = async () => {
+    const launch = btn("Synthesize circuit");
+    await launch.click();
+    // The workspace stays on Output while the SDK collects the artifacts.
+    await expect(launch).toBeEnabled({ timeout: 55000 });
+    await expect(btn("Mapping")).toHaveAttribute("aria-pressed", "true");
+  };
+  await synthesize();
+  await expect(map).toContainText("Layouts evaluated");
   await expect(map).toContainText(/W0 → P[234].*W1 → P[234].*W2 → P[234]/);
   await page.screenshot({ path: info.outputPath("chip.png") });
 
@@ -700,8 +709,8 @@ test("synthesis studio chip placement imports and routes on calibrated edges", a
   await btn("Toggle constraints").click();
   await panel.getByLabel("Placement").selectOption("fixed");
   await btn("Toggle constraints").click();
-  await btn("Synthesize circuit").click();
-  await expect(map).toContainText("W0 → P0", { timeout: 24000 });
+  await synthesize();
+  await expect(map).toContainText("W0 → P0");
   await btn("Toggle constraints").click();
   await panel.getByLabel("Placement").selectOption("auto");
   await btn("Toggle constraints").click();
@@ -709,7 +718,7 @@ test("synthesis studio chip placement imports and routes on calibrated edges", a
   await btn("Explore").click();
   await btn("Explore 4 plans").click();
   await expect(page.locator(".fq-explore")).toContainText("Completed 4 / 4", {
-    timeout: 60000,
+    timeout: 90000,
   });
   await btn("Mapping").click();
   await expect(map).toContainText("→ 0.0190");
