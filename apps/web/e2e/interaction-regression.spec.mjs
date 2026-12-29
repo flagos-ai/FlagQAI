@@ -402,7 +402,7 @@ test("resetting layout is cancellable and preserves theme and editor content", a
   });
   await editor.fill("# layout draft");
   await button(page, "Workspace settings").click();
-  for (const label of ["Dark", "Icons only", "Left", "Collapsed"])
+  for (const label of ["Dark", "Labels", "Left", "Collapsed"])
     await button(page, label).click();
   const search = page.getByRole("searchbox");
   await search.fill("reset layout");
@@ -416,7 +416,7 @@ test("resetting layout is cancellable and preserves theme and editor content", a
   await expect(search).toHaveValue("reset layout");
   await button(page, "Reset layout").click();
   await dialog.getByRole("button", { name: "Reset layout" }).click();
-  for (const label of ["Dark", "Labels", "Right", "Expanded"])
+  for (const label of ["Dark", "Icons only", "Right", "Expanded"])
     await expect(button(page, label)).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
   await expect(editor).toHaveValue("# layout draft");

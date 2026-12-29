@@ -377,7 +377,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
   useEffect(() => {
     if (executing) setNotebookEditor(v => v.active ? { ...v, active: false } : v);
   }, [executing]);
-  const [slim, setSlim] = usePreference("fq-nav-compact");
+  const [slim, setSlim] = usePreference("fq-nav-compact", true);
   const [left, setLeft] = usePreference("fq-agent-left");
   const [editorFocus, setEditorFocus] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -1304,7 +1304,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
         }
         style={
           {
-            "--rail": slimRail ? "54px" : "92px",
+            "--rail": slimRail ? "48px" : "92px",
             "--side": sidebarWidth + "px",
             "--agent": agentWidth + "px",
           } as React.CSSProperties

@@ -76,8 +76,8 @@
   min-height: 42px;
 }
 .fq-app.slim .fq-nav button svg {
-  width: 19px;
-  height: 19px;
+  width: 18px;
+  height: 18px;
 }
 .fq-workspace .fq-command-launch {
   display: flex;
@@ -86,7 +86,7 @@
   font-size: 12px;
   color: var(--quiet);
   border: 1px solid var(--rule);
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   padding: 6px 9px;
   background: var(--wash);
 }
@@ -108,7 +108,7 @@
   display: block;
   background: var(--paper);
   border: 1px solid var(--rule);
-  border-radius: 16px;
+  border-radius: var(--dialog-radius);
   margin: 12vh auto auto;
 }
 .fq-workspace .fq-commands input {
@@ -130,7 +130,7 @@
   width: 100%;
   padding: 9px 12px;
   justify-content: space-between;
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   text-align: left;
   background: none;
   border: 0;
@@ -155,8 +155,8 @@
   padding: 5px;
   border: 1px solid var(--rule);
   background: var(--paper);
-  border-radius: 12px;
-  box-shadow: 0 10px 40px #151d3326;
+  border-radius: var(--dialog-radius);
+  box-shadow: var(--popup-shadow);
 }
 .fq-workspace .fq-tab-overlay button {
   font-size: 13px;
@@ -385,7 +385,7 @@
   overflow: auto;
   background: var(--wash);
   padding: 6px 10px;
-  border-radius: 9px;
+  border-radius: var(--control-radius);
 }
 .fq-edit-files label {
   display: flex;
@@ -411,7 +411,7 @@
 }
 .fq-inline-edit .dr-block {
   margin: 3px 0;
-  border-radius: 6px;
+  border-radius: var(--control-radius);
 }
 .fq-inline-edit .dr-code {
   font-size: 13px;
@@ -434,7 +434,7 @@
 .fq-workspace .fq-agent-input .fq-smart-context button {
   font-size: 11px;
   padding: 3px 6px;
-  border-radius: 7px;
+  border-radius: var(--control-radius);
   min-height: 22px;
   white-space: nowrap;
 }
@@ -482,7 +482,7 @@
   margin: 0;
   padding: 14px;
   background: var(--wash);
-  border-radius: 10px;
+  border-radius: var(--control-radius);
   font:
     13px/1.6 ui-monospace,
     monospace;
@@ -508,7 +508,7 @@
   color: var(--ink);
   gap: 4px;
   padding: 4px;
-  border-radius: 6px;
+  border-radius: var(--control-radius);
   cursor: pointer;
 }
 .fq-fast-agent svg {
@@ -540,7 +540,7 @@
   background: var(--paper);
   border: 1px solid var(--rule);
   box-shadow: 0 8px 24px #161c3217;
-  border-radius: 12px;
+  border-radius: var(--dialog-radius);
 }
 .fq-workspace .fq-reference-menu button span {
   color: var(--quiet);
@@ -602,7 +602,7 @@
   background: var(--paper);
   color: var(--ink);
   border: 1px solid var(--rule);
-  border-radius: 10px;
+  border-radius: var(--control-radius);
   box-shadow: 0 6px 18px #0c193524;
   padding: 4px;
   display: grid;
@@ -618,7 +618,7 @@
     12px/18px ui-monospace,
     monospace;
   padding: 4px 8px;
-  border-radius: 5px;
+  border-radius: var(--control-radius);
 }
 .fq-workspace .fq-code-hints button[aria-selected="true"] {
   color: var(--mark);
@@ -647,7 +647,7 @@
 }
 .fq-editor-options pre {
   background: var(--wash);
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   padding: 12px;
   overflow: auto;
 }

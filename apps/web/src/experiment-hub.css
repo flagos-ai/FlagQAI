@@ -45,7 +45,7 @@
 .fq-hub-heading nav {
   padding: 3px;
   gap: 2px;
-  border-radius: 10px;
+  border-radius: var(--control-radius);
   background: var(--wash);
   margin-right: 8px;
 }
@@ -58,7 +58,7 @@
   min-height: 31px;
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   padding: 4px 13px;
   box-shadow: none;
 }
@@ -78,7 +78,7 @@
 .fq-hub-heading nav span {
   color: var(--mark);
   background: var(--tint);
-  border-radius: 10px;
+  border-radius: var(--control-radius);
   padding: 1px 6px;
   font-size: 11px;
 }
@@ -126,7 +126,7 @@
 .fq-workspace.fq-ui-controls .fq-ex-hub :is(.ex-list, .rc-list) button {
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 9px;
+  border-radius: var(--control-radius);
   color: var(--ink);
   font-size: 13px;
   margin: 2px 0;
@@ -217,7 +217,7 @@
   gap: 6px;
   padding: 10px 12px;
   background: var(--wash);
-  border-radius: 9px;
+  border-radius: var(--control-radius);
   margin-bottom: 8px;
 }
 .fq-ex-center .fq-hub-file a {

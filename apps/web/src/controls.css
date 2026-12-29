@@ -2,28 +2,29 @@
    glyphs retain their layout rules in workspace.css. */
 .fq-workspace.fq-ui-controls {
   --control-compact: 28px;
-  --control-standard: 32px;
-  --control-form: 36px;
-  --control-radius: 6px;
-  --dialog-radius: 12px;
-  --dialog-padding: 20px;
-  --ui-work: light-dark(#f6f7f9, #24262a);
-  --ui-panel: light-dark(#f3f4f6, #2a2c30);
-  --ui-raised: light-dark(#fff, #303237);
-  --ui-field: light-dark(#fff, #25272b);
-  --ui-hover: light-dark(#17243a09, light-dark(#15253608, #ffffff08));
-  --ui-line: light-dark(#18223820, light-dark(#15253612, #ffffff12));
-  --ui-line-strong: light-dark(#18223832, light-dark(#15253622, #ffffff22));
-  --ui-text: light-dark(#20252e, #e3e7ee);
-  --ui-muted: light-dark(#526070, #a5afbd);
-  --ui-selection: light-dark(#1674df15, light-dark(#157db712, #68beee12));
+  --control-standard: 30px;
+  --control-form: 32px;
+  --control-radius: 4px;
+  --dialog-radius: 8px;
+  --popup-shadow: 0 4px 16px light-dark(#10111417, #0005), 0 1px 3px #0001;
+  --dialog-padding: 16px;
+  --ui-work: var(--wash);
+  --ui-panel: var(--wash);
+  --ui-raised: var(--paper);
+  --ui-field: var(--paper);
+  --ui-hover: light-dark(#18181b0a, #ffffff0e);
+  --ui-line: var(--rule);
+  --ui-line-strong: light-dark(#ceced2, #505155);
+  --ui-text: var(--ink);
+  --ui-muted: var(--quiet);
+  --ui-selection: var(--tint);
   --ui-positive: light-dark(#186544, #a0d2bd);
   --ui-warning: light-dark(#76501d, #dfbe8a);
   --ui-negative: light-dark(#a32e32, #edb0ac);
   --surface: var(--ui-panel);
   --surface-raised: var(--ui-raised);
   --control-bg: var(--ui-raised);
-  --control-hover: light-dark(#edf0f4, #3a3d43);
+  --control-hover: var(--ui-hover);
   --control-line: var(--ui-line);
   --pane-line: var(--ui-line);
   --muted: var(--ui-muted);
@@ -139,7 +140,7 @@
   max-width: 100%;
   padding: 4px 7px;
   border-color: transparent;
-  border-radius: 6px;
+  border-radius: var(--control-radius);
   background: transparent;
   box-shadow: none;
   color: var(--text);
@@ -170,7 +171,7 @@
   background: light-dark(#fffffff5, #292b30f5);
   backdrop-filter: blur(14px);
   color: var(--text);
-  box-shadow: 0 10px 28px #0003;
+  box-shadow: var(--popup-shadow);
 }
 .fq-workspace.fq-ui-controls .fq-composer-model-menu > button {
   display: flex;
@@ -181,7 +182,7 @@
   width: 100%;
   padding: 6px 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   background: transparent;
   box-shadow: none;
   color: inherit;
@@ -216,7 +217,7 @@
   border: 1px solid light-dark(#15253620, #ffffff20);
   border-radius: var(--dialog-radius);
   background: light-dark(#f5f6f8, #2d2e32);
-  box-shadow: 0 24px 80px #0007;
+  box-shadow: var(--popup-shadow);
 }
 .fq-workspace.fq-ui-controls .fq-modal::backdrop {
   background: #0007;
@@ -872,7 +873,7 @@
   color: light-dark(#252b35, #dde1e7);
   background: light-dark(#f5f6f8, #38393d);
   border: 1px solid light-dark(#1525361c, #ffffff1c);
-  border-radius: 6px;
+  border-radius: var(--control-radius);
   padding: 6px 10px;
   margin-right: 10px;
   cursor: pointer;
@@ -889,7 +890,7 @@
   padding: 10px 12px;
   background: light-dark(#15253604, #ffffff04);
   border: 1px solid light-dark(#15253612, #ffffff12);
-  border-radius: 8px;
+  border-radius: var(--control-radius);
 }
 .fq-reproduction-record > summary {
   cursor: pointer;
@@ -1024,7 +1025,7 @@
 .fq-compute-checked {
   padding: 10px 12px;
   background: light-dark(#dae4ec, #1b2935);
-  border-radius: 6px;
+  border-radius: var(--control-radius);
   font-size: 12px;
 }
 .fq-compute-checked p {
@@ -1040,7 +1041,7 @@
   gap: 4px;
   padding: 3px;
   border: 1px solid light-dark(#d4d9e1, #484b50);
-  border-radius: 6px;
+  border-radius: var(--control-radius);
 }
 .fq-execution-target button {
   flex: 1;
@@ -1348,7 +1349,7 @@
   padding: 8px;
   margin: 5px 0;
   background: light-dark(#15253605, #ffffff05);
-  border-radius: 5px;
+  border-radius: var(--control-radius);
 }
 .fq-model-folder-form label {
   display: block;
@@ -1568,7 +1569,7 @@
   margin: 10px 0;
   padding: 12px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -1678,7 +1679,7 @@
   cursor: pointer;
   width: 30px;
   height: 30px;
-  border-radius: 5px;
+  border-radius: var(--control-radius);
   color: light-dark(#375072, #b7c1ce);
 }
 .fq-toolbar-menu > summary::-webkit-details-marker {
@@ -1702,8 +1703,8 @@
   padding: 5px;
   border: 1px solid light-dark(#d4d9e1, #484b50);
   background: var(--surface-raised, light-dark(#f5f6f8, #323336));
-  border-radius: 6px;
-  box-shadow: 0 8px 24px #0005;
+  border-radius: var(--control-radius);
+  box-shadow: var(--popup-shadow);
 }
 .fq-workspace.fq-ui-controls .fq-toolbar-menu-items > button {
   display: flex;
@@ -1712,8 +1713,8 @@
   gap: 8px;
   width: 100%;
   height: auto;
-  padding: 8px 10px;
-  min-height: 32px;
+  padding: 5px 8px;
+  min-height: 28px;
   text-align: left;
   border: 0;
   background: transparent;
@@ -1781,7 +1782,7 @@
   min-height: 30px;
   padding: 4px 8px;
   border: 1px solid var(--ui-line) !important;
-  border-radius: 6px;
+  border-radius: var(--control-radius);
   background: var(--ui-field) !important;
   font-size: 11px;
   font-weight: 400;
@@ -1812,8 +1813,8 @@
   z-index: 20;
   background: var(--ui-panel);
   border: 1px solid var(--ui-line-strong);
-  border-radius: 10px;
-  box-shadow: 0 12px 36px #0005;
+  border-radius: var(--control-radius);
+  box-shadow: var(--popup-shadow);
   color: var(--ui-text);
   font-weight: 400;
   letter-spacing: 0;
@@ -1859,7 +1860,7 @@
   text-align: left;
   white-space: normal;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--control-radius);
   color: var(--ui-text);
 }
 .fq-workspace.fq-ui-controls
@@ -1915,7 +1916,7 @@
 }
 .fq-notebook-edit-cell {
   border: 1px solid var(--ui-line);
-  border-radius: 10px;
+  border-radius: var(--control-radius);
   margin: 12px 0;
   overflow: hidden;
   background: light-dark(#f5f6f8, #282a2f);
@@ -1979,7 +1980,7 @@
   align-items: center;
   gap: 5px;
   padding: 0 6px;
-  border-radius: 5px;
+  border-radius: var(--control-radius);
   background: var(--ui-hover);
   color: var(--ui-muted);
   font-weight: 500;
@@ -2381,7 +2382,7 @@
   gap: 6px;
   min-height: 30px;
   padding: 5px 9px;
-  border-radius: 7px;
+  border-radius: var(--control-radius);
   font-size: 11px;
   box-shadow: none;
 }
@@ -2419,7 +2420,7 @@
   margin: 10px 20px;
   padding: 10px 12px;
   border: 1px solid color-mix(in srgb, var(--ui-negative) 25%, transparent);
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   background: color-mix(in srgb, var(--ui-negative) 5%, transparent);
   font-size: 12px;
   line-height: 1.6;
@@ -2432,7 +2433,7 @@
 .fq-workspace.fq-ui-controls .fq-notebook-add-cells button {
   background: transparent;
   border: 1px dashed var(--ui-line-strong);
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   padding: 6px 14px;
   min-height: 32px;
   font-size: 12px;
@@ -2473,7 +2474,7 @@
   flex-wrap: wrap;
   padding: 10px 12px;
   border: 1px solid var(--ui-line);
-  border-radius: 7px;
+  border-radius: var(--control-radius);
   margin-bottom: 6px;
   color: var(--ui-muted);
 }
@@ -2550,7 +2551,7 @@
   cursor: pointer;
   list-style: none;
   padding: 4px 7px;
-  border-radius: 5px;
+  border-radius: var(--control-radius);
   color: var(--muted);
   font-size: 12px;
 }
@@ -2567,9 +2568,9 @@
   max-width: 290px;
   padding: 6px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--control-radius);
   background: var(--ui-raised);
-  box-shadow: 0 12px 32px #0005;
+  box-shadow: var(--popup-shadow);
 }
 .fq-notebook-menu > div > button {
   display: block;

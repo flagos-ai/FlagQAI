@@ -11,6 +11,7 @@ test("workspace docking, palette, editor handoff, markers and draft", async ({
   });
   if ((await agent.getAttribute("aria-expanded")) === "false")
     await agent.click();
+  await click("Expand navigation");
   await click("Collapse navigation");
   await click("Dock Agent left");
   const pane = page.locator(".fq-agent-right");
@@ -95,8 +96,11 @@ test("navigation width follows the user across Execution and other pages", async
     await expect(
       button(compact ? "Expand navigation" : "Collapse navigation"),
     ).toBeVisible();
-    await expect(nav).toHaveCSS("width", compact ? "54px" : "92px");
+    await expect(nav).toHaveCSS("width", compact ? "48px" : "92px");
   };
+  await checkWidth(true);
+  await button("Expand navigation").click();
+  await checkWidth(false);
   await button("Collapse navigation").click();
   for (const name of ["Editor", "Jobs", "Editor"]) {
     await button(name).click();

@@ -60,9 +60,9 @@
 }
 .fq-workspace.fq-ui-controls .fq-toolbar-menu-items {
   border-color: var(--ui-line-strong);
-  border-radius: 9px;
+  border-radius: var(--control-radius);
   background: var(--ui-raised);
-  box-shadow: 0 10px 32px #0005;
+  box-shadow: var(--popup-shadow);
 }
 
 /* Jobs read as one list, rather than a stack of unrelated cards. */
@@ -120,7 +120,7 @@
   :is(.fq-comparison-card, .fq-comparison-findings, .fq-synth-evidence) {
   background: var(--ui-panel);
   border: 1px solid var(--ui-line);
-  border-radius: 9px;
+  border-radius: var(--control-radius);
   box-shadow: none;
 }
 .fq-workspace.fq-ui-controls .fq-comparison-card .fq-compare-circuit {
@@ -376,7 +376,7 @@
   gap: 3px;
 }
 .fq-model-commands {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   max-width: 100%;
   gap: 8px;
 }
@@ -387,7 +387,7 @@
   gap: 6px;
   min-height: 30px;
   padding: 5px 9px;
-  border-radius: 7px;
+  border-radius: var(--control-radius);
   font-size: 11px;
   box-shadow: none;
 }
@@ -403,7 +403,7 @@
   margin: 8px 12px 0;
   background: var(--ui-field);
   border: 1px solid var(--ui-line);
-  border-radius: 9px;
+  border-radius: var(--control-radius);
 }
 .fq-workspace.fq-ui-controls .fq-model-center > .fq-editor:focus-within {
   border-color: var(--input-focus-border);
@@ -478,7 +478,7 @@
     display: none;
   }
 }
-@container (max-width: 520px) {
+@container (max-width: 400px) {
   .fq-model-center > .fq-errors .fq-python-console > .fq-pane-title {
     grid-template-columns: auto minmax(0, 1fr) max-content;
   }

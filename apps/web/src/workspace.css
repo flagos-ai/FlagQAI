@@ -22,7 +22,7 @@ body,
   --control-line: light-dark(#15253612, #ffffff12);
   --pane-line: light-dark(#1525360c, #ffffff0c);
   --focus-ring: #68beee;
-  --radius-control: 6px;
+  --radius-control: 4px;
   --motion-control: 120ms;
   --canvas: light-dark(#fff, #232323);
   -webkit-font-smoothing: antialiased;
@@ -139,7 +139,7 @@ body,
   border-radius: 5px;
   color: light-dark(#252b35, #edf0f4);
   padding: 9px 10px;
-  box-shadow: inset 0 1px 2px #0002;
+  box-shadow: none;
 }
 .fq-workspace input[readonly] {
   color: light-dark(#375072, #acb8c8);
@@ -5131,7 +5131,7 @@ body,
 }
 .fq-project-tabs .selected {
   background: light-dark(#ebedf1, #363b42);
-  box-shadow: inset 0 -2px #68beee;
+  box-shadow: inset 0 -2px var(--mark);
 }
 .fq-project-tabs .fq-icon-close {
   width: 22px;
@@ -5844,12 +5844,12 @@ body,
   background: light-dark(#15253608, #ffffff08);
 }
 .fq-workspace .fq-project-tabs .selected {
-  background: light-dark(#ebedf1, #3a424d) !important;
+  background: var(--paper) !important;
   border-color: transparent !important;
   color: light-dark(#252b35, #e9f1fa);
 }
 .fq-workspace .fq-project-tabs > div.selected {
-  box-shadow: inset 0 -2px #68beee;
+  box-shadow: inset 0 -2px var(--mark);
 }
 .fq-workspace .fq-project-tabs button:hover {
   background: light-dark(#15253608, #ffffff08);

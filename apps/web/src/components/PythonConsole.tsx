@@ -678,7 +678,7 @@ export function PythonConsole({
                 {log.text}
               </span>
             ))
-          ) : !idle ? (
+          ) : !idle && !(error && !run) ? (
             <span className="muted">{tr(feedback.message)}</span>
           ) : null}
           {run?.truncated && <span>\nOutput truncated at 64 KiB.</span>}
