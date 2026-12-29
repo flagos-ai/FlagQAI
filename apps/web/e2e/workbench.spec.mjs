@@ -668,10 +668,9 @@ test("scripted Agent streams tools, survives lost receipt + refresh, and protect
     exact: true,
   });
   await expect(
-    settings
-      .getByRole("navigation", { name: "Agent backends", exact: true })
-      .getByRole("button", { pressed: true }),
-  ).toHaveCount(1);
+    settings.getByRole("heading", { name: "Scripted protocol test" }),
+  ).toBeVisible();
+  await expect(settings.getByRole("navigation", { name: "Agent backends" })).toHaveCount(0);
   await expect(
     settings.getByRole("button", { name: "Providers", exact: true }),
   ).toBeVisible();

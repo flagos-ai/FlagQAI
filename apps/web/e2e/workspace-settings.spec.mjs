@@ -149,6 +149,8 @@ test("discovered Agents appear in settings and the chat switcher without opening
   await button("Workspace settings").click();
   await button("Agent models & providers").click();
   const dialog = page.getByRole("dialog");
+  const backends = dialog.getByRole("navigation", { name: "Agent backends" });
+  await expect(backends.getByRole("button", { pressed: true })).toHaveCount(1);
   for (const name of ["DeepSeek Harness", "Codex", "Claude Code"]) {
     await expect(
       dialog.getByRole("button", { name, exact: true }),
@@ -195,6 +197,9 @@ test("Chinese workspace keeps filter values and retries history without starting
   await expect(page.getByLabel("按状态筛选任务")).toContainText("全部状态");
 
   const methods = [];
+  await page.route("**/v1/backends", route => route.fulfill({
+    json: { backends: [{ id: "dsh", label: "DSH", detection: { installed: true, auth: "ready" } }] },
+  }));
   let offline = true;
   await page.route("**/api/python/runs", (route) => {
     methods.push(route.request().method());
@@ -224,4 +229,30 @@ test("Chinese workspace keeps filter values and retries history without starting
   await navigate("实验");
   await expect(page.getByRole("region", { name: "实验", exact: true }).getByText("全部研究")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("single Agent settings keep model entry and recovery available in a narrow window", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.route("**/v1/backends", route => route.fulfill({
+    json: { backends: [{ id: "dsh", label: "DSH", detection: { installed: true, auth: "ready" } }] },
+  }));
+  let offline = true;
+  await page.route("**/v1/providers", route => route.fulfill(offline
+    ? { status: 503, json: { error: { code: "harness_unavailable", message: "Agent offline" } } }
+    : { json: { available: true, ready: false, catalog: [], configured: [] } }));
+  await page.goto("/#model");
+  const button = name => page.getByRole("button", { name, exact: true });
+  await button("Workspace settings").click();
+  await button("Agent models & providers").click();
+  const dialog = page.getByRole("dialog", { name: "Models and providers" });
+  await expect(dialog.getByRole("alert")).toContainText("Agent offline");
+  offline = false;
+  await dialog.getByRole("button", { name: "Refresh" }).click();
+  await button("Add provider").click();
+  const ids = dialog.getByLabel("Provider model IDs");
+  await ids.pressSequentially("test-model");
+  await expect(ids).toHaveValue("test-model");
+  await dialog.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(dialog.getByText("test-model", { exact: true })).toBeVisible();
+  expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
 });

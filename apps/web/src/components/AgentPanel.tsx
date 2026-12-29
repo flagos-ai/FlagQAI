@@ -106,6 +106,7 @@ const suggestions = [
   },
 ];
 function TaskIcon({ name }: { name: string }) {
+  if (name === "circuit" || name === "code") return <UIIcon name={name} size={18} />;
   return (
     <svg
       width="18"
@@ -118,21 +119,8 @@ function TaskIcon({ name }: { name: string }) {
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      {name === "code" ? (
-        <path d="m6 5-4 5 4 5m8-10 4 5-4 5m-3-12-2 14" />
-      ) : name === "circuit" ? (
-        <>
-          <path d="M2 6h16M2 14h16M13 6v8" />
-          <rect x="5" y="3" width="5" height="6" rx="1" fill="#2d2d30" />
-          <circle cx="13" cy="14" r="2.5" fill="#2d2d30" />
-          <path d="M13 12v4m-2-2h4" />
-        </>
-      ) : (
-        <>
-          <path d="M7 2h6m-5 0v6l-5 8a1.2 1.2 0 0 0 1 2h12a1.2 1.2 0 0 0 1-2l-5-8V2M6 12h8" />
-          <path d="M8 15h1m3 0h1" />
-        </>
-      )}
+      <path d="M7 2h6m-5 0v6l-5 8a1.2 1.2 0 0 0 1 2h12a1.2 1.2 0 0 0 1-2l-5-8V2M6 12h8" />
+      <path d="M8 15h1m3 0h1" />
     </svg>
   );
 }
@@ -1093,31 +1081,6 @@ export function AgentPanel({
         >
           <div className="fq-agent-empty-thread">
             <div className="fq-agent-welcome">
-              <svg
-                className="fq-agent-orbit"
-                viewBox="0 0 48 48"
-                aria-hidden="true"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <ellipse
-                  cx="24"
-                  cy="24"
-                  rx="21"
-                  ry="9"
-                  transform="rotate(-36 24 24)"
-                />
-                <ellipse
-                  cx="24"
-                  cy="24"
-                  rx="21"
-                  ry="9"
-                  transform="rotate(36 24 24)"
-                />
-                <circle cx="24" cy="24" r="3" fill="currentColor" />
-                <circle cx="39" cy="12" r="3" fill="currentColor" />
-              </svg>
               <h2>
                 {["connecting", "reconnecting"].includes(agent.phase)
                   ? tr("Restoring your conversation…")
@@ -1147,9 +1110,6 @@ export function AgentPanel({
                     </span>
                     <span>
                       <b>{tr(task.title)}</b>
-                    </span>
-                    <span className="fq-agent-task-arrow" aria-hidden="true">
-                      ↗
                     </span>
                   </button>
                 ))}
