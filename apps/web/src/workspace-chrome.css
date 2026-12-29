@@ -213,6 +213,53 @@
 .fq-workspace .fq-agent-composer {
   padding: var(--panel-gap) 12px 12px;
 }
+.fq-turn-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0 2px 6px;
+  font-size: var(--control-text);
+  line-height: 18px;
+  color: var(--ui-warning);
+  overflow-wrap: anywhere;
+}
+.fq-turn-warning > svg {
+  flex: none;
+  margin-top: 2px;
+}
+.fq-workspace .fq-turn-warning details {
+  min-width: 0;
+  margin: 0;
+}
+.fq-workspace .fq-turn-warning summary {
+  width: fit-content;
+  color: inherit;
+  font: inherit;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.fq-turn-warning summary::-webkit-details-marker {
+  display: none;
+}
+.fq-turn-warning summary::after {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: rotate(-45deg);
+}
+.fq-turn-warning details[open] summary::after {
+  transform: rotate(45deg);
+}
+.fq-turn-warning details > div {
+  margin-top: 2px;
+  color: var(--quiet);
+  max-height: 6em;
+  overflow: auto;
+}
 .fq-workspace .fq-agent-input > .fq-agent-composer-actions {
   padding: 2px 8px 8px;
   gap: 2px;

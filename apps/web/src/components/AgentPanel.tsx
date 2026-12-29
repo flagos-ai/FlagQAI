@@ -1501,7 +1501,17 @@ export function AgentPanel({
           </div>
         )}
         {agent.changes.warning && (
-          <small role="alert">{agent.changes.warning}</small>
+          <div className="fq-turn-warning" role="alert">
+            <UIIcon name="warning" size={14} />
+            {agent.changes.warning.detail ? (
+              <details key={agent.changes.warning.title + agent.changes.warning.detail}>
+                <summary>{tr(agent.changes.warning.title)}</summary>
+                <div>{agent.changes.warning.detail}</div>
+              </details>
+            ) : (
+              tr(agent.changes.warning.title)
+            )}
+          </div>
         )}
         {project && agent.changes.turns.length > 0 && (
           <button

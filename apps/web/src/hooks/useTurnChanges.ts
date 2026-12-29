@@ -26,7 +26,7 @@ export function useTurnChanges(
   const key = JSON.stringify([project, session]);
   const [history, setHistory] = useState<{ key: string; turns: Summary[] }>();
   const [refresh, setRefresh] = useState(0);
-  const [warning, warn] = useState("");
+  const [warning, warn] = useState<{ title: string; detail?: string }>();
   const [open, setOpen] = useState("");
   // Keep only indices and decisions while navigating this conversation.
   const drafts = useRef(new Map<string, {
@@ -43,7 +43,7 @@ export function useTurnChanges(
         if (!stale) setHistory({ key, turns });
       })
       .catch(() => {
-        if (!stale) warn("Chat changes unavailable for this project.");
+        if (!stale) warn({ title: "Chat changes unavailable for this project." });
       });
     return () => {
       stale = true;
@@ -52,7 +52,7 @@ export function useTurnChanges(
   useEffect(() => {
     setOpen("");
     drafts.current.clear();
-    warn("");
+    warn(undefined);
   }, [key]);
   async function begin(resource: SessionResource, message: string) {
     if (!project || !["dsh", "codex"].includes(resource.backendId)) return;
@@ -60,9 +60,9 @@ export function useTurnChanges(
     try {
       await request(project, "turn-begin", { session, message });
       tracking.current.set(resource.id, { project, session, message });
-      warn("");
+      warn(undefined);
     } catch (e) {
-      warn("No checkpoint for this turn. " + (e as Error).message);
+      warn({ title: "No checkpoint for this turn", detail: (e as Error).message });
     }
   }
   function observe(resource: string, event: AgentEventRecord["event"]) {
@@ -76,7 +76,7 @@ export function useTurnChanges(
       message: t.message,
     })
       .then(reload)
-      .catch((e) => warn("Could not capture changes. " + e.message));
+      .catch((e) => warn({ title: "Could not capture changes", detail: e.message }));
   }
   return {
     session,

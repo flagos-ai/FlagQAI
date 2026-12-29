@@ -1,5 +1,8 @@
 export const zh: Record<string, string> = {
   "Open remote folder": "打开远程文件夹",
+  "No checkpoint for this turn": "本轮未创建检查点",
+  "Could not capture changes": "无法记录更改",
+  "Chat changes unavailable for this project.": "此项目无法查看对话更改。",
   "Chat mode": "对话模式",
   "Read only": "只读",
   "Plan only": "仅规划",

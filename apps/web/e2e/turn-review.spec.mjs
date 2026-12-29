@@ -14,8 +14,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 
-for (const backendId of ["dsh", "codex"])
-  test("Chat review " + backendId, async ({ page }) => {
+for (const scenario of ["dsh", "codex", "missing checkpoint"])
+  test("Chat review " + scenario, async ({ page }) => {
+    const backendId = scenario === "missing checkpoint" ? "codex" : scenario;
     const root = await realpath(await mkdtemp(join(tmpdir(), "fq-task-")));
     const repo = join(root, "code");
     await mkdir(repo);
@@ -275,6 +276,32 @@ for (const backendId of ["dsh", "codex"])
         "test_cost.py:2",
       );
       await expect(page.locator(".fq-project-links")).toContainText("run.py:2");
+      if (scenario === "missing checkpoint") {
+        const error = "Incomplete project scan. Check file sizes and permissions.";
+        await page.route("**/api/projects/*/source-control", (route) =>
+          route.request().postDataJSON().action === "turn-begin"
+            ? route.fulfill({ status: 409, json: { error } })
+            : route.fallback(),
+        );
+        await button("Send message").click();
+        const warning = page.locator(".fq-turn-warning");
+        const summary = warning.locator("summary");
+        await expect(summary).toHaveText("No checkpoint for this turn");
+        await expect(warning.getByText(error)).toBeHidden();
+        const icon = await warning.locator("svg").boundingBox();
+        const label = await summary.boundingBox();
+        expect(Math.abs(icon.y + icon.height / 2 - label.y - label.height / 2)).toBeLessThan(2);
+        await summary.focus();
+        await page.keyboard.press("Enter");
+        await expect(warning.getByText(error)).toBeVisible();
+        await page.setViewportSize({ width: 390, height: 800 });
+        await expect(warning).toBeInViewport({ ratio: 1 });
+        await expect(input).toBeInViewport();
+        await summary.click();
+        await expect(warning.getByText(error)).toBeHidden();
+        await input.focus();
+        return;
+      }
       await button("Send message").click();
       await button("Review Agent changes in solver.py").click();
       const inline = page.locator(".fq-model-center .turn-review");
