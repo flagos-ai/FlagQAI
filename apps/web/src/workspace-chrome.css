@@ -1133,3 +1133,30 @@
 .fq-workspace .fq-python-request-error button:hover {
   background: var(--ui-hover);
 }
+
+/* Keep the keyboard cursor inside scrollable rows and separate from selection. */
+.fq-workspace.fq-ui-controls :is(.fq-project-tabs, .fq-project-tree) button:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (forced-colors: active) {
+  /* System palettes suppress the shadows and fills that mark the active item. */
+  .fq-workspace.fq-ui-controls :is(
+    .fq-nav button.active,
+    .fq-project-tabs button[aria-current="true"],
+    .fq-project-tree button.selected,
+    .fq-model-library-tabs button[aria-pressed="true"],
+    .fq-panel-tabs button[aria-pressed="true"],
+    .fq-source-bar .fq-language-tabs button[aria-pressed="true"]
+  ) {
+    outline: 2px solid CanvasText;
+    outline-offset: -2px;
+  }
+  .fq-workspace.fq-ui-controls :is(.fq-nav, .fq-project-tabs, .fq-project-tree, .fq-model-library-tabs, .fq-panel-tabs, .fq-language-tabs) button:focus-visible {
+    outline: 2px dashed CanvasText;
+    outline-offset: -3px;
+  }
+  .fq-project-tabs .fq-tab-unsaved {
+    border: 2px solid currentColor;
+  }
+}

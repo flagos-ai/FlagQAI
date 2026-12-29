@@ -156,3 +156,48 @@ test.describe("desktop display preferences", () => {
     await expect(tools).toBeFocused();
   });
 });
+
+test("file tabs separate keyboard focus from selection and preserve long-name drafts", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 780 });
+  await page.emulateMedia({ forcedColors: "active" });
+  await page.goto("/#model");
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await page.locator(".fq-project-explorer").getByRole("button", {
+    name: "Open project", exact: true,
+  }).click();
+  await button("Create new").click();
+  await page.getByLabel("Project directory", { exact: true }).fill("tabs-" + Date.now());
+  await button("Create folder").click();
+  const name = "quantum_simulation_with_a_very_long_filename.py";
+  for (const file of ["bell.qasm", name]) {
+    await button("New file").click();
+    await page.getByLabel("New project file", { exact: true }).fill(file);
+    await button("Create project file").click();
+    await expect(button("Switch to " + file)).toBeVisible();
+  }
+  const editor = page.getByLabel("Quantum model code editor", { exact: true });
+  const current = button("Switch to " + name);
+  const other = button("Switch to bell.qasm");
+  await editor.fill("# keep my changes");
+  await expect(current).toHaveAccessibleDescription("Unsaved changes");
+  await expect(current.locator(".fq-tab-unsaved")).toBeInViewport({ ratio: 1 });
+  await current.press("ArrowLeft");
+  await expect(other).toBeFocused();
+  await expect(other).toHaveCSS("outline-style", "dashed");
+  await expect(current).toHaveCSS("outline-style", "solid");
+  await expect(current).toHaveAttribute("aria-current", "true");
+  await expect(editor).toHaveValue("# keep my changes");
+  await page.keyboard.press("Home");
+  await expect(button("Scratch")).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(current).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Enter");
+  await expect(other).toHaveAttribute("aria-current", "true");
+  await other.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await expect(editor).toHaveValue("# keep my changes");
+  await button("Close " + name + " (draft retained)").press("Enter");
+  await expect(other).toBeFocused();
+  await expect(button("Retained drafts (1)")).toBeVisible();
+});

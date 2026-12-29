@@ -5110,13 +5110,14 @@ body,
 
 /* File notices are distinct from draft state and persist until review. */
 .fq-project-tabs .fq-tab-unsaved {
-  display: inline-block;
+  position: absolute;
+  inset-inline-end: 9px;
+  top: 50%;
+  transform: translateY(-50%);
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: #c7cbd1;
-  vertical-align: middle;
-  margin-left: 6px;
+  background: currentColor;
 }
 .fq-project-tabs .fq-tab-review {
   display: grid;

@@ -591,6 +591,10 @@
   text-overflow: ellipsis;
   font-size: 12px;
 }
+.fq-workspace .fq-project-tabs > div > button:first-child:has(.fq-tab-unsaved) {
+  position: relative;
+  padding-inline-end: 21px;
+}
 .fq-workspace .fq-editor :is(textarea, .fq-highlight) {
   tab-size: var(--fq-indent, 4);
 }
