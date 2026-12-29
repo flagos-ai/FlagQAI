@@ -172,7 +172,7 @@ jobs:
       - run: pnpm --dir apps/cli run verify:session-reset-hygiene
 
   web-acceptance:
-    uses: flagos-ai/FlagQAI/.github/workflows/web-ci.yml@main
+    uses: ./.github/workflows/web-ci.yml
 
   web:
     name: Optional Web source and local workspace
