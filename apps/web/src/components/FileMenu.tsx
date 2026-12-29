@@ -1,7 +1,15 @@
+import { useMenuNavigation } from "../hooks/useMenuNavigation";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { useLocale } from "./Locale";
 
-export function FileMenu({ x, y, origin, close, children, label }: {
+export function FileMenu({
+  x,
+  y,
+  origin,
+  close,
+  children,
+  label,
+}: {
   label?: string;
   x: number;
   y: number;
@@ -9,13 +17,17 @@ export function FileMenu({ x, y, origin, close, children, label }: {
   close: () => void;
   children: ReactNode;
 }) {
+  const navigateMenu = useMenuNavigation();
   const { chinese: cn } = useLocale();
   const panel = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = panel.current!;
     const place = () => {
-      el.style.left = Math.max(6, Math.min(x, window.innerWidth - el.offsetWidth - 6)) + "px";
-      el.style.top = Math.max(6, Math.min(y, window.innerHeight - el.offsetHeight - 6)) + "px";
+      el.style.left =
+        Math.max(6, Math.min(x, window.innerWidth - el.offsetWidth - 6)) + "px";
+      el.style.top =
+        Math.max(6, Math.min(y, window.innerHeight - el.offsetHeight - 6)) +
+        "px";
     };
     place();
     window.addEventListener("resize", place);
@@ -49,26 +61,7 @@ export function FileMenu({ x, y, origin, close, children, label }: {
             origin?.focus({ preventScroll: true });
             return;
           }
-          if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(e.key))
-            return;
-          e.preventDefault();
-          e.stopPropagation();
-          const items = Array.from(
-            e.currentTarget.querySelectorAll<HTMLButtonElement>(
-              "button:enabled",
-            ),
-          );
-          const i = items.indexOf(
-            document.activeElement as HTMLButtonElement,
-          );
-          items[
-            e.key === "Home"
-              ? 0
-              : e.key === "End"
-                ? items.length - 1
-                : (i + (e.key === "ArrowDown" ? 1 : -1) + items.length) %
-                  items.length
-          ]?.focus();
+          navigateMenu(e, e.currentTarget);
         }}
       >
         {children}

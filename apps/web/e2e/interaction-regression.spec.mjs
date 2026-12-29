@@ -218,6 +218,19 @@ test("composer distinguishes identical model IDs from different providers", asyn
   await button(page, "Choose Agent model").click({ timeout: 3000 });
   const list = page.getByRole("menuitemradio").filter({ hasText: "Shared" });
   await expect(list).toHaveCount(2, { timeout: 1300 });
+  await expect(list.first()).toBeFocused();
+  const selection = () => list.evaluateAll(items => items.map(item => item.getAttribute("aria-checked")));
+  const before = await selection();
+  await page.keyboard.press("b");
+  await expect(list.last()).toBeFocused();
+  expect(await selection()).toEqual(before);
+  await page.keyboard.press("Escape");
+  const trigger = button(page, "Choose Agent model");
+  await expect(trigger).toBeFocused();
+  await trigger.press("ArrowDown");
+  await expect(list.first()).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(list).toHaveCount(0);
 });
 
 test("project file actions protect drafts, move files and restore deleted sources after reload", async ({
@@ -774,4 +787,57 @@ test("keyboard navigation out of the editor toolbar dismisses its menu", async (
   await expect(tools).toBeFocused();
   await page.keyboard.press("Shift+Tab");
   await expect(panel).toBeHidden();
+});
+
+test("menu typeahead moves focus without invoking actions or replacing native select keys", async ({ page }) => {
+  await page.setViewportSize({ width: 750, height: 410 });
+  await page.goto("/#model");
+  const tools = button(page, "Editor tools");
+  await tools.press("Enter");
+  await expect(button(page, "Use Monaco Editor")).toBeFocused();
+  await page.keyboard.type("sem");
+  await expect(button(page, "Semantic search")).toBeFocused();
+  await page.keyboard.press("End");
+  const style = page.locator(".fq-python-style");
+  await expect(style).toBeFocused();
+  await expect(style).toBeInViewport({ ratio: 1 });
+  expect(await style.evaluate(el => el.dispatchEvent(new KeyboardEvent("keydown", {
+    key: "ArrowDown", bubbles: true, cancelable: true,
+  })))).toBe(true);
+  await style.selectOption("gates");
+  await expect(style).toHaveValue("gates");
+  await page.keyboard.press("Escape");
+  await expect(tools).toBeFocused();
+  await expect(style).toBeHidden();
+  await tools.press("Space");
+  await expect(button(page, "Use Monaco Editor")).toBeFocused();
+  await page.keyboard.press("Escape");
+});
+
+test("selection actions stay separate from sharing and keep the right-click selection", async ({ page }) => {
+  await page.goto("/#model");
+  const field = editor(page);
+  await field.fill("print('retain my selection')");
+  await field.press("ControlOrMeta+a");
+  await expect(page.locator(".fq-editor-status .fq-selection-action").first()).toBeVisible();
+  for (const width of [750, 390]) {
+    await page.setViewportSize({ width, height: 480 });
+    const controls = page.locator(".fq-editor-status button:visible");
+    await expect.poll(() => controls.evaluateAll(items => {
+      const boxes = items.map(item => item.getBoundingClientRect());
+      return boxes.length >= 3 && boxes.every((box, i) =>
+        box.left >= 0 && box.right <= window.innerWidth &&
+        boxes.slice(i + 1).every(other =>
+          box.right <= other.left || other.right <= box.left ||
+          box.bottom <= other.top || other.bottom <= box.top
+        )
+      );
+    }), { message: "Selection controls fit at " + width + "px" }).toBe(true);
+  }
+  await field.press("Shift+F10");
+  await page.keyboard.press("s");
+  await expect(page.getByRole("menuitem", { name: "Send selection to Agent" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(field).toBeFocused();
+  expect(await field.evaluate(el => el.selectionEnd - el.selectionStart)).toBe((await field.inputValue()).length);
 });

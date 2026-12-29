@@ -1909,7 +1909,7 @@ export function ModelPage({
           className={compactBar ? undefined : "fq-open-edit"}
           disabled={!state.source.trim() || !!codePreview}
           onClick={() => startEdit()}
-          title="Edit code or multiple open files (⌘I / Ctrl+I)"
+          title={`${chinese ? "编辑代码或多个已打开的文件" : "Edit code or multiple open files"} (${mac ? "⌘" : "Ctrl+"}I)`}
         >
           {tr("AI Edit")}
         </button>
@@ -1990,7 +1990,7 @@ export function ModelPage({
                 <button
                   disabled={projectWorkspace.busy || python.submitting}
                   aria-label={tr("Save")}
-                  title="Save current file (⌘S / Ctrl+S)"
+                  title={`${chinese ? "保存当前文件" : "Save current file"} (${mac ? "⌘" : "Ctrl+"}S)`}
                   onClick={() => void projectWorkspace.save()}
                 >
                   <UIIcon name="save" size={14} />
@@ -2151,7 +2151,7 @@ export function ModelPage({
             <button
               aria-keyshortcuts="Meta+P Control+P"
               aria-label={tr("Find file")}
-              title="Find file (⌘P / Ctrl+P)"
+              title={`${chinese ? "查找文件" : "Find file"} (${mac ? "⌘" : "Ctrl+"}P)`}
               onClick={() => onFindFile()}
             >
               {tr("Find file")}<kbd aria-hidden="true">{mac ? "⌘P" : "Ctrl+P"}</kbd>
@@ -2433,7 +2433,7 @@ export function ModelPage({
               <>
                 <button
                   className="fq-selection-action"
-                  title="Edit selection (⌘I / Ctrl+I)"
+                  title={`${chinese ? "编辑选区" : "Edit selection"} (${mac ? "⌘" : "Ctrl+"}I)`}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => startEdit()}
                 >
@@ -2444,11 +2444,11 @@ export function ModelPage({
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={sendSelection}
                 >
-                  Send selection to Agent ↗
+                  {tr("Send selection to Agent")} ↗
                 </button>
               </>
             )}
-          <span className="fq-caret-position" title="Line and column">
+          <span className="fq-caret-position" title={chinese ? "行和列" : "Line and column"}>
             Ln {cursorLine + 1}, Col{" "}
             {selection.end - lineStarts[cursorLine] + 1}
           </span>

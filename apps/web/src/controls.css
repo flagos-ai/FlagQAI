@@ -163,15 +163,11 @@
   position: fixed;
   inset: auto;
   margin: 0;
-  padding: 6px;
+  padding: 5px;
   overflow: auto;
-  overscroll-behavior: contain;
-  border: 1px solid var(--ui-line-strong);
-  border-radius: 15px;
-  background: light-dark(#fffffff5, #292b30f5);
-  backdrop-filter: blur(14px);
-  color: var(--text);
-  box-shadow: var(--popup-shadow);
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--ink);
 }
 .fq-workspace.fq-ui-controls .fq-composer-model-menu > button {
   display: flex;
@@ -213,6 +209,7 @@
 
 .fq-workspace.fq-ui-controls .fq-modal {
   outline: none;
+  overscroll-behavior: contain;
   color: var(--text);
   border: 1px solid light-dark(#15253620, #ffffff20);
   border-radius: var(--dialog-radius);
@@ -220,7 +217,7 @@
   box-shadow: var(--popup-shadow);
 }
 .fq-workspace.fq-ui-controls .fq-modal::backdrop {
-  background: #0007;
+  background: light-dark(#12182552, #0008);
 }
 .fq-workspace.fq-ui-controls .fq-modal[data-layout="standard"] {
   padding: var(--dialog-padding);

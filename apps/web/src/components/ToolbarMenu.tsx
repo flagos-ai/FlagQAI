@@ -1,3 +1,4 @@
+import { useMenuNavigation } from "../hooks/useMenuNavigation";
 import { useEffect, useRef, type ReactNode } from "react";
 import { UIIcon } from "./UIIcon";
 
@@ -16,6 +17,7 @@ export function ToolbarMenu({
   closeOnSelect?: boolean;
   disabled?: boolean;
 }) {
+  const navigateMenu = useMenuNavigation();
   const menu = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     if (disabled) menu.current?.removeAttribute("open");
@@ -49,39 +51,31 @@ export function ToolbarMenu({
   return (
     <details
       onBlur={(event) => {
-        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget))
+        if (
+          event.relatedTarget &&
+          !event.currentTarget.contains(event.relatedTarget)
+        )
           event.currentTarget.open = false;
       }}
       onKeyDown={(event) => {
         if (disabled || event.nativeEvent.isComposing) return;
         const root = event.currentTarget;
-        if (
-          event.target instanceof Element &&
-          event.target.closest("input,select,textarea,[contenteditable=true]")
-        )
-          return;
-        if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key))
-          return;
-        if (!root.open && !event.key.startsWith("Arrow")) return;
-        event.preventDefault();
-        root.open = true;
-        const items = Array.from(
-          root.querySelectorAll<HTMLButtonElement>(
-            ".fq-toolbar-menu-items button:enabled",
-          ),
-        ).filter((el) => el.getClientRects().length);
-        const i = items.indexOf(document.activeElement as HTMLButtonElement);
-        const next =
-          event.key === "Home"
-            ? 0
-            : event.key === "End"
-              ? items.length - 1
-              : event.key === "ArrowDown"
-                ? (i + 1) % items.length
-                : i <= 0
-                  ? items.length - 1
-                  : i - 1;
-        items[next]?.focus();
+        const opening = !root.open;
+        if (opening) {
+          if (
+            !["ArrowDown", "ArrowUp", "Enter", " "].includes(event.key) ||
+            event.altKey ||
+            event.ctrlKey ||
+            event.metaKey
+          )
+            return;
+          root.open = true;
+        }
+        navigateMenu(
+          event,
+          root.querySelector<HTMLElement>(".fq-toolbar-menu-items")!,
+          opening,
+        );
       }}
       ref={menu}
       className={`fq-toolbar-menu ${className}`}

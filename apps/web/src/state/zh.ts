@@ -110,6 +110,8 @@ export const zh: Record<string, string> = {
   Accept: "接受",
   Jump: "跳转",
   "Edit with Agent": "使用 Agent 编辑",
+  "Choose Agent model": "选择 Agent 模型",
+  "Start a chat to choose its model": "开始对话后选择模型",
   "Send selection to Agent": "发送选区给 Agent",
   "Quantum model code editor": "量子模型代码编辑器",
   "Python · Syntax error": "Python · 语法错误",

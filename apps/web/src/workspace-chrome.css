@@ -315,17 +315,19 @@
   background: var(--paper);
   border-color: var(--rule);
 }
-.fq-workspace.fq-ui-controls :is(.fq-toolbar-menu-items, .fq-tab-overlay [role="menu"]) {
-  border-radius: 6px;
-  box-shadow: 0 8px 26px light-dark(#17203c1f, #0006);
+.fq-workspace.fq-ui-controls :is(.fq-toolbar-menu-items, .fq-tab-overlay [role="menu"], .fq-composer-model-menu) {
+  border-radius: 7px;
+  box-shadow: 0 2px 5px light-dark(#17203c0a, #0003), 0 8px 22px light-dark(#17203c1a, #0005);
+  overscroll-behavior: contain;
+  scroll-padding-block: 5px;
 }
-.fq-workspace.fq-ui-controls :is(.fq-toolbar-menu-items, .fq-tab-overlay [role="menu"]) > button {
+.fq-workspace.fq-ui-controls :is(.fq-toolbar-menu-items, .fq-tab-overlay [role="menu"], .fq-composer-model-menu) > button {
   gap: var(--panel-gap);
   min-height: var(--control-height);
   font-size: var(--control-text);
   border-radius: var(--control-radius);
 }
-.fq-workspace.fq-ui-controls :is(.fq-toolbar-menu-items, .fq-tab-overlay [role="menu"]) > button:enabled:is(:hover, :focus-visible) {
+.fq-workspace.fq-ui-controls :is(.fq-toolbar-menu-items, .fq-tab-overlay [role="menu"], .fq-composer-model-menu) > button:enabled:is(:hover, :focus-visible) {
   background: var(--tint);
   color: var(--mark);
 }
@@ -1095,6 +1097,9 @@
 .fq-workspace .fq-editor-status .fq-model-document:not(:has(.conflict, .fq-editor-sync button ~ button)) {
   flex-wrap: nowrap;
   flex-basis: 0;
+}
+.fq-workspace .fq-editor-status:has(.fq-selection-action) > .fq-model-document {
+  min-width: min-content;
 }
 .fq-workspace .fq-editor-status .fq-editor-sync:not(.conflict):has(> button:only-of-type) {
   flex: 0 0 auto;
