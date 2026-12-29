@@ -14,9 +14,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 
-for (const scenario of ["dsh", "codex", "missing checkpoint"])
+for (const scenario of ["dsh", "codex", "missing checkpoint", "restored checkpoint"])
   test("Chat review " + scenario, async ({ page }) => {
-    const backendId = scenario === "missing checkpoint" ? "codex" : scenario;
+    const backendId = scenario === "restored checkpoint" ? "dsh" : scenario === "missing checkpoint" ? "codex" : scenario;
     const root = await realpath(await mkdtemp(join(tmpdir(), "fq-task-")));
     const repo = join(root, "code");
     await mkdir(repo);
@@ -236,6 +236,13 @@ for (const scenario of ["dsh", "codex", "missing checkpoint"])
           json: { error: { message: "not supported" } },
         });
       });
+      if (scenario === "restored checkpoint") {
+        const checkpoint = await page.request.post(base + "/api/projects/" + project.id + "/source-control", {
+          data: {action: "turn-begin", session: JSON.stringify([backendId, "test"]), message: "old-turn"},
+        });
+        expect(checkpoint.ok()).toBe(true);
+        await writeFile(join(repo, "solver.py"), "def solve_qaoa(x):\n    return x + 1\n");
+      }
       await page.goto("/#model");
       const button = (name) => page.getByRole("button", { name, exact: true });
       const toggle = button("FlagQAI Agent");
@@ -244,6 +251,18 @@ for (const scenario of ["dsh", "codex", "missing checkpoint"])
       await button("Connect Agent").click();
       const input = page.locator("#fq-agent-request");
       await expect(input).toBeEnabled();
+      if (scenario === "restored checkpoint") {
+        await page.waitForFunction(() => typeof window.emitTurn === "function");
+        await page.evaluate(() => window.emitTurn({
+          type: "session.view", reset: true, working: false, order: [1],
+          task: { userSeq: 1, turn: 1, messageId: "old-turn", startedAt: 100, outcome: "interrupted" },
+          rows: [{kind: "user", id: 1, seq: 1, text: "Edit solver"}],
+        }));
+        await expect(page.getByRole("button", { name: /Changes · 1 turn/ })).toBeVisible();
+        expect(sent).toHaveLength(0);
+        expect(await readFile(join(repo, "solver.py"), "utf8")).toContain("return x + 1");
+        return;
+      }
       await input.fill("Optimize solve_qaoa");
       await button("Fix & test").click();
       const task = page.getByRole("dialog", { name: "Project task" });
@@ -290,6 +309,15 @@ for (const scenario of ["dsh", "codex", "missing checkpoint"])
         "test_cost.py:2",
       );
       await expect(page.locator(".fq-project-links")).toContainText("run.py:2");
+      if (scenario === "codex") {
+        // Checkpoint scope must not depend on the explorer's first page.
+        const extra = join(repo, "examples");
+        await mkdir(extra);
+        await writeFile(join(extra, "large.py"), "#".repeat(33000));
+        await Promise.all(Array.from({ length: 130 }, (_, i) =>
+          writeFile(join(extra, i + ".py"), "pass\n"),
+        ));
+      }
       if (scenario === "missing checkpoint") {
         const error = "Incomplete project scan. Check file sizes and permissions.";
         await page.route("**/api/projects/*/source-control", (route) =>
@@ -321,6 +349,16 @@ for (const scenario of ["dsh", "codex", "missing checkpoint"])
       const inline = page.locator(".fq-model-center .turn-review");
       await expect(inline.getByRole("button", {name:"solver.py",exact:true})).toHaveAttribute("aria-pressed","true");
       await inline.getByRole("button",{name:"Close",exact:true}).click();
+      await button("Review changes in solver.py").click();
+      const block = inline.locator(".dr-block").first();
+      await block.getByRole("button", {name:"Reject",exact:true}).click();
+      await expect(block).toHaveAttribute("data-choice","false");
+      await block.getByRole("button", {name:/Undo decision/}).click();
+      await expect(block).not.toHaveAttribute("data-choice");
+      await block.getByRole("button", {name:"Accept",exact:true}).click();
+      await expect(block).toHaveAttribute("data-choice","true");
+      await block.getByRole("button", {name:/Undo decision/}).click();
+      await inline.getByRole("button",{name:"Close",exact:true}).click();
       await page.getByRole("button", { name: /Changes · 1 turn/ }).click();
       const panel = page.locator(".turn-review");
       expect(sent[0].text).not.toContain("outside_selection");
@@ -335,15 +373,22 @@ for (const scenario of ["dsh", "codex", "missing checkpoint"])
       expect(sent[0].text).toContain("test_cost.py");
       expect(sent[0].text).toContain("print(build(1))");
       expect(sent[0].text).toContain("code/solver.py");
-      await expect(panel.locator(".turn-impact")).toContainText(
-        "Signature changed",
-      );
-      await expect(panel.locator(".turn-impact")).toContainText(
-        "test_cost.py:2",
-      );
+      if (scenario !== "codex") {
+        // The codex scenario deliberately exceeds the bounded tree. A
+        // truncated project only indexes open files, so cross-file impact is
+        // not expected there.
+        await expect(panel.locator(".turn-impact")).toContainText(
+          "Signature changed",
+        );
+        await expect(panel.locator(".turn-impact")).toContainText(
+          "test_cost.py:2",
+        );
+      }
       await expect(panel.getByText("New · more.qasm")).toBeVisible();
       await expect(button("Changes")).toHaveAttribute("aria-current", "page");
       await expect(editor).toBeHidden();
+      await expect(panel.getByRole("button", {name:"solver.py",exact:true})).toHaveAttribute("aria-pressed","true");
+      await panel.getByRole("button", {name:"a.py",exact:true}).click();
       await button("Accept file").click();
       await expect(panel.locator(".turn-progress")).toHaveText("2/2");
       await panel

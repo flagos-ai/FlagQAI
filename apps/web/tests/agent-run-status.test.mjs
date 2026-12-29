@@ -1,10 +1,32 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { agentRunStatus, stopFeedback } from "../src/state/agent-run-status.ts";
+import { agentRunStatus, backgroundTask, interruptedTask, stopFeedback } from "../src/state/agent-run-status.ts";
 import { applyAgentRecord, emptyAgentView } from "../src/state/agent-view.ts";
 const connected = (patch = {}) => ({
   phase: "connected",
   view: { ...emptyAgentView(), projected: true, ...patch },
+});
+test("a late snapshot restores the background step after the event buffer rolls over", () => {
+  const event = {
+    type: "session.view", reset: true, working: true, order: [1],
+    rows: [{ id: 1, kind: "tool", tool: { name: "Read", status: "running" } }],
+    task: { turn: 3, startedAt: 42, userSeq: 7 },
+    todos: [{content: "Review circuit", status: "in_progress"}],
+  };
+  const view = applyAgentRecord(emptyAgentView(), {id: 5000, event});
+  const t = text => text;
+  assert.deepEqual(backgroundTask(connected(view), t), { badge: "0/1", label: "Working · 0/1 · Review circuit · Read" });
+  assert.equal(backgroundTask(connected({...view, permissions: { p: {} }}), t).badge, "!");
+  assert.equal(backgroundTask({...connected(view), phase: "reconnecting"}, t), undefined);
+  const stopped = applyAgentRecord(view, {id: 5001, event: {...event, working: false,
+    task: {...event.task, outcome: "interrupted"}}});
+  assert.equal(interruptedTask(stopped), true);
+  assert.equal(backgroundTask(connected(stopped), t), undefined);
+  assert.equal(backgroundTask(connected(stopped), t, true).label, "Interrupted");
+  const done = {...stopped, task: {...event.task, outcome: "completed"}};
+  assert.equal(interruptedTask(done), false);
+  assert.equal(backgroundTask(connected(done), t, true).label, "Completed");
+  assert.equal(backgroundTask(connected(done), t), undefined);
 });
 test("pending native decisions replace Working, while disconnected state takes precedence", () => {
   const agent = connected({ working: true, permissions: { p: {} } });

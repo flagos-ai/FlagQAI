@@ -142,6 +142,9 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       return providerSetup === undefined ? {} : { providerManager: await createProviderManager(providerSetup, writeModelPref) }
     },
     createSessionGuard: () => ({
+      releaseCreated(backendId: string, sessionId: string) {
+        if (backendId === 'dsh') releaseMount(formatSessionRef({ backendId, sessionId }))
+      },
       occupancy(backendId: string, sessionId: string) {
         const result = occupancyOf(formatSessionRef({ backendId, sessionId }), readSessionOwners())
         return result.kind === 'free'

@@ -62,12 +62,12 @@ class QuantumWorkspaceService:
         finally:
             self.slots.release()
 
-    def submit(self, data):
+    def submit(self, data, *, job_id=None):
         request = CircuitRequest.parse(data)
         adapter, environment = self.binding()
         self._acquire()
         job = {
-            'id': str(uuid.uuid4()), 'name': str(data.get('name') or 'Quantum program')[:100],
+            'id': job_id or str(uuid.uuid4()), 'name': str(data.get('name') or 'Quantum program')[:100],
             'status': JobStatus.QUEUED.value, 'created_at': time.time(),
             'request': request.to_dict(), 'source_hash': source_hash(request.source),
             'protocol_version': PROTOCOL_VERSION,

@@ -18,7 +18,7 @@ class SQLiteJobStore:
             for jid, payload in db.execute('SELECT id,payload FROM jobs').fetchall():
                 job = json.loads(payload)
                 if job['status'] in ('queued', 'running'):
-                    job.update(status='failed', error='Local server restarted before this job completed. Submit again.')
+                    job.update(status='failed', error='Service restarted before the result was saved. Check the execution backend before resubmitting.')
                     db.execute('UPDATE jobs SET payload=? WHERE id=?', (json.dumps(job), jid))
 
     def put(self, job):

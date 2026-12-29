@@ -3740,6 +3740,12 @@ body,
   position: relative;
   padding-right: 36px;
 }
+.fq-agent-message.user:has(> .fq-question-fork) {
+  padding-right: 62px;
+}
+.fq-workspace .fq-agent-question-copy-button.fq-question-fork {
+  right: 33px;
+}
 .fq-agent-message.user > .fq-agent-markdown {
   overflow-x: auto;
 }
@@ -3974,14 +3980,6 @@ body,
   color: light-dark(#375272, #a5b5c7);
   padding: 6px 0;
 }
-.fq-child-identity small {
-  display: block;
-  color: light-dark(#505c6c, #8190a0);
-  font:
-    9px/1.6 ui-monospace,
-    monospace;
-  overflow-wrap: anywhere;
-}
 .fq-agent-child-detail pre {
   max-height: 200px;
   overflow: auto;
@@ -3997,7 +3995,7 @@ body,
   gap: 6px;
   margin: 8px 0;
 }
-.fq-agent-thread .fq-child-history-actions button {
+.fq-agent-child .fq-child-history-actions button {
   background: transparent;
   box-shadow: none;
   border: 1px solid light-dark(#15253612, #ffffff12);
@@ -4062,21 +4060,6 @@ body,
 .fq-subagent-indicator.active .fq-subagent-status-dot {
   background: #73c5ff;
   box-shadow: 0 0 0 2px light-dark(#0077cc12, #73c5ff12);
-}
-.fq-subagent-dock-details {
-  position: absolute;
-  bottom: calc(100% + 6px);
-  left: 13px;
-  right: 13px;
-  width: auto;
-  max-height: 240px;
-  overflow: auto;
-  z-index: 20;
-  padding: 8px;
-  border: 1px solid light-dark(#1525361a, #ffffff1a);
-  border-radius: 8px;
-  background: light-dark(#f5f6f8, #2b2c2f);
-  box-shadow: 0 6px 24px #0005;
 }
 .fq-subagent-dock-details .fq-agent-progress {
   margin: 0;
@@ -4729,8 +4712,7 @@ body,
   border-inline-end: 1px solid var(--rule);
 }
 .fq-project-tabs .fq-project-file-kind {
-  margin-inline-end: 6px;
-  vertical-align: -2px;
+  flex: none;
 }
 .fq-project-tabs > div {
   display: flex;
@@ -5012,10 +4994,12 @@ body,
 .fq-editor-file-actions > summary {
   cursor: pointer;
   list-style: none;
-  padding: 2px 8px;
-  font-size: 16px;
-  color: light-dark(#505c6c, #b2bac4);
-  border-radius: 4px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  color: var(--quiet);
+  border-radius: var(--control-radius);
 }
 .fq-editor-file-actions summary::-webkit-details-marker {
   display: none;
@@ -5023,21 +5007,35 @@ body,
 .fq-editor-file-actions[open] > div {
   position: absolute;
   right: 0;
-  top: 28px;
+  bottom: calc(100% + 4px);
   z-index: 15;
-  background: light-dark(#f5f6f8, #34363a);
-  border: 1px solid light-dark(#a7b1bf, #55585f);
-  border-radius: 8px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: var(--dialog-radius);
   padding: 4px;
-  box-shadow: 0 10px 28px #0005;
-  min-width: 130px;
+  box-shadow: var(--popup-shadow);
+  width: 164px;
 }
-.fq-editor-file-actions button {
+.fq-workspace.fq-ui-controls .fq-editor-file-actions button {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 8px;
   width: 100%;
-  text-align: left;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: var(--ink);
   background: transparent;
-  border-color: transparent;
+  border: 0;
+  border-radius: var(--control-radius);
   box-shadow: none;
+}
+.fq-editor-file-actions button svg { color: var(--quiet); }
+.fq-editor-file-actions input { width: 100%; min-width: 0; }
+.fq-editor-file-actions > summary:hover,
+.fq-editor-file-actions[open] > summary,
+.fq-workspace.fq-ui-controls .fq-editor-file-actions button:hover {
+  background: var(--ui-hover);
 }
 .fq-python-console .fq-python-run-details {
   display: flex;
@@ -6796,12 +6794,27 @@ body,
   transform: translateY(-50%);
 }
 .fq-quick-count {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 4px;
   margin: 0 16px 10px;
   color: var(--muted);
   font-size: 11px;
   line-height: 1.5;
 }
+.fq-workspace.fq-ui-controls .fq-quick-count button {
+  width: 26px;
+  min-height: 24px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--quiet);
+}
+.fq-quick-count button:first-of-type { margin-inline-start: auto; }
+.fq-quick-count button:first-of-type svg { transform: rotate(180deg); }
+.fq-workspace.fq-ui-controls .fq-quick-count button:enabled:hover { background: var(--ui-hover); }
 .fq-quick-error {
   margin: 12px 16px;
   padding: 10px;
@@ -8488,11 +8501,9 @@ body,
 .fq-file-row > button:first-child { flex:1; min-width:0; }
 .fq-project-tree .fq-file-more { width:26px; padding:4px; justify-content:center; color:var(--quiet); }
 @media (hover: hover) and (pointer: fine) {
-  .fq-file-row:not(:hover, :focus-within) .fq-file-more {
+  .fq-file-row:not(:hover, :focus-within, :has([data-menu-open])) .fq-file-more,
+  .fq-project-tabs > div:not(.selected, :hover, :focus-within, :has([data-menu-open])) .fq-icon-close {
     opacity: 0;
-  }
-  .fq-file-row:not(:hover, :focus-within, :has(.fq-agent-file-mark)) .fq-file-more {
-    margin-inline-start: -26px;
   }
 }
 .fq-file-actions { width:min(440px,calc(100vw - 32px)); overflow-wrap:anywhere; }
@@ -8502,3 +8513,37 @@ body,
 .fq-file-actions .file-restore { justify-content:space-between; }
 .fq-file-actions .file-danger,.fq-file-actions [role=alert] { color:light-dark(#a2202c,#ff9d9d); }
 .fq-file-actions footer .file-danger:first-child { margin-right:auto; }
+
+.fq-mcp-server {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 16px;
+  min-height: 38px;
+  flex-wrap: wrap;
+}
+.fq-mcp-server span { flex: 1; color: var(--muted); }
+.fq-agent-inventory header strong { flex: 1; }
+.fq-agent-inventory ul {
+  margin: 0 8px 8px;
+  padding: 0;
+  list-style: none;
+  max-height: min(360px, 48dvh);
+  overflow: auto;
+}
+.fq-agent-inventory li {
+  display: flex;
+  gap: 12px;
+  padding: 7px 10px;
+  font-size: var(--control-text);
+  overflow-wrap: anywhere;
+}
+.fq-agent-inventory li { align-items: center; }
+.fq-agent-inventory li div { flex: 1; min-width: 0; }
+.fq-agent-inventory li div span, .fq-agent-inventory li > span { color: var(--muted); }
+.fq-agent-inventory form, .fq-agent-inventory form label { display: grid; gap: 6px; }
+.fq-agent-inventory form { padding: 8px 16px 16px; gap: 12px; }
+.fq-agent-inventory form textarea { resize: vertical; }
+.fq-agent-inventory form footer { display: flex; gap: 8px; justify-content: flex-end; }
+.fq-agent-inventory p[role="alert"] { margin: 8px 16px; color: var(--danger); }
+.fq-agent-inventory li:hover { background: var(--ui-hover); }

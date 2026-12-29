@@ -42,6 +42,9 @@ async function request<T>(
           body: JSON.stringify(body),
         }),
   });
+  if ((body === undefined || (body as { operation?: string })?.operation === "run") &&
+      (response.status >= 500 || response.status === 429))
+    throw new TypeError("Workbench service temporarily unavailable.");
   const value = await response.json();
   if (!response.ok) throw new Error(value.error || "Workbench action failed.");
   return value;
@@ -59,11 +62,13 @@ export const platformAPI = {
     session: string,
     after: number,
     signal?: AbortSignal,
+    requestId?: string,
   ) =>
     request<PlatformAction[]>(
-      `/api/workspace/events?client=${encodeURIComponent(client)}&session=${encodeURIComponent(session)}&after=${after}`,
+      `/api/workspace/events?client=${encodeURIComponent(client)}&session=${encodeURIComponent(session)}&after=${after}` +
+        (requestId ? "&request_id=" + encodeURIComponent(requestId) : ""),
       undefined,
       signal,
     ),
-  action: <T>(body: unknown) => request<T>("/api/workspace/actions", body),
+  action: <T>(body: unknown, signal?: AbortSignal) => request<T>("/api/workspace/actions", body, signal),
 };

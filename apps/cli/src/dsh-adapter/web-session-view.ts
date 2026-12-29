@@ -29,6 +29,10 @@ export function createWebSessionView(session: AgentSession) {
   const review = createFileChangeReview(session.cwd)
   let priorReview: ReturnType<ReturnType<typeof createFileChangeReview>> | undefined
   let prior = new Map<number, string>()
+  // Keep one turn boundary in snapshots even after its start leaves the SSE ring.
+  let userSeq: number | undefined
+  let messageId: string | undefined
+  let task: { turn: number; startedAt: number; outcome?: string; endedAt?: number } | undefined
   let first = true
   let queued: readonly PendingItem[] = []
   const commands = LOCAL_COMMANDS.filter(command =>
@@ -44,6 +48,7 @@ export function createWebSessionView(session: AgentSession) {
     snapshot() {
       return {
         type: 'session.view', reset: true,
+        task: task && { ...task, userSeq, messageId },
         rows: state.rows.slice(-MAX_ROWS), removed: [],
         order: state.rows.slice(-MAX_ROWS).map(row => row.id),
         model: native?.modelRoute?.model ?? state.model, provider: native?.modelRoute?.provider ?? state.provider, title: state.sessionTitle, working: state.working,
@@ -54,11 +59,29 @@ export function createWebSessionView(session: AgentSession) {
       // Replay is a single batch so attempt/sequence ledgers reset once.
       projector.apply(events, meta)
       for (const event of events) {
+        if (!('parentCallId' in event && event.parentCallId)) {
+          if (event.type === 'user.message' && event.source === 'user') {
+            userSeq = event.seq
+            messageId = event.id
+            if (task?.outcome) task = undefined
+          }
+          if (event.type === 'turn.start')
+            task = event.origin === 'user' ? { turn: event.turn, startedAt: event.time } : undefined
+          if (event.type === 'turn.end' && task?.turn === event.turn)
+            task = { ...task, outcome: event.reason.kind, endedAt: event.time }
+        }
         if (event.type === 'pending.changed') queued = event.items
         if (event.type === 'session.status') {
           state.working = event.status === 'running' || event.status === 'requires-action'
           if (!state.working) projector.settleStreaming()
         }
+      }
+      // A process exit can leave the durable tail at 'running'. Only the
+      // currently mounted backend knows whether execution is still alive.
+      if (first && meta.replay && session.status === 'idle') {
+        state.working = false
+        projector.settleStreaming()
+        if (task && !task.outcome) task = { ...task, outcome: 'interrupted' }
       }
       const rows = state.rows.slice(-MAX_ROWS)
       const next = new Map(rows.map(row => [row.id, JSON.stringify(row)]))
@@ -72,6 +95,7 @@ export function createWebSessionView(session: AgentSession) {
       first = false
       return {
         type: 'session.view', reset,
+        task: task && { ...task, userSeq, messageId },
         rows: changed, removed, order: rows.map(row => row.id),
         model: native?.modelRoute?.model ?? state.model, provider: native?.modelRoute?.provider ?? state.provider, title: state.sessionTitle, working: state.working,
         context: context(), tokens: state.tokens, contextWindow: state.contextWindow, tps: state.tps,

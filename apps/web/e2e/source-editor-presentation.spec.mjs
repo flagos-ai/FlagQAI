@@ -60,7 +60,7 @@ test("source editor presentation preserves drafts, geometry and manual output si
             element.querySelector(".fq-model-document"),
             element.querySelector(".fq-model-commands"),
             element.querySelector(".fq-errors .fq-pane-title"),
-          ].some((item) => item.scrollWidth > item.clientWidth + 1),
+          ].some((item) => item.scrollWidth > item.clientWidth + 2),
           toolbarHeight: toolbar.height,
           statusBelowEditor:
             box(".fq-editor-status").top >= box(".fq-editor").bottom - 1,

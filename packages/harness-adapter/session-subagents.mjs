@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Derived from dsh-TUI; see session-log/LICENSE and README.md for provenance.
-/** Observe native lifecycle edges; never create, resume or schedule a child. */
+import { randomUUID } from 'node:crypto';
+
+/** Observe direct child runs. Only DSH owns interruption and inbox delivery. */
 export function createNativeSubagentsCapability(bindings) {
   const { agent, createTranslator, readChildTranscriptPage } = bindings;
   const service = bindings.service;
@@ -9,7 +11,40 @@ export function createNativeSubagentsCapability(bindings) {
   const capture = { sessionId: parentSessionId, generation: 0, session: agent.session };
   const controller = new AbortController();
   const states = new Map();
+  let sequence = 0;
   const owns = async (id) => (await service()?.listChildren?.(parentSessionId, controller.signal))?.some(child => child.id === id) === true;
+  function controlFor(child, state, live) {
+    if (!state?.runId || state.pending || controller.signal.aborted) return;
+    if (state.status === 'running' && service()?.interrupt)
+      return { action: 'interrupt', runId: state.runId };
+    if (child.mode === 'continuable' && service()?.prompt && live?.status !== 'running' &&
+        (state.status === 'cancelled' || state.status === 'failed') && state.reason !== 'refusal')
+      return { action: 'retry', runId: state.runId };
+  }
+  function recordTool(subject, event) {
+    const state = states.get(String(subject.id));
+    if (state?.status !== 'running' || controller.signal.aborted ||
+        (event.type !== 'tool/call' && event.type !== 'tool/result')) return;
+    try {
+      for (const entry of state.translator.translateEvent(event)) {
+        if (entry.type === 'tool.call') state.lastTool = entry.name;
+        if (entry.type !== 'tool.result' || entry.isError || entry.presentation?.card !== 'diff') continue;
+        for (const diff of entry.presentation.diffs) {
+          for (const file of [diff.path, diff.movePath]) {
+            if (!file || state.files.size >= 100) continue;
+            const path = bindings.reviewPath?.(file);
+            if (!path || path.length > 512) continue;
+            state.files.add(path);
+            for (const other of states.values()) {
+              if (other === state || other.closed < state.opened || !other.files.has(path)) continue;
+              state.overlap.add(path);
+              other.overlap.add(path);
+            }
+          }
+        }
+      }
+    } catch { /* A malformed presentation must not affect native execution. */ }
+  }
   const capability = service()?.listChildren === undefined ? undefined : {
     async list() {
       controller.signal.throwIfAborted();
@@ -19,11 +54,39 @@ export function createNativeSubagentsCapability(bindings) {
         const live = lookupChild(child.id);
         const state = states.get(child.id);
         return { id: child.id, parentSessionId, description: (child.label ?? 'Subagent task').slice(0, 2048), mode: child.mode,
-          status: live?.status === 'running' ? 'running' : state?.status ?? 'unknown',
+          status: state?.status ?? (live?.status === 'running' ? 'running' : 'unknown'),
           createdAt: child.createdAt,
+          ...(state && {
+            startedAt: state.startedAt, durationMs: state.endedAt === undefined ? undefined : Math.max(0, state.endedAt - state.startedAt),
+            lastTool: state.lastTool, control: controlFor(child, state, live), pending: state.pending,
+            overlap: [...state.overlap].slice(0, 20),
+          }),
           ...(live?.options?.model === undefined ? {} : { model: live.options.model }),
           ...(state?.summary === undefined ? {} : { summary: state.summary }), };
       });
+    },
+    async control(id, input) {
+      const child = (await service()?.listChildren?.(parentSessionId, controller.signal))?.find(item => item.id === id);
+      const state = states.get(id);
+      const current = child && controlFor(child, state, lookupChild(id));
+      if (!current || current.runId !== input.runId || current.action !== input.action) return false;
+      // Fence concurrent clicks and stale commands across run boundaries.
+      state.pending = input.action;
+      try {
+        if (input.action === 'interrupt') {
+          service().interrupt(id, { kind: 'user', parentSessionId });
+        } else {
+          await service().prompt({
+            requestId: state.requestId ??= randomUUID(), parentSessionId, childSessionId: id,
+            mode: 'continuable', delivery: 'queue',
+            content: [{ type: 'text', text: 'Continue your previous assignment from its last confirmed result. Check existing edits and jobs first. Do not repeat completed actions or resubmit operations with uncertain outcomes.' }],
+          }, controller.signal);
+        }
+        return true;
+      } catch (error) {
+        state.pending = undefined;
+        throw error;
+      }
     },
     async interrupt(id) {
       if (!await owns(id) || service()?.interrupt === undefined)
@@ -55,25 +118,28 @@ export function createNativeSubagentsCapability(bindings) {
         if (!active || controller.signal.aborted || bindings.carrierKeyOf(this) !== agent)
           return;
         states.delete(run.id);
-        states.set(run.id, { runId: run.runId, status: 'running' });
+        states.set(run.id, { runId: run.runId, status: 'running', startedAt: Date.now(), opened: ++sequence,
+          translator: createTranslator(), files: new Set(), overlap: new Set() });
         if (states.size > 100)
           states.delete(states.keys().next().value);
       }));
-      let end;
+      let end, tools;
       try {
+        tools = bindings.onSession?.(recordTool);
         end = bindings.onEnd((function (run) {
           if (!active || controller.signal.aborted || bindings.carrierKeyOf(this) !== agent)
             return;
           const prior = states.get(run.id);
           if (!prior || (run.runId !== undefined && prior.runId !== run.runId))
             return;
-          states.set(run.id, { runId: run.runId,
+          states.set(run.id, { ...prior, translator: undefined, pending: undefined, endedAt: Date.now(), closed: ++sequence, reason: run.stopReason,
             status: run.stopReason === 'completed' ? 'completed' : ['cancelled', 'aborted'].includes(run.stopReason ?? '') ? 'cancelled' : 'failed',
             summary: run.lastAssistantMessage?.map(block => typeof block.text === 'string' ? block.text : '').join('\n').slice(-4096),
           });
         }));
       }
       catch (error) {
+        tools?.();
         start();
         throw error;
       }
@@ -81,6 +147,7 @@ export function createNativeSubagentsCapability(bindings) {
         start();
       }
       finally {
+        tools?.();
         end();
       } };
     },

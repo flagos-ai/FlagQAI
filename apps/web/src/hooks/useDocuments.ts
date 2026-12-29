@@ -59,6 +59,23 @@ export function useDocuments(id = "", autoSave = false) {
   const [storageError, storage] = useState(false);
   const current = useRef(id);
   current.current = id;
+  // Inactive clean documents can be reloaded by revision. Never evict drafts or conflicts.
+  const lastProject = useRef(id);
+  useEffect(() => {
+    const previous = lastProject.current;
+    lastProject.current = id;
+    if (!previous || previous === id) return;
+    set((all) => {
+      const prior = all[previous];
+      if (!prior) return all;
+      const tabs = prior.tabs.map((tab): Tab =>
+        documentDirty(tab) || tab.incoming || tab.saving || tab.error || tab.saveError
+          ? tab
+          : { ...tab, file: { ...tab.file, source: "" }, source: "", restored: "clean" },
+      );
+      return { ...all, [previous]: { ...prior, tabs } };
+    });
+  }, [id]);
   useEffect(() => {
     if (!session) {
       const saved = restore(id);

@@ -184,7 +184,10 @@ test("semantic search shares its index with opt-in project context and uses draf
   if ((await agent.getAttribute("aria-expanded")) === "false")
     await agent.click();
   await page.locator("#fq-agent-request").fill("创建纠缠态");
-  await btn("Related files · Off").click();
+  const related = btn("Related files · Off");
+  await expect(related).toHaveAttribute("aria-pressed", "false");
+  await related.press("Space");
+  await expect(btn("Related files · On")).toBeFocused();
   const chip = page.getByRole("button", { name: /^lib.py · L/ });
   await chip.click();
   await expect(
@@ -193,6 +196,10 @@ test("semantic search shares its index with opt-in project context and uses draf
   await btn("Close attachment preview").click();
   await page.getByRole("button", { name: /Exclude lib/ }).click();
   await expect(chip).toHaveCount(0);
+  await btn("Related files · On").press("Space");
+  await expect(related).toBeFocused();
+  await expect(page.locator(".fq-project-context small")).toHaveCount(0);
+  await expect(page.locator("#fq-agent-request")).toHaveValue("创建纠缠态");
   await btn("Editor tools").click();
   await btn("Semantic search").click();
   const query = page.getByLabel("Search workspace", { exact: true });

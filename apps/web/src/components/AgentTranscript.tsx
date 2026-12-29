@@ -40,11 +40,15 @@ import { agentFailureGuidance } from "../state/agent-failure";
 import { canRetryDelivery } from "../state/agent-recovery";
 const Row = memo(function Row({
   row,
+  fork,
+  locked,
   thinking,
   completedTurn,
   onOpenRun,
 }: {
   row: SessionViewRow;
+  fork?: AgentConversation["fork"];
+  locked?: boolean;
   thinking: boolean;
   completedTurn: boolean;
   onOpenRun: (id: string) => Promise<void>;
@@ -87,6 +91,9 @@ const Row = memo(function Row({
         <AgentReplyActions
           markdown={content.text}
           question={row.kind === "user"}
+          onFork={fork && row.kind === "user" && (row.anchor || row.seq !== undefined)
+            ? () => void fork(row.anchor || String(row.seq)) : undefined}
+          locked={locked}
         />
         {content.context && (
           <details className="fq-agent-attachment">
@@ -561,6 +568,10 @@ export function AgentTranscript({
               >
                 <Row
                   row={row}
+                  fork={row.kind === "user" && agent.session?.capabilities?.includes("fork") ? agent.fork : undefined}
+                  locked={agent.phase !== "connected" || agent.busy || agent.sending || agent.view.working ||
+                    agent.stopping || agent.compacting || !!agent.view.context?.compaction || !!agent.pendingDelivery ||
+                    !!Object.keys(agent.view.permissions).length || !!Object.keys(agent.view.questions).length}
                   onOpenRun={bridge.inspectRun}
                   completedTurn={!live && turn.outcome === "completed"}
                   thinking={
@@ -736,7 +747,7 @@ export function AgentTranscript({
                           <span>
                             {turn.outcome === "error"
                               ? tr("Failed")
-                              : "Interrupted"}
+                              : tr("Interrupted")}
                           </span>
                         )}
                       <svg aria-hidden="true" viewBox="0 0 16 16">
@@ -760,7 +771,7 @@ export function AgentTranscript({
               className="fq-agent-message user"
               aria-label="Pending message"
             >
-              <AgentMarkdown text={agent.pendingDelivery.draft} />
+              {agent.pendingDelivery.draft && <AgentMarkdown text={agent.pendingDelivery.draft} />}
               <div className="fq-agent-delivery" role="status">
                 <span>
                   {agent.sending
@@ -777,7 +788,7 @@ export function AgentTranscript({
                 </p>
                 {!agent.sending && canRetryDelivery(agent.pendingDelivery) && (
                   <div className="fq-agent-delivery-actions">
-                    <button
+                    {agent.pendingDelivery.text && <button
                       disabled={
                         !deliveryReady ||
                         agent.pendingDelivery.session !== agent.session?.id
@@ -785,7 +796,7 @@ export function AgentTranscript({
                       onClick={() => void agent.retryDelivery()}
                     >
                       Retry original message
-                    </button>
+                    </button>}
                     <button onClick={agent.dismissDelivery}>Dismiss</button>
                   </div>
                 )}

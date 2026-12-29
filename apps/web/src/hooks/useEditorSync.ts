@@ -26,9 +26,13 @@ export function useEditorSync(
         const started = Date.now();
         const project = state.editorLink?.project;
         const file = project
-          ? await projectsAPI.read(project.id, project.path, controller.signal)
+          ? await projectsAPI.pollSource(project.id, project.path,
+              current.current.editorLink?.incoming?.revision ?? current.current.editorLink?.revision ?? "",
+              controller.signal)
           : await editorFiles.read(id, controller.signal);
         if (controller.signal.aborted) return;
+        setError("");
+        if (!("source" in file) || typeof file.source !== "string") return;
         dispatch({
           type: "file-changed",
           id,
@@ -36,14 +40,13 @@ export function useEditorSync(
           revision: file.revision,
           time: started,
         });
-        setError("");
       } catch (problem) {
         if (!controller.signal.aborted)
           setError(
             problem instanceof Error ? problem.message : "File sync failed.",
           );
       } finally {
-        if (!controller.signal.aborted) timer = setTimeout(refresh, 600);
+        if (!controller.signal.aborted) timer = setTimeout(refresh, document.hidden ? 6000 : 600);
       }
     };
     void refresh();

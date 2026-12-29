@@ -40,6 +40,22 @@ class BridgeTests(unittest.TestCase):
         self.bridge.publish(self.context)
     def tearDown(self): self.service.close(); self.temp.cleanup()
     def action(self, operation, key, **values): return self.bridge.act({'client':'client-1','session':'session-1','operation':operation,'request_id':key,**values})
+    def test_lost_run_receipt_recovers_original_job_without_another_dispatch(self):
+        program = self.action('compile', 'compile', source=SOURCE)['program']
+        with patch.object(self.bridge, 'settle', side_effect=RuntimeError('lost receipt')):
+            with self.assertRaisesRegex(RuntimeError, 'lost receipt'):
+                self.action('run', 'lost', program_id=program['id'])
+        original, = self.store.list()
+        self.bridge = WorkspaceBridge(self.settings, self.service)
+        self.bridge.publish(self.context)
+        record, = self.bridge.events('client-1', 'session-1', 0, 'lost')
+        self.assertEqual(record['result']['job']['id'], original['id'])
+        self.assertEqual(self.bridge.events('client-2', 'session-1', 0, 'lost'), [])
+        self.assertEqual(self.bridge.events('client-1', 'session-2', 0, 'lost'), [])
+        receipt = self.action('run', 'lost', program_id=program['id'])
+        self.assertEqual(receipt['job']['id'], original['id'])
+        self.assertEqual(len(self.store.list()), 1)
+
     def test_closed_loop_is_revision_bound_and_retry_safe(self):
         status=self.action('status','status')
         shared=self.action('model.share','share',expected_hash=status['source_hash'])['file']

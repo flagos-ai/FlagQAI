@@ -21,6 +21,7 @@ export function EditorSyncBar({
   dispatch,
   sync,
   reviewRequest,
+  reviewBlocks,
   onRunReview,
   runDisabled = false,
   runLabel = "Accept & run",
@@ -28,6 +29,7 @@ export function EditorSyncBar({
   state: WorkspaceState;
   dispatch: React.Dispatch<WorkspaceAction>;
   sync: EditorSync;
+  reviewBlocks?: () => void;
   reviewRequest?: { id: string; sequence: number };
   onRunReview: (action: ReviewAction) => Promise<void>;
   runDisabled?: boolean;
@@ -108,20 +110,16 @@ export function EditorSyncBar({
     });
     setReview(null);
   };
+  const [copyState, setCopyState] = useState<"copied" | "manual">();
   const fileActions = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     const close = (event: PointerEvent) => {
       if (!fileActions.current?.contains(event.target as Node))
         fileActions.current?.removeAttribute("open");
     };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") fileActions.current?.removeAttribute("open");
-    };
     window.addEventListener("pointerdown", close);
-    window.addEventListener("keydown", escape);
     return () => {
       window.removeEventListener("pointerdown", close);
-      window.removeEventListener("keydown", escape);
     };
   }, []);
   return (
@@ -166,10 +164,10 @@ export function EditorSyncBar({
         )}
         {link ? (
           <>
-            {(link.incoming || change) && (
+            {(reviewBlocks || link.incoming || change) && (
               <>
-                <button onClick={open} title="Compare Agent changes with your editor draft">
-                  {link.incoming || change?.outcome === "pending" ? "Review changes" : "View changes"}
+                <button onClick={reviewBlocks ?? open} title={reviewBlocks ? tr("Review by block") : "Compare Agent changes with your editor draft"}>
+                  {tr(reviewBlocks || link.incoming || change?.outcome === "pending" ? "Review changes" : "View changes")}
                 </button>
                 {sync.reviews.changes.some((f) => f.id === link.id) && (
                   <button onClick={() => sync.reviews.show(link.id)}>
@@ -193,21 +191,54 @@ export function EditorSyncBar({
                   Undo in draft
                 </button>
               )}
-            <details className="fq-editor-file-actions" ref={fileActions}>
-              <summary aria-label="File actions" title="File actions">
+            <details
+              key={link.path}
+              className="fq-editor-file-actions"
+              ref={fileActions}
+              onBlur={(event) => {
+                if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget))
+                  event.currentTarget.open = false;
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== "Escape" || !event.currentTarget.open) return;
+                event.stopPropagation();
+                event.currentTarget.open = false;
+                event.currentTarget.querySelector("summary")?.focus();
+              }}
+            >
+              <summary
+                aria-label={tr("File actions")}
+                title={tr("File actions")}
+                onClick={() => setCopyState(undefined)}
+              >
                 <UIIcon name="more" />
               </summary>
               <div>
                 <button
                   title={link.path}
-                  onClick={() =>
-                    void navigator.clipboard
-                      .writeText(link.path)
-                      .catch(() => {})
-                  }
+                  onClick={async (event) => {
+                    const button = event.currentTarget;
+                    try {
+                      await navigator.clipboard.writeText(link.path);
+                      if (fileActions.current?.open && button.isConnected) setCopyState("copied");
+                    } catch {
+                      if (fileActions.current?.open && button.isConnected) setCopyState("manual");
+                    }
+                  }}
                 >
-                  Copy path
+                  <UIIcon name={copyState === "copied" ? "check" : "copy"} size={14} />
+                  <span aria-live="polite">{tr(copyState === "copied" ? "Copied" : "Copy path")}</span>
                 </button>
+                {copyState === "manual" && (
+                  <input
+                    aria-label={tr("Copy path manually")}
+                    title={link.path}
+                    value={link.path}
+                    readOnly
+                    autoFocus
+                    onFocus={(event) => event.currentTarget.select()}
+                  />
+                )}
                 <button
                   onClick={() => {
                     dispatch(
@@ -218,7 +249,8 @@ export function EditorSyncBar({
                     setReview(null);
                   }}
                 >
-                  {link.project ? "Close tab" : "Disconnect file"}
+                  <UIIcon name="close" size={14} />
+                  {tr(link.project ? "Close tab" : "Disconnect file")}
                 </button>
               </div>
             </details>

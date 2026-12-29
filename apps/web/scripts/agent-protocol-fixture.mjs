@@ -53,15 +53,15 @@ const backend = {
         createdAt: 1,
         updatedAt: 1,
         hasPrompt: true,
-        kind: { kind: "root" },
+        kind: s.parent ? { kind: "fork", parent: s.parent } : { kind: "root" },
       })),
   },
   open: async (target) => {
     if (target.kind === "resume") return records.get(target.sessionId);
     const listeners = new Set(),
-      history = [];
-    let seq = 0,
-      turn = 0,
+      history = [...(target.seed || [])];
+    let seq = target.seq || 0,
+      turn = target.turn || 0,
       status = "idle",
       cancelled = false,
       permission,
@@ -69,6 +69,8 @@ const backend = {
       controlCase = "",
       controlCancelCount = 0;
     const children = new Map();
+    let server = "missing";
+    const disabled = new Set(), added = new Set();
     let autoPolicy = { enabled: true, thresholdRatio: 0.8, scope: "session" };
     const session = {
       ref: { backendId: "ui-fixture", sessionId: randomUUID() },
@@ -77,8 +79,47 @@ const backend = {
         return status;
       },
       capabilities: {
+        inventory: {
+          list: async () => ({server, skills: ["review", "analysis", ...added], disabled: [...disabled],
+            added: [...added], mcp: server === "connected" ? ["mcp__flagquantum__simulate", "mcp__flagquantum__compile"] : []}),
+          update: async ({name, action}) => {
+            if (action === "install") {
+              server = "installing";
+              setTimeout(() => { server = "failed"; }, 350);
+            }
+            if (action === "connect") server = "connected";
+            if (action === "disconnect") server = "offline";
+            if (action === "add") added.add(name);
+            if (action === "remove") added.delete(name);
+            if (action === "disable") disabled.add(name);
+            else disabled.delete(name);
+          },
+        },
+        fork: {
+          async fork(anchor, title) {
+            const end = anchor === undefined ? history.length :
+              history.findIndex(event => event.type === "user.message" && event.anchor === anchor) + 1;
+            if (!end) throw Error("Unknown message");
+            const child = await backend.open({ cwd: session.cwd, seed: history.slice(0, end), seq, turn });
+            child.parent = session.ref.sessionId;
+            child.title = title;
+            return child.ref;
+          },
+        },
         subagents: {
           list: async () => [...children.values()],
+          control: async (id, input) => {
+            const row = children.get(id);
+            if (!row?.control || row.control.runId !== input.runId || row.control.action !== input.action) return false;
+            if (input.action === "interrupt") {
+              children.set(id, {...row, status: "cancelled", durationMs: Date.now() - row.startedAt,
+                control: { action: "retry", runId: input.runId }});
+            } else {
+              children.set(id, {...row, status: "completed", summary: "Verification recovered.",
+                durationMs: 2000, control: undefined, startedAt: Date.now() - 2000});
+            }
+            return true;
+          },
           history: async (id) => {
             if (!children.has(id)) throw new Error("Unknown fixture child");
             return {
@@ -238,6 +279,7 @@ const backend = {
             type: "user.message",
             id: input.clientMessageId,
             seq: ++seq,
+            anchor: String(seq),
             source: "user",
             text: input.text,
             blocks: [{ type: "text", text: input.text }],
@@ -245,6 +287,27 @@ const backend = {
           { type: "turn.start", turn, origin: "user", time: Date.now() },
           { type: "session.status", status },
         );
+        if (requestText.trim() === "Parallel child fixture") {
+          for (const id of ["analysis", "verification"]) {
+            const at = Date.now();
+            children.set(id, {id, description: id, createdAt: at, startedAt: at,
+              parentSessionId: session.ref.sessionId, mode: "continuable", status: "running",
+              overlap: ["solver.py"], lastTool: "Edit", control: {action: "interrupt", runId: id + "-1"}});
+          }
+          status = "idle";
+          emit({ type: "turn.end", turn, reason: {kind: "completed"}, time: Date.now() },
+            {type: "session.status", status});
+          return { accepted: true };
+        }
+        if (requestText.trim() === "Interrupted task fixture") {
+          emit({ type: "todo.write", items: [
+            { content: "Read source", status: "completed" },
+            { content: "Review circuit", status: "in_progress" },
+          ] });
+          // Simulate a lost worker: durable history ends without a turn.end.
+          status = "idle";
+          return { accepted: true };
+        }
         if (
           process.env.FQ_TEST_RECOVERY === "1" &&
           requestText.startsWith("delivery acceptance:")

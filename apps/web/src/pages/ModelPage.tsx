@@ -119,7 +119,7 @@ export function ModelPage({
   python,
   projectWorkspace,
   onOpenProject,
-  revealSearch, textHit, clearHit, reviewSlot,
+  revealSearch, textHit, clearHit, reviewSlot, fileReviews,
   onFindFile,
   onAttachSelection,
   onSelection,
@@ -154,6 +154,7 @@ export function ModelPage({
   onOpenProject: () => void;
   revealSearch: (query: string) => void;
   reviewSlot?: React.ReactNode;
+  fileReviews: Map<string, import("../components/ProjectExplorer").AgentFileReview>;
   textHit?:{doc:SearchDoc;start:number;length:number};
   clearHit:()=>void;
   onFindFile: (path?: string) => void;
@@ -365,6 +366,8 @@ export function ModelPage({
   const tabs = openTabs(state);
   const activeId = state.activeProjectTab ?? state.activeLibraryTab;
   const activeTab = tabs.find(t => t.id === activeId);
+  const activeReview = activeTab && "project" in activeTab && !state.editorLink?.incoming
+    ? fileReviews.get(activeTab.path) : undefined;
   const pair = !notebookEditor.active && !codePreview && !target && activeTab
     ? state.editorLayout?.split : undefined;
   const other = tabs.find(t => t.id === pair?.id);
@@ -1336,6 +1339,7 @@ export function ModelPage({
             split={split}
             reopen={reopen}
             canReopen={!!closed}
+            fileReviews={fileReviews}
             onReview={(id) => {
               dispatch({ type: "project-tab", id });
               setReviewRequest((previous) => ({
@@ -2411,6 +2415,7 @@ export function ModelPage({
               dispatch={dispatch}
               sync={editorSync}
               reviewRequest={reviewRequest}
+              reviewBlocks={activeReview?.pending ? activeReview.open : undefined}
               runDisabled={isPython ? !canRun : state.busy}
               runLabel={isPython ? "Accept & run" : "Accept & compile"}
               onRunReview={async (action: ReviewAction) => {

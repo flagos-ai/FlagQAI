@@ -48,6 +48,7 @@ import { usePythonWorkspace } from "./hooks/usePythonWorkspace";
 import { usePlatformBridge } from "./hooks/usePlatformBridge";
 import type { AgentAttachment } from "./state/agent-attachments";
 import { useEditorSync } from "./hooks/useEditorSync";
+import { backgroundTask } from "./state/agent-run-status";
 import { useAgentConversation } from "./hooks/useAgentConversation";
 import { LocaleProvider, useLocale } from "./components/Locale";
 import { RuntimeDiagnostics } from "./components/RuntimeDiagnostics";
@@ -437,6 +438,20 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     setLibraryRequest({ tab: "project" });
   };
   const showAgent = sshActive ? remoteReview : state.agentOpen && !(toolView && narrow);
+  // Acknowledge a background result only when its own conversation is visible.
+  const [hiddenTurn, setHiddenTurn] = useState<string>();
+  const task = agent.view.task;
+  const turnKey = agent.session && task
+    ? JSON.stringify([state.project?.id, agent.session.backendId, agent.session.sessionId, task.turn, task.startedAt])
+    : undefined;
+  useEffect(() => {
+    if (!turnKey || sshActive || !agent.view.projected) return;
+    if (showAgent) setHiddenTurn(current => current === turnKey ? undefined : current);
+    else if (agent.view.working) setHiddenTurn(turnKey);
+  }, [turnKey, sshActive, showAgent, agent.view.projected, agent.view.working]);
+  const background = !sshActive && !showAgent && agent.session
+    ? backgroundTask(agent, tr, !!turnKey && hiddenTurn === turnKey)
+    : undefined;
   // Constrain the rendered panes without replacing the user's wider layout.
   const sideLimit = Math.max(170, Math.min(480, Math.floor(layoutWidth * (showAgent ? 0.22 : 0.32))));
   const agentLimit = Math.max(300, Math.min(580, Math.floor(layoutWidth * (layoutWidth <= 1080 ? 0.43 : 0.34))));
@@ -729,6 +744,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
         if (fileReviews.has(path)) continue;
         const missing = !available.has(path) && !project.truncated;
         fileReviews.set(path, {
+          pending: turn.status === "review",
           missing,
           open: async () => {
             if (missing) {
@@ -755,6 +771,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
           continue;
         const missing = !available.has(path) && !project.truncated;
         fileReviews.set(path, {
+          pending: currentTask.status === "review",
           added: change.before === null,
           missing,
           open: async () => {
@@ -1073,7 +1090,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
         />
       )}
       {quickOpen !== undefined && (
-        <QuickOpen initialQuery={quickOpen}
+        <QuickOpen key={state.project?.id} initialQuery={quickOpen}
           project={state.project}
           recent={state.editorLayout?.recent}
           activePath={documentTab?.file.path ?? state.editorLink?.project?.path}
@@ -1382,7 +1399,8 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
           <div className="fq-rail-divider" aria-hidden="true" />
           <button
             aria-label="FlagQAI Agent"
-            title="Agent"
+            title={background ? "Agent · " + background.label : "Agent"}
+            aria-description={background?.label}
             aria-expanded={showAgent}
             className={showAgent ? "active" : ""}
             onClick={() => {
@@ -1393,6 +1411,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
           >
             <Icon name="agent" />
             <span>Agent</span>
+            {background && <b className="fq-agent-background" aria-hidden="true">{background.badge}</b>}
           </button>
         </nav>
         <Activity mode={toolView ? "hidden" : "visible"}>
@@ -1506,6 +1525,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
               configuration={configuration}
               setConfiguration={setConfiguration}
               sourceIndex={sourceIndex}
+              fileReviews={fileReviews}
               reviewSlot={inlineTask ? <div className="fq-inline-review-host" ref={setReviewHost}/> :
                 inlineTurn ? <TurnChanges key={inlineTurn+":"+focusedReview!.path}
                   focusPath={focusedReview!.path} state={state} sourceIndex={sourceIndex}

@@ -20,6 +20,7 @@ import type {
   QuantumJob,
 } from "../contracts/quantum-workspace";
 import type { AgentConversation } from "./useAgentConversation";
+import { followRun, runJournal, type RunTicket } from "../state/circuit-recovery";
 import { platformAPI } from "../api/platform";
 import { quantumAPI } from "../api/quantum-workspace";
 import { platformMessage } from "../state/agent-attachments";
@@ -28,6 +29,12 @@ import {
   readCircuit,
   measurements,
 } from "../state/circuit-experiment";
+
+function watch(ticket: RunTicket, signal: AbortSignal, progress: (label: string) => void, job?: QuantumJob) {
+  return followRun(ticket, signal,
+    (item, attempt) => platformAPI.events(item.client, item.session, 0, attempt, item.request),
+    quantumAPI.job, progress, job);
+}
 
 type Progress = {
   plot?: Plot;
@@ -58,6 +65,10 @@ export function useCircuitExperiment(
   const latest = useRef({ agent, state });
   latest.current = { agent, state };
   const resource = agent.session?.id;
+  const native = agent.session;
+  const journal = native && runJournal("fq-circuit-run-v1:" + JSON.stringify([
+    state.project?.id, native.cwd, native.backendId, native.sessionId,
+  ]), native.sessionId);
   useEffect(() => {
     setEnabled(false);
     setPython(false);
@@ -65,11 +76,34 @@ export function useCircuitExperiment(
     setAuto(false);
     setLimits(defaults);
     setProgress(undefined);
+    const ticket = journal?.read();
+    if (ticket && journal) {
+      const controller = new AbortController();
+      owner.current = controller;
+      const { signal } = controller;
+      const report = (label: string) => {
+        if (!signal.aborted) setProgress({ label, busy: true });
+      };
+      report("Restoring simulation…");
+      void watch(ticket, signal, report).then(job => {
+        if (signal.aborted) return;
+        journal.clear(ticket);
+        dispatch({ type: "merge-jobs", jobs: [job] });
+        if (job.status === "failed") throw Error(job.error || "Simulation failed.");
+        const result = measurements(job);
+        setProgress({ label: "Simulation complete", busy: false, job,
+          summary: Object.entries(result.counts).map(([bits, n]) => bits + " × " + n).join(" · ") });
+      }).catch(error => {
+        if (!signal.aborted) setProgress({ label: message(error), busy: false, failed: true });
+      }).finally(() => {
+        if (owner.current === controller) owner.current = null;
+      });
+    }
     return () => {
       owner.current?.abort();
       owner.current = null;
     };
-  }, [resource]);
+  }, [resource, state.project?.id]);
 
   async function start(text: string, draft: string) {
     if (
@@ -143,10 +177,16 @@ export function useCircuitExperiment(
     };
     type Request = Awaited<ReturnType<typeof ask>>;
     const reply = async ({ id, previousTurn }: Request) => {
-      const deadline = Date.now() + 180000;
-      while (Date.now() < deadline) {
+      let deadline = Date.now() + 180000;
+      for (;;) {
         await pause(150);
         const { view, phase, sending } = latest.current.agent;
+        // A disconnected UI cannot infer a failed model turn. Keep following
+        // the original ID while the native service is active or reconnecting.
+        if (view.working || sending || phase === "reconnecting" || phase === "offline")
+          deadline = Date.now() + 180000;
+        if (Date.now() > deadline)
+          throw Error("Timed out waiting for this turn. Check the chat.");
         const r = view.reply;
         if (r?.outcome && r.turn !== previousTurn && r.id !== id) {
           if (!r.id && r.outcome === "error")
@@ -169,7 +209,6 @@ export function useCircuitExperiment(
           throw Error("Agent turn " + r.outcome + ".");
         return r.text;
       }
-      throw Error("Timed out waiting for this turn. Check the chat.");
     };
     const fail = (error: unknown) => {
       if (owner.current !== controller) return;
@@ -474,22 +513,28 @@ export function useCircuitExperiment(
         throw Error("Compiled source changed.");
       update({ program, label: "Running " + shots + " shots…" });
       dispatch({ type: "import-agent-program", program });
-      const submitted = await action<{ job: QuantumJob }>("run", {
-        program_id: program.id,
-        name,
-        shots,
-        seed,
-      });
-      let job = submitted.job;
-      const limit = Date.now() + 180000;
-      while (job.status === "queued" || job.status === "running") {
-        if (Date.now() > limit)
-          throw Error("Still running. Check Jobs for results.");
-        await pause(750);
-        job = await quantumAPI.job(submitted.job.id);
+      const ticket = { client, session, request: crypto.randomUUID() };
+      journal?.save(ticket);
+      let submitted: QuantumJob | undefined;
+      const timeout = AbortSignal.timeout(30000);
+      try {
+        const result = await platformAPI.action<{ job: QuantumJob }>({
+          ...identity, operation: "run", request_id: ticket.request,
+          program_id: program.id, name, shots, seed,
+        }, AbortSignal.any([signal, timeout]));
+        submitted = result.job;
+      } catch (error) {
+        check();
+        if (!timeout.aborted && !(error instanceof TypeError || error instanceof SyntaxError)) {
+          journal?.clear(ticket);
+          throw error;
+        }
+        update({ label: "Checking submission…" });
       }
+      const job = await watch(ticket, signal, label => update({ label }), submitted);
       check();
-      if (job.id !== submitted.job.id || job.request.source !== program.source)
+      journal?.clear(ticket);
+      if (job.request.source !== program.source)
         throw Error("Unexpected simulation result.");
       if (job.status === "failed")
         throw Error(job.error || "Simulation failed.");
@@ -550,6 +595,8 @@ export function useCircuitExperiment(
     progress,
     start,
     stop() {
+      const ticket = journal?.read();
+      if (ticket) journal?.clear(ticket);
       owner.current?.abort();
       owner.current = null;
       setProgress((p) => ({
@@ -560,6 +607,8 @@ export function useCircuitExperiment(
       if (agent.view.working) void agent.stop();
     },
     dismiss() {
+      const ticket = journal?.read();
+      if (ticket) journal?.clear(ticket);
       setProgress(undefined);
     },
     compare(replay = false) {

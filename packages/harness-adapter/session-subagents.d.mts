@@ -11,11 +11,18 @@ export interface NativeSubagentsBindings<Agent extends { readonly session: objec
   readonly agent: Agent;
   createTranslator(): { translateEvent(event: Event): readonly AgentEvent[] };
   readonly readChildTranscriptPage: ChildTranscriptReader<Event>;
-  service(): ChildCatalogService | undefined;
+  service(): (ChildCatalogService & {
+    prompt?(request: {
+      requestId: string; parentSessionId: string; childSessionId: string;
+      mode: 'continuable'; delivery: 'queue'; content: readonly { type: 'text'; text: string }[];
+    }, signal: AbortSignal): Promise<{ readonly messageId: string }>;
+  }) | undefined;
   lookupChild(id: string): { readonly status?: string; readonly session?: unknown; readonly options?: { readonly model?: string } } | undefined;
   persistence(): ChildPersistenceSource<Event> | undefined;
   sessionsStore(): ChildSessionsStore | undefined;
   carrierKeyOf(scope: unknown): unknown;
+  onSession?(listener: (subject: { readonly id: unknown }, event: Event) => void): () => void;
+  reviewPath?(path: string): string | undefined;
   onStart(listener: (this: unknown, run: NativeChildRun) => void): () => void;
   onEnd(listener: (this: unknown, run: NativeChildRun) => void): () => void;
 }

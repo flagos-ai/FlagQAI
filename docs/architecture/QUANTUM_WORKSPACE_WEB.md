@@ -37,3 +37,88 @@ Migration does not run a paid model call, publish a package or deploy the applic
 
 Product acceptance: see [WEB_PRODUCT_ACCEPTANCE.md](WEB_PRODUCT_ACCEPTANCE.md) for
 required user journeys, automated evidence and remaining product-readiness gates.
+
+## Agent capability coverage
+
+This inventory compares the Web workbench with the in-tree native adapter and
+[SDK](../../packages/sdk/index.d.ts). It does not certify parity with any
+separately distributed desktop client. The [workspace proxy](../../packages/quantum-workspace/local/workspace_server/http.py)
+checks the origin and session working directory before forwarding session actions.
+
+| Capability | Workbench entry | Boundary or remaining work |
+| --- | --- | --- |
+| Execution and cancellation | Send and Stop | Harness owns the loop. Check uncertain delivery before retrying. |
+| New and existing conversations | `/new`, `/resume`, history | Resume uses the original backend and project association. |
+| Branching | `/fork` on capable sessions | Use the fork icon on a question to include history through that question. The history tree groups visible children by recorded parent, backend and workspace. Orphans remain accessible. |
+| Tool calls and reasoning | Expand activity in a turn | Only projected events are visible. |
+| Task list and child agents | Active task counter, `/tasks`, completed turn history | Counts completed checklist items. Child history depends on backend support. Direct child runs support scoped interruption and explicit retry when available. |
+| Context and compaction | Context meter, `/context` or `/compact` | Commands open options. Compaction requires a separate action. |
+| Models and providers | `/model`, `/provider` | Model availability and reasoning controls depend on the backend. |
+| Access and planning | Conversation options, decision and plan controls | The backend enforces supported modes and approvals. |
+| Project edits | Changes and editor review | Checkpoints can be unavailable. A fork does not restore project files. |
+| Quantum tools | Workbench runs and evidence | Tool availability depends on the configured runtime. |
+| MCP and Skills | `/mcp` and `/skills` on capable sessions | Filter registered names, add or remove session skills and block or re-enable individual MCP tool and skill calls. |
+| Persistent installation and plugins | [Native configuration](../../apps/cli/guide/flagqai-guide/configuration.en.md) | The workbench does not install or launch arbitrary MCP servers. Inventory responses exclude credentials, launch commands, skill bodies and configuration. |
+
+The task panel uses the native direct-child roster. Controls are bound to the
+observed run ID. Stop requests interruption of that child only. Retry queues
+a continuation in a failed or cancelled continuable child, preserving its
+context. Acknowledgement does not mean execution has finished. One-shot
+children and refusals cannot be retried here.
+
+Concurrent local runs that return successful diff cards for the same workspace
+path are flagged for review. This is a file-level warning, without automatic
+merging or locking. It covers the live observation window, up to 100 paths per
+run and 20 reported overlaps, and excludes changes without diff receipts.
+
+Closing the Agent pane does not cancel a native turn. The existing rail button
+shows native checklist counts, active tools on hover, outstanding decisions and
+unread completion while the pane is hidden. Project switches detach the stream.
+Returning or reloading binds the saved conversation without resubmitting input.
+The latest user turn travels with the projection snapshot even after event
+buffer rollover. On replay an idle backend with an unfinished user turn means
+interruption. Continue task prepares an editable follow-up for explicit sending.
+It cannot restore an exited process or guarantee exactly-once external effects.
+
+Message receipt checks survive loss of tab storage using the opaque client
+message ID keyed by native conversation. A fresh window can check delivery
+without copying the original payload into persistent storage. Only a tab with
+the original payload can explicitly retry after confirmed absence or refusal.
+The latest pending file checkpoint is eligible for recovery only when the
+project, session and finished message match. Recovery captures a diff against
+the current disk state and cannot distinguish unrelated edits made meanwhile.
+It never reapplies edits.
+
+For a submitted OpenQASM circuit the workbench remembers only the original
+client, native session and action IDs in project-scoped local storage. The
+bridge reserves a job ID before dispatch and reconciles it on startup. Lost
+receipts and transient outages trigger read-only checks against the action
+journal and job store. Reopening the window can display results without
+starting a new simulation or model turn. A local worker lost during execution
+is marked failed. A timed-out model turn requires explicit continuation.
+
+The DSH adapter saves added skills (including plain-text instructions), disabled
+names and connection preference in private JSON files under the CLI runtime's
+session-inventory directory. Keys include the working directory and native
+session ID. Forks start independently. Do not include secrets in instructions.
+
+The MCP panel manages only the pinned FlagQuantum server. Installation requires
+an explicit action. Reopening a connected session can start an already installed
+server after guards are restored. Closing the session stops its child process.
+Retrying a failed connection never replays tool calls.
+Preset-owned servers remain under preset control.
+
+Disabling adds a scoped execution guard. Names may remain visible in discovery. Enabling removes only
+that guard, preserving independent policy decisions. Only a skill added from
+this session can be removed here. Mutations require an idle session with no
+pending decisions.
+
+The native projector omits a redundant message anchor when it equals the
+sequence number. Use the explicit anchor when present and the sequence number
+otherwise. The service validates the anchor against user events before forking.
+A fork never submits a message or replays a tool call.
+
+Keep local slash commands in [agent-commands.ts](../../apps/web/src/state/agent-commands.ts).
+Do not send them as prompts. For new actions, check native capabilities, pending
+decisions, delivery state and project ownership. Exercise both rejection and
+recovery with the [protocol fixture](../../apps/web/scripts/agent-protocol-fixture.mjs).

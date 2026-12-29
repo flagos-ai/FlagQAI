@@ -1,3 +1,4 @@
+import { workspaceReviewPath } from '../../channel/file-change-review.js'
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { carrierKeyOf } from '@deepseek-ai/dsh-scope'
@@ -15,6 +16,8 @@ export function createDshSubagentsCapability(ctx: Context, agent: Agent, createT
     persistence: () => ctx.get('sessionPersistence') as ChildPersistenceSource | undefined,
     sessionsStore: () => ctx.get('sessions') as ChildSessionsStore | undefined,
     carrierKeyOf,
+    onSession: listener => ctx.on('session/event', listener),
+    reviewPath: path => workspaceReviewPath(agent.session.header.cwd ?? process.cwd(), path),
     onStart: listener => ctx.on('subagent/start' as never, listener as never),
     onEnd: listener => ctx.on('subagent/end' as never, listener as never),
   })

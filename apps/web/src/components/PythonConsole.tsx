@@ -85,6 +85,7 @@ export function PythonConsole({
     error,
     updatesInterrupted: python.updatesInterrupted,
   });
+  const history = useRef<HTMLSelectElement>(null);
   const logs = useRef<HTMLPreElement>(null);
   const upload = useRef<HTMLInputElement>(null);
   const {
@@ -137,6 +138,15 @@ export function PythonConsole({
   const copyStatus =
     copyResult?.id === run?.id ? copyResult?.status : undefined;
   const idle = feedback.label === "Ready";
+  const statusIcon = feedback.label === "Completed"
+    ? <UIIcon name="check" size={14} className="fq-run-success" />
+    : run?.status === "cancelled"
+      ? <UIIcon name="stop" size={14} />
+      : <UIIcon
+          name={run?.status === "timed_out" ? "clock" : "warning"}
+          size={14}
+          className={run?.status === "failed" ? "fq-run-failure" : "fq-run-warning"}
+        />;
   const outputText = pythonOutputText(run);
   const copyOutput = async () => {
     if (!run || !outputText) return;
@@ -207,9 +217,9 @@ export function PythonConsole({
           }
           role="status"
           aria-label="Python run status"
-          title={missingRun ? tr("Run not found") : tr(feedback.label) + " · " + tr(feedback.message)}
+          title={missingRun ? tr("Run not found") + " · " + python.selectedRunId : tr(feedback.label) + " · " + tr(feedback.message)}
         >
-          {feedback.busy && <i aria-hidden="true" />}
+          {feedback.busy ? <i aria-hidden="true" /> : !idle && statusIcon}
           {run && !showCompilation ? (
             <button
               className="fq-run-disclosure"
@@ -228,18 +238,24 @@ export function PythonConsole({
           {missingRun && !showCompilation && (
             <>
               <button
-                className="fq-console-icon"
+                className="fq-console-icon fq-console-retry"
                 aria-label={tr("Retry loading")}
                 title={tr("Retry loading")}
-                onClick={python.retryLoading}
+                onClick={() => {
+                  history.current?.focus({ preventScroll: true });
+                  python.retryLoading();
+                }}
               >
-                <UIIcon name="refresh" size={14} />
+                {tr("Retry")}
               </button>
               <button
                 className="fq-console-icon"
                 aria-label={tr("Dismiss missing run")}
                 title={tr("Dismiss missing run")}
-                onClick={() => dispatch({ type: "python-run", id: "" })}
+                onClick={() => {
+                  history.current?.focus({ preventScroll: true });
+                  dispatch({ type: "python-run", id: "" });
+                }}
               >
                 <UIIcon name="close" size={14} />
               </button>
@@ -314,25 +330,26 @@ export function PythonConsole({
           )}
         </div>
         <select
+          ref={history}
           aria-label="Python run history"
           title={
             run
               ? `${pythonHistoryLabel(run)} · Run ${run.id}`
               : python.selectedRunId || "Recent Python runs"
           }
-          value={python.selectedRunId || ""}
+          value={missingRun ? "" : python.selectedRunId || ""}
           disabled={python.submitting}
           onChange={(event) =>
             dispatch({ type: "python-run", id: event.target.value })
           }
         >
           <option value="" disabled>
-            {tr("Recent runs")}
+            {tr(missingRun ? "History" : "Recent runs")}
           </option>
-          {python.selectedRunId &&
+          {!missingRun && python.selectedRunId &&
             !python.runs.some((item) => item.id === python.selectedRunId) && (
               <option value={python.selectedRunId}>
-                {missingRun ? python.selectedRunId.slice(0, 8) : "Selected run · " + python.selectedRunId.slice(0, 8)}
+                Selected run · {python.selectedRunId.slice(0, 8)}
               </option>
             )}
           {python.runs.map((item) => (

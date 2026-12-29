@@ -729,6 +729,10 @@ test("file tree undo restores a rename and a deletion and protects changed copie
   await b("New file").click();
   await page.getByLabel("New project file",{exact:true}).fill("a.py");
   await b("Create project file").click();
+  await b("Open a.py").press("Shift+F10");
+  await expect(page.getByRole("menuitem", { name: "Undo create file a.py" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(b("Open a.py")).toBeFocused();
   await b("Open a.py").press("F2");
   await page.getByLabel("Rename file").fill("b.py");
   await page.getByLabel("Rename file").press("Enter");
@@ -736,6 +740,10 @@ test("file tree undo restores a rename and a deletion and protects changed copie
   await expect(b("Open a.py")).toBeVisible();
   await b("Open a.py").press("ControlOrMeta+c");
   await b("Open a.py").press("ControlOrMeta+v");
+  await expect(b("Open a_copy.py")).toBeVisible();
+  await b("Open a.py").click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: "Undo paste a_copy.py" })).toBeVisible();
+  await page.keyboard.press("Escape");
   await b("Open a_copy.py").dblclick();
   await expect(b("Switch to a_copy.py")).toBeVisible();
   await editor(page).fill("# changed");

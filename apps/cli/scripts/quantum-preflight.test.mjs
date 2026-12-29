@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { FLAGQUANTUM_MCP_ARGS, preflightFlagQuantum, quantumCapabilityFor, requiredQuantumTools } from '../bin/quantum-preflight.js'
+import { connectQuantumServer, FLAGQUANTUM_MCP_ARGS, preflightFlagQuantum, quantumCapabilityFor, requiredQuantumTools } from '../bin/quantum-preflight.js'
 import { FLAGQUANTUM_MCP_INSTALL_ARGS, FLAGQUANTUM_MCP_INSTALL_ID, FLAGQUANTUM_MCP_PACKAGE, FLAGQUANTUM_MCP_PYTHON, FLAGQUANTUM_MCP_TORCH_ARGS } from '../bin/quantum-mcp-profile.js'
 import { heavyweightMcpLifecyclePolicy } from '../../../packages/server/settings/project-settings-catalog.mjs'
 
@@ -46,6 +46,27 @@ test('the pinned MCP launcher requests a supported Python interpreter', () => {
     ? `${FLAGQUANTUM_MCP_PACKAGE}|torch=cpu` : FLAGQUANTUM_MCP_PACKAGE)
   assert.equal(heavyweightMcpLifecyclePolicy('flagquantum').packageSpec, FLAGQUANTUM_MCP_PACKAGE,
     'local server preparation and native CLI must pin the same MCP distribution')
+})
+
+test('live MCP supports repeated calls and clears a cancelled connection once', { skip: process.platform === 'win32' }, async t => {
+  const cwd = await mkdtemp(join(tmpdir(), 'flagqai-live-mcp-'))
+  t.after(() => removeTempDirectory(cwd))
+  const launcher = join(cwd, 'launcher.mjs')
+  const target = new URL('./quantum-preflight-fixture.mjs', import.meta.url)
+  await writeFile(launcher, `#!/usr/bin/env node\nimport ${JSON.stringify(target.href)}\n`, { mode: 0o700 })
+  let disconnected = 0
+  const client = await connectQuantumServer(launcher, cwd, () => { disconnected++ })
+  try {
+    const controller = new AbortController()
+    const run = () => client.call('simulate_circuit_tool', {}, controller.signal)
+    for (const result of await Promise.all([run(), run()]))
+      assert.deepEqual(JSON.parse(result).outputs[0].value, [0.5, 0, 0, 0.5])
+    const pending = run()
+    controller.abort()
+    await assert.rejects(pending, /cancelled/)
+    await assert.rejects(run(), /disconnected/)
+  } finally { await client.close() }
+  assert.equal(disconnected, 1)
 })
 
 test('a managed MCP runs without uv cache discovery or package resolution', async () => {

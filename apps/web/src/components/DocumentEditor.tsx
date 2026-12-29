@@ -64,7 +64,7 @@ export function DocumentEditor({
   const position = useEditorPosition(
     file.id,
     basic,
-    fallback || !monaco,
+    tab.restored !== "clean" && (fallback || !monaco),
     () => {},
   );
   useEffect(() => {

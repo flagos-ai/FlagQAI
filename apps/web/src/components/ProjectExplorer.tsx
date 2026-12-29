@@ -16,7 +16,7 @@ import type { ProjectInfo } from "../state/project-workspace";
 import { ProjectFileActions, type SourceEntry } from "./ProjectFileActions";
 import { pathHint, pathIssue } from "../state/project-picker";
 
-export type AgentFileReview = {added?:boolean; missing?:boolean; open:()=>void};
+export type AgentFileReview = {pending?:boolean; added?:boolean; missing?:boolean; open:()=>void};
 type File = NonNullable<ProjectInfo["files"]>[number] | NonNullable<ProjectInfo["documents"]>[number];
 function navigateTree(event: React.KeyboardEvent<HTMLDivElement>) {
   const { key, currentTarget, target } = event;
@@ -38,7 +38,7 @@ function navigateTree(event: React.KeyboardEvent<HTMLDivElement>) {
     else target.parentElement?.parentElement?.closest("details")?.querySelector("summary")?.focus();
   } else if (key === "ArrowRight") {
     if (!target.matches("summary")) return;
-    if (folder?.open) rows[index + 1]?.focus();
+    if (folder?.open) folder.querySelector<HTMLElement>(":scope > details > summary, :scope > .fq-file-row > button:first-child")?.focus();
     else target.click();
   } else if (key === "Home") rows[0]?.focus();
   else if (key === "End") rows.at(-1)?.focus();
@@ -75,7 +75,20 @@ function FileTree({
   searching: boolean;
 }) {
   const { chinese: cn } = useLocale();
-  const {page, error, remaining, more} = useDirectoryPage(lazy, prefix.slice(0,-1), query, busy);
+  const reveal = lazy && !searching && selected?.startsWith(prefix)
+    ? prefix + selected.slice(prefix.length).split("/")[0] : "";
+  const {page, error, remaining, more, previous, offset} = useDirectoryPage(
+    lazy, prefix.slice(0,-1), query, busy, reveal,
+  );
+  const firstRow = useRef<HTMLElement | null>(null);
+  const displayedOffset = page?.offset ?? 0;
+  const previousOffset = useRef(displayedOffset);
+  useEffect(() => {
+    if (previousOffset.current === displayedOffset) return;
+    previousOffset.current = displayedOffset;
+    firstRow.current?.focus({ preventScroll: true });
+    firstRow.current?.scrollIntoView({ block: "nearest" });
+  }, [displayedOffset]);
   const files = lazy ? page?.files ?? [] : knownFiles;
   const paths = lazy ? page?.folders ?? [] : knownPaths;
   const flat = !!lazy && searching;
@@ -92,13 +105,17 @@ function FileTree({
       {error && <p role="alert">{error}</p>}
       {lazy && !page && !error && <span role="status">{cn ? "加载中…" : "Loading…"}</span>}
       {flat && page && !page.total && <p role="status">{cn ? "未找到匹配文件" : "No matching files."}</p>}
-      {directories.map((folder) => (
+      {displayedOffset > 0 && <button type="button" disabled={offset !== displayedOffset} onClick={previous}>
+        {cn ? "上一页" : "Previous page"}
+      </button>}
+      {directories.map((folder, index) => (
         <details
           className="fq-project-folder"
           key={`${folder}:${searching ? "search" : "tree"}`}
           open={searching || !folders.folded(prefix + folder)}
         >
           <summary
+            ref={index === 0 ? node => { firstRow.current = node; } : undefined}
             data-folder={prefix + folder}
             onClick={(event) => {
               // Keep one source of truth. Native asynchronous toggle events can
@@ -141,7 +158,7 @@ function FileTree({
       ))}
       {files
         .filter((file) => flat || !file.path.slice(prefix.length).includes("/"))
-        .map((file) => rename?.path === file.path ? (
+        .map((file, index) => rename?.path === file.path ? (
           <div key={file.path} className="fq-file-row">{rename.form}</div>
         ) : (
           <div
@@ -152,6 +169,7 @@ function FileTree({
             draggable={!!file.revision && !busy}
           >
             <button
+              ref={!directories.length && index === 0 ? node => { firstRow.current = node; } : undefined}
               aria-label={cn ? `打开 ${file.path}` : `Open ${file.path}`}
               title={file.path}
               className={(marked.length ? marked.includes(file.path) : selected === file.path) ? "selected" : ""}
@@ -192,7 +210,7 @@ function FileTree({
             )}
           </div>
         ))}
-      {remaining > 0 && <button type="button" onClick={more}>
+      {remaining > 0 && <button type="button" disabled={offset !== displayedOffset} onClick={more}>
         {cn ? "加载更多" : "Show more"} ({remaining})
       </button>}
     </>
@@ -228,10 +246,23 @@ export function ProjectExplorer({
   const { t: tr, chinese: cn } = useLocale();
   const project = state.project;
   const undoFiles = workspace.undoFiles ?? workspace.undoMove;
-  const undoLabel = workspace.undoKind === "trash" ? (cn ? "撤销粘贴" : "Undo paste")
+  const undoLabel = workspace.undoKind === "create" ? (cn ? "撤销新建文件" : "Undo create file")
+    : workspace.undoKind === "paste" ? (cn ? "撤销粘贴" : "Undo paste")
     : workspace.undoKind === "restore" ? (cn ? "撤销删除" : "Undo delete")
     : workspace.undoKind === "move" ? (cn ? "撤销文件更改" : "Undo file change")
     : (cn ? "撤销移动和导入修改" : "Undo move and imports");
+  const undoTarget = typeof workspace.undoTarget === "number"
+    ? (cn ? workspace.undoTarget + " 个文件" : workspace.undoTarget + " files")
+    : workspace.undoTarget;
+  const undoItem = workspace.undoFiles && (
+    <>
+      <hr />
+      <button role="menuitem" onClick={workspace.undoFiles} title={undoTarget}>
+        {undoLabel}
+        <bdi className="fq-undo-target">{undoTarget}</bdi>
+      </button>
+    </>
+  );
   const [action, setAction] = useState<{
     entry: SourceEntry;
     mode: "rename" | "move" | "trash";
@@ -326,11 +357,11 @@ export function ProjectExplorer({
       (event.target as Element).closest("[data-path]")!.querySelector("button")!;
     if (!marked.includes(entry.path)) resetSelection();
     const rect = origin.getBoundingClientRect();
-    const pointer = "clientX" in event && event.clientX;
+    const pointer = event.type === "contextmenu" && "clientX" in event;
     setMenu({
       entry, origin, batch: batchFor(entry),
       x: pointer ? event.clientX : rect.left,
-      y: pointer ? event.clientY : rect.bottom,
+      y: pointer ? event.clientY : rect.bottom + 3,
     });
   }
   function folderAt(target: EventTarget) {
@@ -404,6 +435,22 @@ export function ProjectExplorer({
   const folders = useProjectFolders(project?.id, !!project?.truncated);
   const currentPath = documentPath ?? state.editorLink?.project?.path;
   useEffect(() => {
+    if (!currentPath || search || !tree.current) return;
+    const root = tree.current;
+    const reveal = () => {
+      const row = root.querySelector<HTMLElement>('[aria-current="true"]');
+      if (!row || row.closest("[data-path]")?.getAttribute("data-path") !== currentPath) return false;
+      row.scrollIntoView({block: "nearest", inline: "nearest"});
+      return true;
+    };
+    if (reveal()) return;
+    const observer = new MutationObserver(() => {
+      if (reveal()) observer.disconnect();
+    });
+    observer.observe(root, {childList: true, subtree: true});
+    return () => observer.disconnect();
+  }, [project?.id, currentPath, search]);
+  useEffect(() => {
     if ((!project?.truncated && !documentPath) || !currentPath?.includes("/")) return;
     revealFolder(currentPath.slice(0, currentPath.lastIndexOf("/")));
   }, [project?.id, currentPath]);
@@ -453,7 +500,7 @@ export function ProjectExplorer({
               <button role="menuitem" disabled={!workspace.copied} onClick={() => void paste(directoryMenu.path)}>
                 {cn ? "粘贴" : "Paste"}
               </button>
-              {workspace.undoFiles && <button role="menuitem" onClick={workspace.undoFiles}>{undoLabel}</button>}
+              {undoItem}
             </FileMenu>
           )}
           {menu && (
@@ -482,10 +529,10 @@ export function ProjectExplorer({
               <button role="menuitem" onClick={() => setAction({ entry: menu.entry, batch: menu.batch, mode: "move" })}>
                 {cn ? "移动…" : "Move…"}
               </button>
-              <button role="menuitem" onClick={() => setAction({ entry: menu.entry, batch: menu.batch, mode: "trash" })}>
+              <button className="fq-file-danger" role="menuitem" onClick={() => setAction({ entry: menu.entry, batch: menu.batch, mode: "trash" })}>
                 {cn ? "删除…" : "Delete…"}
               </button>
-              {workspace.undoFiles && <button role="menuitem" onClick={workspace.undoFiles}>{undoLabel}</button>}
+              {undoItem}
             </FileMenu>
           )}
           <div className="fq-project-heading">
@@ -759,7 +806,7 @@ export function ProjectExplorer({
             }}
           >
             <FileTree
-              key={project.truncated ? search : ""}
+              key={project.id + ":" + (project.truncated ? search : "")}
               lazy={project.truncated ? project.id : undefined}
               query={search}
               paths={search ? [] : project.folders ?? []}

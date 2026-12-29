@@ -20,6 +20,8 @@ async function request<T>(path: string, body?: unknown, signal?: AbortSignal): P
           body: JSON.stringify(body),
         },
   );
+  if (body === undefined && path.startsWith("/api/jobs/") && (response.status >= 500 || response.status === 429))
+    throw new TypeError("Job service temporarily unavailable.");
   let result;
   try {
     result = await response.json();
@@ -94,8 +96,8 @@ export const quantumAPI = {
   health: () => request<ComputeHealth>("/api/health"),
   compile: (source: string) =>
     request<CompiledProgram>("/api/compile", { source }),
-  job: (id: string) =>
-    request<QuantumJob>("/api/jobs/" + encodeURIComponent(id)),
+  job: (id: string, signal?: AbortSignal) =>
+    request<QuantumJob>("/api/jobs/" + encodeURIComponent(id), undefined, signal),
   jobs: () => request<QuantumJob[]>("/api/jobs"),
   submit: (source: string, shots: number, seed: number, name: string) =>
     request<QuantumJob>("/api/jobs", { source, shots, seed, name }),

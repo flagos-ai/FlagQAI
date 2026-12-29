@@ -26,6 +26,12 @@ export interface SessionJobView {
   readonly truncated: boolean;
 }
 export interface SessionSubagentView {
+  readonly startedAt?: number;
+  readonly durationMs?: number;
+  readonly lastTool?: string;
+  readonly overlap?: string[];
+  readonly pending?: 'interrupt' | 'retry';
+  readonly control?: { action: 'interrupt' | 'retry'; runId: string };
   readonly id: string;
   readonly parentSessionId: string;
   readonly description: string;
@@ -326,6 +332,18 @@ export interface SessionCapabilities {
     preview?(anchor: string): Promise<RewindPreview>;
     rewind(anchor: string, mode: 'conversation' | 'files' | 'both'): Promise<RewindOutcome>;
   };
+  /** Scoped names only. A null registry could not be read. */
+  readonly inventory?: {
+    restore?(): Promise<void>;
+    close?(): Promise<void>;
+    pending?(): boolean;
+    list(): Promise<{ server?: string; skills: string[] | null; mcp: string[] | null; disabled?: string[]; added?: string[] }>;
+    update?(change:
+      | { action: 'install' | 'connect' | 'disconnect'; name: 'flagquantum' }
+      | { action: 'add'; name: string; description: string; content: string }
+      | { action: 'remove' | 'enable' | 'disable'; name: string }
+    ): Promise<void>;
+  };
   /** A persisted copy of the session (through `anchor`, inclusive, when
   *  given); the live session is untouched. */
   readonly fork?: {
@@ -336,6 +354,7 @@ export interface SessionCapabilities {
   readonly subagents?: {
     /** Direct children only; absence means no native roster is exposed. */
     list?(): Promise<readonly SessionSubagentView[]>;
+    control?(agentId: string, input: NonNullable<SessionSubagentView['control']>): Promise<boolean>;
     interrupt(agentId: string): Promise<boolean>;
     /** The child's own full transcript from the backend's durable store
     *  (Claude: getSubagentMessages through the replay translator into

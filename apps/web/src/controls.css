@@ -71,6 +71,7 @@
   height: 22px;
   min-height: 22px;
   flex-basis: 22px;
+  margin-inline-end: 4px;
 }
 
 /* Use the existing field boundary for focus, without a second offset ring.

@@ -292,3 +292,95 @@ class ControlTest(TestCase):
         turn('restore',status='reviewed')
         self.assertEqual(self.a.read_text(),'old')
         self.assertEqual(self.b.read_text(),'unrelated')
+
+    def test_turn_can_review_beyond_the_explorer_and_execution_limits(self):
+        data = dict(session='large', message='edit')
+        for i in range(140):
+            (self.root / f'file_{i}.py').write_text('pass')
+        for i in range(1025):
+            (self.root / f'other_{i}.txt').touch()
+        large = self.root / 'reference.py'
+        large.write_text('x' * 33000)
+        nested = self.root / 'nested'
+        nested.mkdir()
+        edited = nested / 'last.py'
+        edited.write_text('before')
+        self.assertTrue(self.projects.tree(self.id)['truncated'])
+        self.run_control('turn-begin', **data)
+        edited.write_text('after')
+        self.run_control('turn-finish', **data)
+        with patch('workspace_server.turn_reviews.capture', side_effect=AssertionError):
+            self.assertEqual(self.run_control('turn-list', **data)['turns'][0]['paths'], ['nested/last.py'])
+            self.assertEqual(self.run_control('turn-show', **data)['changes'][0]['before'], 'before')
+        self.run_control('turn-restore', status='review', **data)
+        self.assertEqual(edited.read_text(), 'before')
+        self.assertEqual(large.read_text(), 'x' * 33000)
+        self.assertTrue(self.projects.tree(self.id)['truncated'])
+
+    def test_turn_never_treats_an_oversized_edit_as_file_creation_or_deletion(self):
+        for i, (before, after) in enumerate([('a', 'b' * 33000), ('b' * 33000, 'a'),
+                                            ('b' * 33000, 'c' * 33000), ('b' * 33000, None)]):
+            data = dict(session='guard', message=str(i))
+            self.a.write_text(before)
+            self.run_control('turn-begin', **data)
+            if after is None:
+                self.a.unlink()
+            else:
+                self.a.write_text(after)
+            with self.assertRaisesRegex(ValueError, '32 KiB review limit'):
+                self.run_control('turn-finish', **data)
+            self.assertEqual(self.run_control('turn-list', **data)['turns'], [])
+            with self.assertRaises(ValueError):
+                self.run_control('turn-restore', status='review', **data)
+            self.assertEqual(self.a.read_text() if self.a.exists() else None, after)
+
+    def test_recovery_only_finishes_the_matching_latest_pending_checkpoint_once(self):
+        older = dict(session='chat', message='first')
+        latest = dict(session='chat', message='second')
+        self.run_control('turn-begin', **older)
+        self.a.write_text('first edit')
+        self.run_control('turn-begin', **latest)
+        self.a.write_text('second edit')
+        self.run_control('turn-finish', recover=True, **older)
+        self.run_control('turn-finish', recover=True, session='other', message='second')
+        self.assertEqual(self.run_control('turn-list', **latest)['turns'], [])
+        self.run_control('turn-finish', recover=True, **latest)
+        self.a.write_text('later edit')
+        self.run_control('turn-finish', recover=True, **latest)
+        changes = self.run_control('turn-show', **latest)['changes']
+        self.assertEqual([(c['before'], c['after']) for c in changes], [('first edit', 'second edit')])
+        self.assertEqual(self.a.read_text(), 'later edit')
+
+    def test_turn_scan_bounds_and_ignored_paths(self):
+        data = dict(session='bounded', message='m')
+        for name in ['.hidden', 'vendor', 'node_modules']:
+            directory = self.root / name
+            directory.mkdir()
+            (directory / 'bad.py').write_bytes(b'\xff')
+        (self.root / 'link.py').symlink_to(self.a)
+        for key in ['TURN_ENTRY_LIMIT', 'TURN_FILE_LIMIT', 'TURN_BYTE_LIMIT']:
+            with patch('workspace_server.turn_reviews.' + key, 1), self.assertRaisesRegex(ValueError, 'exceeds'):
+                self.run_control('turn-begin', **data)
+        self.run_control('turn-begin', **data)
+        self.a.write_text('changed')
+        self.run_control('turn-finish', **data)
+        self.assertEqual(self.run_control('turn-list', **data)['turns'][0]['paths'], ['a file.py'])
+        self.a.write_text('x' * 33000)
+        with self.assertRaises(ProjectConflict):
+            self.run_control('turn-restore', status='review', **data)
+        self.assertEqual(self.a.read_text(), 'x' * 33000)
+
+    def test_incomplete_turn_cannot_offer_a_partial_restore(self):
+        data = dict(session='limits', message='m')
+        self.run_control('turn-begin', **data)
+        self.a.write_text('edited')
+        self.b.write_bytes(b'\xff')
+        with self.assertRaisesRegex(ValueError, 'b.qasm'):
+            self.run_control('turn-finish', **data)
+        self.b.write_text('old b')
+        for i in range(128):
+            (self.root / f'new{i}.py').write_text('new')
+        with self.assertRaisesRegex(ValueError, '128 source files'):
+            self.run_control('turn-finish', **data)
+        self.assertEqual(self.run_control('turn-list', **data)['turns'], [])
+        self.assertEqual(self.a.read_text(), 'edited')

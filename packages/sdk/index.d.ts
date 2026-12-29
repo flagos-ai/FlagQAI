@@ -122,6 +122,7 @@ export interface SessionCatalogResource {
   title: string;
   titleSource: string;
   kind: "root" | "fork";
+  parentSessionId?: string;
   cwd: string;
   createdAt: number;
   updatedAt: number;
@@ -133,6 +134,12 @@ export interface SessionCatalogResource {
   actions?: { archive: boolean; rename?: boolean };
 }
 export interface SessionSubagentView {
+  readonly startedAt?: number;
+  readonly durationMs?: number;
+  readonly lastTool?: string;
+  readonly overlap?: string[];
+  readonly pending?: 'interrupt' | 'retry';
+  readonly control?: { action: 'interrupt' | 'retry'; runId: string };
   id: string;
   parentSessionId: string;
   description: string;
@@ -209,6 +216,7 @@ export interface SessionTodoItem {
   status: 'pending' | 'in_progress' | 'completed';
 }
 export interface SessionViewEvent {
+  task?: { turn: number; messageId?: string; startedAt: number; userSeq?: number; outcome?: string; endedAt?: number };
   type: "session.view";
   reset: boolean;
   rows: SessionViewRow[];
@@ -295,7 +303,13 @@ export interface FlagQaiClient {
   previewContext(id: string, text: string, options?: RequestOptions): Promise<{ references: Array<{ start: number; end: number; path: string; available: boolean }>; blocks: string[]; missing: string[] }>;
   messageDelivery(id: string, clientMessageId: string, options?: RequestOptions): Promise<{ status: "accepted" | "refused" | "unconfirmed" | "not_received"; reason?: string }>;
   submitMessage(id: string, input: { clientMessageId: string; text: string; placement?: MessagePlacement; images?: Array<{ name: string; mediaType: string; data: string }> }, options?: RequestOptions): Promise<SubmitReceipt>;
+  updateSessionInventory(id: string, change:
+    | { action: "install" | "connect" | "disconnect"; name: "flagquantum" }
+    | { action: "add"; name: string; description: string; content: string }
+    | { action: "remove" | "enable" | "disable"; name: string }, options?: RequestOptions): Promise<{updated: true}>;
+  sessionInventory(id: string, options?: RequestOptions): Promise<{ server?: string; skills: string[] | null; mcp: string[] | null; editable?: boolean; disabled?: string[]; added?: string[] }>;
   listSessionSubagents(id: string, options?: RequestOptions): Promise<{ supported: boolean; history: boolean; subagents: SessionSubagentView[] }>;
+  controlSubagent(id: string, childId: string, input: NonNullable<SessionSubagentView['control']>, options?: RequestOptions): Promise<{ accepted: true }>;
   subagentHistory(id: string, childId: string, before?: number, options?: RequestOptions): Promise<SubagentTranscriptPage>;
   listSessionJobs(id: string, options?: RequestOptions): Promise<{ supported: boolean; jobs: SessionJobView[] }>;
   stopSessionJob(id: string, jobId: string, options?: RequestOptions): Promise<{ stopped: string }>;

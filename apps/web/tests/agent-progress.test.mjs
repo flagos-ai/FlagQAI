@@ -271,7 +271,7 @@ test("a continued child updates its latest turn while preserving earlier results
 });
 
 test("the composer counter includes parallel and older background children but clears settled work", async () => {
-  const { dockChildren } = await import("../src/state/agent-progress.ts");
+  const { dockProgress } = await import("../src/state/agent-progress.ts");
   const state = {
     ...emptyAgentView(),
     working: true,
@@ -293,13 +293,15 @@ test("the composer counter includes parallel and older background children but c
     },
   };
   assert.deepEqual(
-    dockChildren(state, []).map((child) => child.id),
+    dockProgress(state, []).children.map((child) => child.id),
     ["a", "c"],
   );
+  state.progress[20].todos = [{ content: "Review", status: "in_progress" }];
+  assert.deepEqual(dockProgress(state, []).todos, state.progress[20].todos);
   state.working = false;
   state.progress[10].children.a.status = "completed";
   state.progress[20].children.c.status = "completed";
-  assert.deepEqual(dockChildren(state, []), []);
+  assert.deepEqual(dockProgress(state, []), {children: [], todos: []});
 });
 
 const { AgentSubagentDock } = await renderModule("AgentSubagentDock");
