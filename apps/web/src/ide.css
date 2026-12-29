@@ -1,14 +1,13 @@
 /* Keep panel instances mounted when docking, preserving drafts and cursors. */
 .fq-app {
-  --base: var(--rail) min(var(--side), 22vw) 6px;
-  --chat: min(var(--agent), 34vw);
+  --base: var(--rail) var(--side) 6px;
   grid-template-columns: var(--base) minmax(0, 1fr);
 }
 .fq-app.with-agent {
-  grid-template-columns: var(--base) minmax(0, 1fr) 6px var(--chat);
+  grid-template-columns: var(--base) minmax(0, 1fr) 6px var(--agent);
 }
 .fq-app.with-agent.dock-left {
-  grid-template-columns: var(--base) var(--chat) 6px minmax(0, 1fr);
+  grid-template-columns: var(--base) var(--agent) 6px minmax(0, 1fr);
 }
 @media (min-width: 721px) {
   .fq-app.dock-left.with-agent > .fq-main {
@@ -18,23 +17,12 @@
     order: 1;
   }
 }
-@media (max-width: 1150px) {
-  .fq-app:not(.with-agent):not(:has(:where(.fq-model-workspace,.fq-program-workspace).focused)) {
-    grid-template-columns: var(--rail) minmax(150px, 205px) 6px minmax(
-        280px,
-        1fr
-      ) !important;
-  }
-}
 @media (min-width: 721px) and (max-width: 1080px) {
   .fq-workspace .fq-app.with-agent:not(:has(:where(.fq-model-workspace,.fq-program-workspace).focused)) {
-    grid-template-columns: var(--rail) minmax(320px, 1fr) 6px min(
-        var(--agent),
-        43vw
-      ) !important;
+    grid-template-columns: var(--rail) minmax(320px, 1fr) 6px var(--agent) !important;
   }
   .fq-workspace .fq-app.with-agent.dock-left:not(:has(:where(.fq-model-workspace,.fq-program-workspace).focused)) {
-    grid-template-columns: var(--rail) min(var(--agent), 43vw) 6px minmax(
+    grid-template-columns: var(--rail) var(--agent) 6px minmax(
         320px,
         1fr
       ) !important;

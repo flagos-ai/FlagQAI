@@ -201,3 +201,74 @@ test("file tabs separate keyboard focus from selection and preserve long-name dr
   await expect(other).toBeFocused();
   await expect(button("Retained drafts (1)")).toBeVisible();
 });
+
+test("resizing uses the visible pane edge and saves only a completed drag", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 920 });
+  await page.goto("/#model");
+  const agent = page.locator(".fq-nav").getByRole("button", { name: "FlagQAI Agent" });
+  if (await agent.getAttribute("aria-expanded") === "true") await agent.click();
+  const edge = page.getByRole("separator", { name: "Resize left sidebar" });
+  const sidebar = page.locator(".fq-app > .fq-sidebar:not(.fq-agent-right)");
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("fq-pane-layout-v1")).sidebar);
+  const width = async () => Math.round((await sidebar.boundingBox()).width);
+  await edge.press("End");
+  await expect.poll(saved).toBe(480);
+  await page.setViewportSize({ width: 950, height: 720 });
+  await expect.poll(width).toBeLessThan(480);
+  const limited = await width();
+  await expect(edge).toHaveAttribute("aria-valuenow", String(limited));
+  await expect(edge).toHaveAttribute("aria-valuemax", String(limited));
+  await page.setViewportSize({ width: 1600, height: 920 });
+  await expect.poll(width).toBe(480);
+  await page.setViewportSize({ width: 950, height: 720 });
+  await expect.poll(width).toBe(limited);
+  const box = await edge.boundingBox();
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  for (const cancel of [true, false]) {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - 50, y, { steps: 4 });
+    await expect.poll(width).toBe(limited - 50);
+    expect(await saved()).toBe(480);
+    if (cancel) {
+      await page.keyboard.press("Escape");
+      await expect.poll(width).toBe(limited);
+    }
+    await page.mouse.up();
+    await expect.poll(saved).toBe(cancel ? 480 : limited - 50);
+  }
+  await page.reload();
+  await expect.poll(width).toBe(limited - 50);
+  await page.setViewportSize({ width: 750, height: 720 });
+  await edge.press("Home");
+  await expect.poll(width).toBe(170);
+  await page.setViewportSize({ width: 950, height: 720 });
+  await edge.press("Enter");
+  await expect.poll(width).toBe(280);
+});
+
+test("Agent and output panels restore preferred sizes after temporary window constraints", async ({ page }) => {
+  await page.setViewportSize({ width: 1800, height: 1100 });
+  await page.goto("/#model");
+  const agent = page.locator(".fq-nav").getByRole("button", { name: "FlagQAI Agent" });
+  if (await agent.getAttribute("aria-expanded") !== "true") await agent.click();
+  const chat = page.getByRole("separator", { name: "Resize Agent", exact: true });
+  const output = page.getByRole("separator", { name: "Resize model errors panel" });
+  await chat.press("End");
+  await output.press("End");
+  const size = async (element, dim) => Math.round((await element.boundingBox())[dim]);
+  const chatWidth = () => size(page.locator(".fq-app > .fq-agent-right"), "width");
+  const panelHeight = () => size(page.locator(".fq-model-center > .fq-errors"), "height");
+  await expect.poll(chatWidth).toBe(580);
+  await expect.poll(panelHeight).toBe(500);
+  await page.setViewportSize({ width: 960, height: 500 });
+  await expect.poll(chatWidth).toBeLessThan(580);
+  await expect.poll(panelHeight).toBeLessThan(500);
+  await expect(chat).toHaveAttribute("aria-valuenow", String(await chatWidth()));
+  await expect(output).toHaveAttribute("aria-valuenow", String(await panelHeight()));
+  await page.setViewportSize({ width: 1800, height: 1100 });
+  await expect.poll(chatWidth).toBe(580);
+  await expect.poll(panelHeight).toBe(500);
+  await output.dblclick();
+  await expect.poll(panelHeight).toBe(180);
+});

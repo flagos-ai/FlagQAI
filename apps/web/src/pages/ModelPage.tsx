@@ -302,7 +302,7 @@ export function ModelPage({
   const editor = useRef<HTMLTextAreaElement>(null),
     highlight = useRef<HTMLPreElement>(null),
     [scroll, setScroll] = useState({ top: 0, left: 0 });
-  const [errorsHeight, setErrorsHeight] = usePanelSize("errors", 180, 80, 500, state.project?.id),
+  const [errorsHeight, setErrorsHeight, resizingErrors] = usePanelSize("errors", 180, 80, 500, state.project?.id),
     [compilationHeight, setCompilationHeight] = usePanelSize(
       "compilation-results",
       260,
@@ -348,12 +348,13 @@ export function ModelPage({
     />
   );
   const resizingCompilation = bottom === "Output" && resultPanel === "compilation";
-  const outputHeight =
-    resizingCompilation
-      ? compilationHeight
-      : state.language === "python" && compactOutput && bottom === "Output"
-        ? 112
-        : errorsHeight;
+  const [outputLimit, setOutputLimit] = useState(500);
+  const maxOutput = notebookEditor.active ? 500 : Math.max(resizingCompilation ? 120 : 80, outputLimit);
+  const outputHeight = Math.min(maxOutput, resizingCompilation
+    ? compilationHeight
+    : state.language === "python" && compactOutput && !resizingErrors && bottom === "Output"
+      ? 112
+      : errorsHeight);
   const tabs = openTabs(state);
   const activeId = state.activeProjectTab ?? state.activeLibraryTab;
   const activeTab = tabs.find(t => t.id === activeId);
@@ -1801,11 +1802,14 @@ export function ModelPage({
     const element = toolbar.current!;
     const measure = () => {
       const width = element.clientWidth;
+      const height = element.parentElement!.clientHeight;
+      if (height) setOutputLimit(Math.floor(Math.min(500, height * 0.52, Math.max(110, window.innerHeight - 310))));
       setBarSize(width < 440 ? "small" : width < 660 ? "compact" : "wide");
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
+    observer.observe(element.parentElement!);
     return () => observer.disconnect();
   }, []);
   const smallBar = barSize === "small";
@@ -2470,13 +2474,13 @@ export function ModelPage({
                 orientation="horizontal"
                 reverse
                 value={outputHeight}
-                onChange={(height) => {
-                  if (resizingCompilation) return setCompilationHeight(height);
-                  changeOutputMode(false);
-                  setErrorsHeight(height);
+                onChange={(height, phase) => {
+                  if (resizingCompilation) return setCompilationHeight(height, phase);
+                  if (!phase && compactOutput) changeOutputMode(false);
+                  setErrorsHeight(height, phase);
                 }}
                 min={resizingCompilation ? 120 : 80}
-                max={500}
+                max={maxOutput}
                 initial={resizingCompilation ? 260 : 180}
               />
             )}

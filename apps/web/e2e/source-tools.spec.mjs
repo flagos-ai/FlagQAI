@@ -560,6 +560,15 @@ test("split editors keep independent drafts, navigation and layout across reload
   await pane("beta.py").click();
   await expect(editor).toBeFocused();
   await editor.fill("beta = 2");
+  const before = await split.getAttribute("aria-valuenow");
+  const bounds = await split.boundingBox();
+  await page.mouse.move(bounds.x + 3, bounds.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + 43, bounds.y + 40);
+  await expect(split).not.toHaveAttribute("aria-valuenow", before);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(split).toHaveAttribute("aria-valuenow", before);
   await split.press("Shift+ArrowRight");
   const size = await split.getAttribute("aria-valuenow");
   await page.reload();

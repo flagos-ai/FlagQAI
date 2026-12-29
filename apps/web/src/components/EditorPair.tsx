@@ -4,10 +4,11 @@ import { codeTokens, codeTokenLines } from "../state/code-tokens";
 import { fonts, type EditorOptions } from "../state/editor-assist";
 import {MonacoSource,type EditorHandle} from "./MonacoSource";
 import { Separator } from "./Separator";
+import { useResizePreview } from "../hooks/usePanelSize";
 import { CloseButton } from "./CloseButton";
 import { useLocale } from "./Locale";
 
-export function EditorPair({ monaco, children, tabs, otherTabs, other, left, ratio, options, resize,
+export function EditorPair({ monaco, children, tabs, otherTabs, other, left, ratio: savedRatio, options, resize,
   close, activate, view, remember }: {
   monaco:boolean;
   children: React.ReactNode;
@@ -27,6 +28,8 @@ export function EditorPair({ monaco, children, tabs, otherTabs, other, left, rat
   const host = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const [width, setWidth] = useState(800);
+  const [size, resizePair] = useResizePreview(savedRatio * width, value => resize(value / width));
+  const ratio = size / width;
   const [scroll, setScroll] = useState(view);
   const handle=useRef<EditorHandle|null>(null);
   const [failed,fallback]=useState(false);
@@ -59,7 +62,7 @@ export function EditorPair({ monaco, children, tabs, otherTabs, other, left, rat
       </div>
       <Separator label={chinese ? "调整编辑器分屏" : "Resize split editors"}
         value={ratio * width} initial={width / 2} min={width * .2} max={width * .8}
-        onChange={value => resize(Math.min(.8, Math.max(.2, value / width)))} />
+        onChange={resizePair} />
       <div className="fq-model-center" style={{gridColumn: left ? 1 : 3}}>
         <div className="fq-group-tabs">
           {otherTabs}

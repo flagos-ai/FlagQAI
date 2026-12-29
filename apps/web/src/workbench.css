@@ -689,21 +689,39 @@
   color: var(--ink);
 }
 /* Keep the full drag target, with one quiet edge at rest. */
-.fq-workspace .fq-separator:not(:hover, :focus-visible) {
-  background: var(--paper);
+.fq-workspace .fq-separator {
   border: 0;
+  background: var(--paper);
+  box-shadow: inset 0 1px var(--rule);
 }
-.fq-workspace .fq-separator.vertical:not(:hover, :focus-visible) {
+.fq-workspace .fq-separator.vertical {
   box-shadow: inset 1px 0 var(--rule);
 }
-.fq-workspace .fq-separator:not(:hover, :focus-visible) span {
+.fq-workspace .fq-separator span {
   opacity: 0;
+  pointer-events: none;
 }
-.fq-workspace .fq-separator:is(:hover, :focus-visible) {
-  background: var(--ui-selection);
+.fq-workspace .fq-separator:is(:hover, :focus-visible, [data-dragging]) {
+  background: var(--tint);
+  box-shadow: none;
 }
-.fq-workspace .fq-separator:is(:hover, :focus-visible) span {
+.fq-workspace .fq-separator:is(:hover, :focus-visible, [data-dragging]) span {
   background: var(--mark);
+  opacity: 1;
+}
+.fq-workspace .fq-separator[data-dragging] span {
+  width: 2px;
+  height: 100%;
+}
+.fq-workspace .fq-separator.horizontal[data-dragging] span {
+  width: 100%;
+  height: 2px;
+}
+@media (forced-colors: active) {
+  .fq-workspace .fq-separator:is(:hover, :focus-visible, [data-dragging]) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 .fq-workspace.fq-ui-controls
   :is(

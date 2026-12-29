@@ -254,17 +254,19 @@ test("toolbar manages accounts without a repository while the composer stays cle
     name: "GitHub accounts",
     exact: true,
   });
-  await page.setViewportSize({ width: 370, height: 800 });
-  await expect(toolbar).toHaveText("GitHub accounts");
-  await expect(toolbar).toBeInViewport({ ratio: 1 });
-  await expect(
-    page.getByRole("button", { name: "Workspace settings" }),
-  ).toBeInViewport({ ratio: 1 });
-  expect(
-    await toolbar
-      .locator("span")
-      .evaluate((el) => el.scrollWidth <= el.clientWidth),
-  ).toBe(true);
+  for (const width of [750, 370]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(toolbar).toHaveText("GitHub accounts");
+    await expect(toolbar).toBeInViewport({ ratio: 1 });
+    await expect(
+      page.getByRole("button", { name: "Workspace settings" }),
+    ).toBeInViewport({ ratio: 1 });
+    expect(
+      await toolbar
+        .locator("span")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+  }
   await toolbar.click();
   await expect(page.getByText(/Default GitHub account/)).toBeVisible();
   await page.getByRole("button", { name: "Add or manage accounts" }).click();

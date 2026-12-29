@@ -68,7 +68,7 @@ import { SynthesisPanel } from "./components/SynthesisPanel";
 import { SynthesisPage, synthesisSelection } from "./pages/SynthesisPage";
 import { JobsPage } from "./pages/JobsPage";
 import { useQuantumWorkspace } from "./hooks/useQuantumWorkspace";
-import { usePanelSize } from "./hooks/usePanelSize";
+import { usePanelSize, useResizePreview } from "./hooks/usePanelSize";
 import type { Page } from "./contracts/quantum-workspace";
 import { editorFiles } from "./api/editor-files";
 import {
@@ -370,6 +370,10 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     observer.observe(host);
     return ()=>observer.disconnect();
   },[sideDocument?.file.id]);
+  const [pairPixels, resizePair] = useResizePreview(
+    pairSize.length * documents.ratio, value => documents.resize(value / pairSize.length),
+  );
+  const pairRatio = pairPixels / pairSize.length;
   const runOpen = !documentTab && (executing || state.page === state.runHost);
   const [runWidth, resizeRun] = usePanelSize("execution", 320, 288, 480, state.project?.id);
   const closeRun = () => dispatch({ type: "close-run" });
@@ -403,19 +407,14 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     !editorFocus && (modeling || state.page === "program" || state.page === "jobs");
   useEffect(() => {
     const compact = window.matchMedia("(max-width: 720px)");
-    const docked = window.matchMedia("(max-width: 1080px)");
     const resize = () => {
       // Keep an open project dialog and its return target mounted and visible.
       if (compact.matches && treeHost.current?.querySelector("dialog[open]"))
         setCompactHidden(false);
       setLayoutWidth(window.innerWidth);
     };
-    compact.addEventListener("change", resize);
-    docked.addEventListener("change", resize);
-    return () => {
-      compact.removeEventListener("change", resize);
-      docked.removeEventListener("change", resize);
-    };
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
   }, []);
   useEffect(() => {
     if (!compactSidebar) setCompactHidden(true);
@@ -438,6 +437,10 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     setLibraryRequest({ tab: "project" });
   };
   const showAgent = sshActive ? remoteReview : state.agentOpen && !(toolView && narrow);
+  // Constrain the rendered panes without replacing the user's wider layout.
+  const sideLimit = Math.max(170, Math.min(480, Math.floor(layoutWidth * (showAgent ? 0.22 : 0.32))));
+  const agentLimit = Math.max(300, Math.min(580, Math.floor(layoutWidth * (layoutWidth <= 1080 ? 0.43 : 0.34))));
+  const visibleSide = Math.min(sidebarWidth, sideLimit);
   const panels = sshActive || !toolView && modeling && !editorFocus && !(expanded && state.agentOpen);
   const canToggleSidebar = panels && (compactSidebar || layoutWidth > (showAgent ? 1080 : 720));
   const canToggleBottom = panels && !notebookEditor.active && !documentTab;
@@ -702,6 +705,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     580,
     state.project?.id,
   );
+  const visibleAgent = Math.min(agentWidth, agentLimit);
   const [editorIssues, setEditorIssues] = useState<{
     id: string;
     source: string;
@@ -1305,8 +1309,8 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
         style={
           {
             "--rail": slimRail ? "48px" : "92px",
-            "--side": sidebarWidth + "px",
-            "--agent": agentWidth + "px",
+            "--side": visibleSide + "px",
+            "--agent": visibleAgent + "px",
           } as React.CSSProperties
         }
       >
@@ -1395,10 +1399,10 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
         <aside ref={treeHost} className="fq-sidebar">{!synthInput && sidebar()}</aside>
         <Separator
           label="Resize left sidebar"
-          value={sidebarWidth}
+          value={visibleSide}
           onChange={setSidebarWidth}
           min={170}
-          max={480}
+          max={sideLimit}
           initial={280}
         />
         </Activity>
@@ -1474,10 +1478,10 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
             <DocumentEditor options={editorOptions} monaco={documentMonaco} key={sideDocument.file.id} state={state} dispatch={dispatch} workspace={projectWorkspace} secondary/>
             <Separator label={cn ? "调整编辑器分屏" : "Resize split editors"}
               orientation={pairSize.stacked ? "horizontal" : "vertical"}
-              min={pairSize.length*.2} max={pairSize.length*.8} value={pairSize.length*documents.ratio}
-              initial={pairSize.length/2} onChange={value=>documents.resize(value/pairSize.length)}/>
+              min={pairSize.length*.2} max={pairSize.length*.8} value={pairPixels}
+              initial={pairSize.length/2} onChange={resizePair}/>
           </DocumentContext.Provider>}
-          <div className="fq-primary-editor" style={sideDocument ? {flexGrow:documents.left ? (1-documents.ratio)/documents.ratio : documents.ratio/(1-documents.ratio)} : undefined}>
+          <div className="fq-primary-editor" style={sideDocument ? {flexGrow:documents.left ? (1-pairRatio)/pairRatio : pairRatio/(1-pairRatio)} : undefined}>
           {modeling && <DocumentContext.Provider value={documents}>
             {textSearch && !notebookEditor.active && !bridge.liveCode && !editorFocus &&
               <TextSearch key={state.project?.id} request={textSearch} state={state} sourceIndex={sourceIndex}
@@ -1675,10 +1679,10 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
           <>
             {showAgent && <Separator
               label="Resize Agent"
-              value={agentWidth}
+              value={visibleAgent}
               onChange={setAgentWidth}
               min={300}
-              max={580}
+              max={agentLimit}
               initial={370}
               reverse={!left}
             />}

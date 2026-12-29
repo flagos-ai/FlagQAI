@@ -804,15 +804,23 @@ body,
   right: 12px;
   top: 12px;
 }
-.fq-workspace ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-.fq-workspace ::-webkit-scrollbar-thumb {
-  background: light-dark(#e2e6ed, #555);
-  border-radius: 6px;
-  border: 2px solid transparent;
-  background-clip: padding-box;
+@media (forced-colors: none) and (pointer: fine) {
+  .fq-workspace ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  .fq-workspace ::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--quiet) 42%, transparent);
+    border-radius: 6px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+  .fq-workspace ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--quiet);
+  }
+  .fq-workspace ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
 }
 @media (max-width: 1150px) {
   .fq-model-workspace,
@@ -848,7 +856,6 @@ body,
 }
 @media (max-width: 760px) {
   .fq-app {
-    grid-template-columns: 72px minmax(150px, 205px) 6px minmax(280px, 1fr) !important;
     overflow: auto;
   }
   .fq-nav button {

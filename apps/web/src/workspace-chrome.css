@@ -279,9 +279,6 @@
   padding: 4px 8px;
   min-height: var(--control-height);
 }
-.fq-model-center[data-notebook="false"] > .fq-errors:not([data-folded="true"]) {
-  max-height: min(52%, max(110px, 100dvh - 310px));
-}
 @media (max-height: 550px) {
   .fq-workspace
     .fq-model-center[data-notebook="false"]
