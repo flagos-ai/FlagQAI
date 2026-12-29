@@ -381,11 +381,11 @@ class SourceControl:
             if action == 'diff':
                 repo = Repository(self.projects.root, self.projects.get(identity))
                 return repo.detail(data.get('path'), data.get('area'), data.get('revision'))
+            if isinstance(action, str) and action.startswith("turn-"):
+                return turn_reviews.handle(self, identity, data)
             tree = self.projects.tree(identity, sources=True)
             sources = tree['sources']
             incomplete = bool(tree['errors'] or tree['truncated'])
-            if isinstance(action, str) and action.startswith("turn-"):
-                return turn_reviews.handle(self, identity, data, sources, incomplete)
             if action in ('save', 'restore', 'save-drafts'):
                 if incomplete:
                     raise ValueError('Incomplete project scan. Resolve file limits before saving or restoring.')

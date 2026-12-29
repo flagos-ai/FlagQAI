@@ -1,15 +1,61 @@
 """Disk changes between submission and turn.end, scoped to a native conversation."""
 import json
+import os
 import sqlite3
 import time
 import zlib
 
 from .project_tasks import change
-from .projects import ProjectConflict, digest, TEXT_LIMIT
+from .projects import (DOCUMENT_LIMIT, IGNORED, TEXT_LIMIT, ProjectConflict,
+                       digest, directory, extension, parts, read_at)
 
 
-def pack(value):
-    return zlib.compress(json.dumps(value, ensure_ascii=False).encode())
+TURN_ENTRY_LIMIT = 16384
+TURN_FILE_LIMIT = 4096
+TURN_BYTE_LIMIT = 8 * 1024 * 1024
+
+
+def capture(projects, root):
+    """Collect bounded sources independently of the paginated explorer."""
+    sources = {}
+    folders = [[]]
+    visited = total = 0
+    while folders:
+        folder = folders.pop()
+        with directory(projects.root, root + folder) as fd, os.scandir(fd) as entries:
+            for item in entries:
+                name = item.name
+                if name.startswith('.') or name in IGNORED:
+                    continue
+                visited += 1
+                if visited > TURN_ENTRY_LIMIT:
+                    raise ValueError('Chat checkpoint exceeds 16,384 entries. Open a smaller folder.')
+                if item.is_dir(follow_symlinks=False):
+                    folders.append(folder + [name])
+                    continue
+                if extension(name) not in ('.py', '.qasm') or not item.is_file(follow_symlinks=False):
+                    continue
+                path = '/'.join(folder + [name])
+                parts(path)
+                path.encode('utf-8')
+                if len(sources) >= TURN_FILE_LIMIT:
+                    raise ValueError('Chat checkpoint exceeds 4,096 source files. Open a smaller folder.')
+                try:
+                    raw = read_at(fd, name, DOCUMENT_LIMIT)
+                    total += len(raw)
+                    if total > TURN_BYTE_LIMIT:
+                        raise ValueError('Chat checkpoint exceeds 8 MiB. Open a smaller folder.')
+                    # Oversized sources are guards only. Never send them to the
+                    # diff editor or mistake a size transition for creation/deletion.
+                    sources[path] = (raw.decode('utf-8') if len(raw) <= TEXT_LIMIT
+                                     else {'digest': digest(raw)})
+                except (ValueError, OSError) as error:
+                    raise ValueError(f'{path}: {error}') from error
+    return sources
+
+
+def pack(value, *, level=-1):
+    return zlib.compress(json.dumps(value, ensure_ascii=False).encode(), level)
 
 
 def unpack(blob):
@@ -50,7 +96,8 @@ def initialize(db):
         contents BLOB, PRIMARY KEY(project,session,message))''')
 
 
-def handle(control, project, data, sources, incomplete):
+def handle(control, project, data):
+    root = parts(control.projects.get(project)['path'], root=True)
     action = data['action']
     session = data.get('session')
     message = data.get('message')
@@ -74,12 +121,12 @@ def handle(control, project, data, sources, incomplete):
         row = db.execute('SELECT status,contents FROM chat_turns'+where, key).fetchone()
         if action == 'turn-show' and row and row[0] != 'pending':
             return dict(status=row[0], **unpack(row[1]))
-        if incomplete:
-            raise ValueError('Incomplete project scan. Check file sizes and permissions.')
         if action == 'turn-begin':
             if not row:
+                # Sending waits for this temporary snapshot. Compress it for speed.
+                sources = capture(control.projects, root)
                 db.execute("INSERT INTO chat_turns VALUES(?,?,?,?,'pending',?)",
-                           (*key, time.time_ns()//1000000, pack(sources)))
+                           (*key, time.time_ns()//1000000, pack(sources, level=1)))
                 db.execute("DELETE FROM chat_turns WHERE project=? AND status='pending' AND rowid NOT IN "
                            "(SELECT rowid FROM chat_turns WHERE project=? AND status='pending' ORDER BY rowid DESC LIMIT 8)",
                            (project, project))
@@ -91,8 +138,14 @@ def handle(control, project, data, sources, incomplete):
             if status != 'pending':
                 return {}
             before = unpack(blob)
-            changes = [describe(p, before.get(p), sources.get(p))
-                       for p in sorted(before.keys() | sources.keys()) if before.get(p) != sources.get(p)]
+            sources = capture(control.projects, root)
+            paths = sorted(p for p in before.keys() | sources.keys() if before.get(p) != sources.get(p))
+            if len(paths) > 128:
+                raise ValueError('More than 128 source files changed. Review the changes on disk.')
+            for path in paths:
+                if isinstance(before.get(path), dict) or isinstance(sources.get(path), dict):
+                    raise ValueError(f'{path} changed beyond the 32 KiB review limit. Review this turn on disk.')
+            changes = [describe(p, before.get(p), sources.get(p)) for p in paths]
             if not changes:
                 db.execute('DELETE FROM chat_turns'+where, key)
                 return {}
@@ -106,6 +159,7 @@ def handle(control, project, data, sources, incomplete):
             raise ValueError('Invalid review operation.')
         if status != data.get('status') or status == 'restored' or (action == 'turn-apply' and status != 'review'):
             raise ProjectConflict('Review changed. Reopen Changes.')
+        sources = capture(control.projects, root)
         snapshot = unpack(blob)
         changes = snapshot['changes']
         prior = snapshot.get('picks')
@@ -131,7 +185,8 @@ def handle(control, project, data, sources, incomplete):
             if file['source'] != target[path]:
                 raise ProjectConflict('Concurrent edit to '+path)
             kept.append(dict(file, expected=digest((item['before'] or '').encode())))
-        written = control.restore(project, sources, target, paths, 'Before chat review') if paths else []
+        editable = {p: text for p, text in sources.items() if isinstance(text, str)}
+        written = control.restore(project, editable, target, paths, 'Before chat review') if paths else []
         for file in kept:
             control.reviews.observe(db, file, True)
         written.extend(kept)

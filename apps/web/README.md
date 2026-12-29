@@ -543,6 +543,14 @@ sources before and after a turn, so it also includes concurrent disk edits
 during that interval. Review the diff before restoring. Unsaved drafts in
 affected files block the operation, as do subsequent changes to disk contents.
 
+Chat checkpoints scan Python and OpenQASM independently of the Explorer list.
+Each scan is limited to 16,384 visible entries, 4,096 source files and 8 MiB
+of source data. Up to 128 changed files can be reviewed in one turn.
+For sources over 32 KiB and up to 2 MiB, only the content digest is saved.
+If one of those files changes, the turn cannot be restored automatically.
+Review the changes on disk. A scan that exceeds the limits also stops without
+offering a partial restore. Project run limits are unchanged.
+
 ### Transcript navigation
 
 Once a question has scrolled out of view, a compact pinned preview links back to

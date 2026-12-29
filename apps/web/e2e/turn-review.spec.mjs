@@ -287,6 +287,15 @@ for (const scenario of ["dsh", "codex", "missing checkpoint"])
         "test_cost.py:2",
       );
       await expect(page.locator(".fq-project-links")).toContainText("run.py:2");
+      if (scenario === "codex") {
+        // Checkpoint scope must not depend on the explorer's first page.
+        const extra = join(repo, "examples");
+        await mkdir(extra);
+        await writeFile(join(extra, "large.py"), "#".repeat(33000));
+        await Promise.all(Array.from({ length: 130 }, (_, i) =>
+          writeFile(join(extra, i + ".py"), "pass\n"),
+        ));
+      }
       if (scenario === "missing checkpoint") {
         const error = "Incomplete project scan. Check file sizes and permissions.";
         await page.route("**/api/projects/*/source-control", (route) =>
