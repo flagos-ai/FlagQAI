@@ -4981,10 +4981,6 @@ body,
 .fq-project-start p {
   margin: 0 0 8px;
 }
-.fq-python-run-details summary {
-  cursor: pointer;
-  padding: 5px 0;
-}
 .fq-project-outputs {
   margin-top: 12px;
   border-top: 1px solid light-dark(#1525360c, #ffffff0c);
@@ -5063,28 +5059,19 @@ body,
   border-color: transparent;
   box-shadow: none;
 }
-.fq-python-run-details {
-  font-size: 11px;
-  color: var(--muted);
-}
-.fq-python-run-details[open] {
-  flex-basis: 100%;
-}
-.fq-python-run-details > div {
+.fq-python-console .fq-python-run-details {
   display: flex;
+  flex: none;
   flex-direction: column;
   gap: 5px;
-  padding: 6px 0;
+  padding: 6px 12px;
+  font-size: 11px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
 }
 .fq-workspace .fq-editor-file-actions,
-.fq-workspace .fq-project-folder,
-.fq-workspace .fq-python-run-details {
+.fq-workspace .fq-project-folder {
   margin-top: 0;
-}
-.fq-python-console .fq-python-run-details {
-  padding: 0;
-  max-height: none;
-  overflow: visible;
 }
 .fq-editor-sync {
   min-height: 34px;

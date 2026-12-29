@@ -150,7 +150,7 @@ export function EditorSyncBar({
                           ? "Local draft · Incoming changes need review"
                           : change?.outcome === "accepted"
                             ? "Agent changes accepted"
-                            : "Watching Agent file · Live sync"
+                            : tr("Live sync")
                 : "Share a model file to see Agent edits here")}
         </span>
         {state.agentDraft && (
@@ -161,7 +161,7 @@ export function EditorSyncBar({
               setReview(null);
             }}
           >
-            Return to draft
+            {tr("Return to draft")}
           </button>
         )}
         {link ? (

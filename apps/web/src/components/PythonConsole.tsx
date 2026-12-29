@@ -63,6 +63,8 @@ export function PythonConsole({
     !python.submitting && python.run?.id === python.selectedRunId
       ? python.run
       : undefined;
+  const [detailsId, setDetailsId] = useState<string>();
+  const detailsOpen = !!run && detailsId === run.id;
   const researchAction =
     run?.status === "completed" &&
     run.collection_status === "completed" &&
@@ -208,7 +210,19 @@ export function PythonConsole({
           title={missingRun ? tr("Run not found") : tr(feedback.label) + " · " + tr(feedback.message)}
         >
           {feedback.busy && <i aria-hidden="true" />}
-          <span>{tr(missingRun ? "Run not found" : feedback.label)}</span>
+          {run && !showCompilation ? (
+            <button
+              className="fq-run-disclosure"
+              aria-label={tr("Run details")}
+              aria-expanded={detailsOpen}
+              onClick={() => setDetailsId(detailsOpen ? undefined : run.id)}
+            >
+              <span>{tr(feedback.label)}</span>
+              <UIIcon name="chevron" size={12} />
+            </button>
+          ) : (
+            <span>{tr(missingRun ? "Run not found" : feedback.label)}</span>
+          )}
         </span>
         <div className="fq-console-actions">
           {missingRun && !showCompilation && (
@@ -330,6 +344,43 @@ export function PythonConsole({
       </div>
       {showCompilation && compilation}
       <div style={{ display: showCompilation ? "none" : "contents" }}>
+        {run && detailsOpen && (
+          <div className="fq-python-run-details">
+            {pythonRunTime(run.created_at) && (
+              <small>Submitted {pythonRunTime(run.created_at)}</small>
+            )}{" "}
+            {run?.project && (
+              <small>
+                {run.project.name} / {run.project.entry} ·{" "}
+                {run.project.files.length} frozen input files ·{" "}
+                {run.project.snapshot_hash.slice(0, 8)}
+              </small>
+            )}
+            {run && (
+              <small>
+                {tr("Run")} {run.id.slice(0, 8)} · execution{" "}
+                {run.execution_status || run.status} · collection{" "}
+                {run.collection_status || "pending"}
+              </small>
+            )}
+            <small>
+              {run?.runtime
+                ? `Python ${run.runtime.python} · ${run.environment.transport}`
+                : `${python.environment?.transport || "Configured environment"} · Python task`}
+              {run?.elapsed_seconds !== undefined
+                ? ` · ${run.elapsed_seconds}s · exit ${run.exit_code ?? "—"}`
+                : ""}
+            </small>
+            {run?.runtime?.sdk_version && (
+              <small>
+                FlagQuantum {run.runtime.sdk_version} ·{" "}
+                {run.runtime.save_load_supported
+                  ? "save/load ready"
+                  : "SDK upgrade needed for .fqx"}
+              </small>
+            )}
+          </div>
+        )}
         <PythonRunSummary
           state={state}
           run={run}
@@ -569,46 +620,6 @@ export function PythonConsole({
               event.target.value = "";
             }}
           />
-          {run && (
-            <details className="fq-python-run-details">
-              <summary>Run details</summary>
-              <div>
-                {pythonRunTime(run.created_at) && (
-                  <small>Submitted {pythonRunTime(run.created_at)}</small>
-                )}{" "}
-                {run?.project && (
-                  <small>
-                    {run.project.name} / {run.project.entry} ·{" "}
-                    {run.project.files.length} frozen input files ·{" "}
-                    {run.project.snapshot_hash.slice(0, 8)}
-                  </small>
-                )}
-                {run && (
-                  <small>
-                    {tr("Run")} {run.id.slice(0, 8)} · execution{" "}
-                    {run.execution_status || run.status} · collection{" "}
-                    {run.collection_status || "pending"}
-                  </small>
-                )}
-                <small>
-                  {run?.runtime
-                    ? `Python ${run.runtime.python} · ${run.environment.transport}`
-                    : `${python.environment?.transport || "Configured environment"} · Python task`}
-                  {run?.elapsed_seconds !== undefined
-                    ? ` · ${run.elapsed_seconds}s · exit ${run.exit_code ?? "—"}`
-                    : ""}
-                </small>
-                {run?.runtime?.sdk_version && (
-                  <small>
-                    FlagQuantum {run.runtime.sdk_version} ·{" "}
-                    {run.runtime.save_load_supported
-                      ? "save/load ready"
-                      : "SDK upgrade needed for .fqx"}
-                  </small>
-                )}
-              </div>
-            </details>
-          )}
           {run?.collection_status === "collecting" && (
             <small role="status">Collecting saved experiments…</small>
           )}

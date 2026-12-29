@@ -277,3 +277,28 @@ test("Agent and output panels restore preferred sizes after temporary window con
   await output.dblclick();
   await expect.poll(panelHeight).toBe(180);
 });
+
+test("completed Python output shares its status row with run details", async ({ page }) => {
+  await page.setViewportSize({ width: 1512, height: 900 });
+  await page.goto("/#model");
+  const button = name => page.getByRole("button", { name, exact: true });
+  const editor = page.getByLabel("Quantum model code editor", { exact: true });
+  await editor.fill("print('compact output')");
+  await button("Run Python").click();
+  const status = page.getByRole("status", { name: "Python run status" });
+  await expect(status).toHaveText("Completed", { timeout: 18000 });
+  const details = button("Run details");
+  const footer = page.locator(".fq-model-center > .fq-editor-status");
+  const title = page.locator(".fq-python-console > .fq-pane-title");
+  const top = await footer.boundingBox();
+  const end = await title.boundingBox();
+  expect(end.y + end.height - top.y).toBeLessThanOrEqual(106);
+  await expect(footer).not.toContainText("Script completed");
+  await expect(page.locator(".fq-python-result-toolbar")).toBeHidden();
+  await details.press("Enter");
+  await expect(page.locator(".fq-python-run-details")).toContainText("execution");
+  await details.click();
+  await expect(page.locator(".fq-python-run-details")).toBeHidden();
+  await button("Collapse bottom panel").click();
+  await expect(footer).toContainText("Script completed");
+});

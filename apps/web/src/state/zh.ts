@@ -1,4 +1,7 @@
 export const zh: Record<string, string> = {
+  "Live sync": "实时同步",
+  "Return to draft": "返回草稿",
+  "Run details": "运行详情",
   "Open remote folder": "打开远程文件夹",
   "No checkpoint for this turn": "本轮未创建检查点",
   "Could not capture changes": "无法记录更改",

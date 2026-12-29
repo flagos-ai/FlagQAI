@@ -703,6 +703,9 @@ export function ModelPage({
       if (circuits.run && circuits.run.status !== "completed")
         return tr(circuits.run.status);
       if (compiled) return chinese ? "已保存电路" : "Saved circuit available";
+      if (circuits.run && !focus && !folded && !researchOpen &&
+          bottom === "Output" && python.selectedRunId === circuits.run.id)
+        return null;
       return circuits.run ? (chinese ? "脚本已完成" : "Script completed") : undefined;
     }
     if (compilingSource === state.source) return tr("Compiling…");
@@ -2468,9 +2471,11 @@ export function ModelPage({
               previous={!state.execution && !!circuits.previous}
               unverified={circuits.unverified}
             >
-              <span className="fq-run-state" title={statusLabel} data-idle={!status}>
-                {statusLabel}
-              </span>
+              {status !== null && (
+                <span className="fq-run-state" title={statusLabel} data-idle={!status}>
+                  {statusLabel}
+                </span>
+              )}
             </RunContext>
           )}
         </div>

@@ -115,9 +115,9 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 34px;
+  min-height: 29px;
   flex: none;
-  padding: 6px 8px;
+  padding: 4px 8px;
   border-radius: 0;
   white-space: nowrap;
 }
@@ -687,6 +687,38 @@
   margin-top: 12px;
   gap: 2px;
 }
+.fq-workspace .fq-model-center .fq-python-console > .fq-pane-title {
+  height: auto;
+  min-height: 32px;
+  padding-block: 2px;
+}
+.fq-workspace.fq-ui-controls .fq-console-run-state .fq-run-disclosure {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 24px;
+  padding: 0 3px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font: inherit;
+  color: inherit;
+}
+.fq-run-disclosure span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fq-run-disclosure svg { flex: none; transform: rotate(90deg); }
+.fq-run-disclosure[aria-expanded="true"] svg { transform: rotate(-90deg); }
+.fq-workspace.fq-ui-controls .fq-console-run-state .fq-run-disclosure:hover {
+  color: var(--mark);
+  background: var(--wash);
+}
+.fq-workspace .fq-python-result-toolbar:not(:has(> :not([hidden]))) {
+  display: none;
+}
 .fq-workspace .fq-model-center .fq-python-console .fq-console-title {
   display: none;
 }
@@ -1224,6 +1256,26 @@
 }
 .fq-workspace .fq-editor-status:has(.fq-selection-action) > .fq-model-document {
   min-width: min-content;
+}
+.fq-editor-status .fq-filename > span:not(.fq-location) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fq-editor-status .fq-filename > svg { flex: none; }
+@container (min-width: 580px) {
+  .fq-workspace .fq-editor-status .fq-editor-sync:not(.conflict):not(:has(> button ~ button)) {
+    flex-wrap: nowrap;
+    flex: 0 1 auto;
+  }
+  .fq-workspace .fq-editor-status .fq-model-document:not(:has(.conflict, .fq-editor-sync > button ~ button)) {
+    flex-wrap: nowrap;
+    min-width: 0;
+    flex-basis: 0;
+  }
+  .fq-workspace .fq-editor-status .fq-model-document > .fq-filename:not(:has(button)) {
+    flex: 1 1 auto;
+    max-width: max-content;
+  }
 }
 .fq-workspace .fq-editor-status .fq-editor-sync:not(.conflict):has(> button:only-of-type) {
   flex: 0 0 auto;
