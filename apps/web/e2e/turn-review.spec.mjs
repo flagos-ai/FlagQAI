@@ -271,7 +271,18 @@ for (const scenario of ["dsh", "codex", "missing checkpoint"])
       await expect(preview).not.toContainText("outside_selection");
       await button("Close attachment preview").click();
       if (backendId === "dsh") await button("Auto context").click();
-      await button("Related files · Off").click();
+      const related = button("Related files · Off");
+      const fileBox = await context.boundingBox();
+      const relatedBox = await related.boundingBox();
+      expect(Math.abs(fileBox.y - relatedBox.y)).toBeLessThan(3);
+      const shortHeight = (await input.boundingBox()).height;
+      expect(shortHeight).toBeGreaterThanOrEqual(96);
+      await input.fill("请帮我检查这段程序的运行结果。\n".repeat(16));
+      expect((await input.boundingBox()).height).toBeGreaterThan(200);
+      await expect(button("Send message")).toBeInViewport({ ratio: 1 });
+      await input.fill("Optimize solve_qaoa");
+      await expect.poll(async () => (await input.boundingBox()).height).toBe(shortHeight);
+      await related.click();
       await expect(page.locator(".fq-project-links")).toContainText(
         "test_cost.py:2",
       );

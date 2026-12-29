@@ -1582,122 +1582,124 @@ export function AgentPanel({
           ) : null
         )}
         <div className="fq-agent-input">
-          {allowRelated && (
-            <div className="fq-project-context">
-              <button
-                aria-pressed={!!useRelated}
-                title="Attach up to two snippets and a list of related paths and lines. Click to inspect before sending."
-                onClick={() => {
-                  setRelatedScope(useRelated ? "" : scope);
-                  setExcluded(new Set());
-                }}
-              >
-                {githubChinese ? "关联文件" : "Related files"} · {useRelated ? (githubChinese ? "开" : "On") : (githubChinese ? "关" : "Off")}
-              </button>
-              {useRelated && (
-                <small>
-                  {sourceIndex.loading
-                    ? "Indexing…"
-                    : pinned.length >= 4
-                      ? "Attachment limit"
-                      : related.length +
-                        " snippets" +
-                        (related[0]?.references?.length
-                          ? " · " + related[0].references.length + " links"
-                          : "")}
-                  {sourceIndex.missing ||
-                  project?.truncated ||
-                  !!project?.errors?.length
-                    ? " · Partial index"
-                    : ""}
-                </small>
-              )}
-              {useRelated && !!excluded.size && (
-                <button onClick={() => setExcluded(new Set())}>
-                  Reset exclusions
+          <div className="fq-composer-context">
+            {contextItem && (agent.session || selectionRef) && (
+              <div className="fq-smart-context">
+                <button
+                  aria-label="Auto context"
+                  aria-pressed={contextOn}
+                  disabled={!agent.session?.id}
+                  title={githubChinese ? "附上当前选区或文件、路径和相关诊断" :
+                    "Include selection or file, path and matching diagnostics for this session"}
+                  onClick={() =>
+                    setContextSession(contextOn ? undefined : agent.session?.id)
+                  }
+                >
+                  <UIIcon name="file" size={13} />{" "}
+                  {contextOn ? (githubChinese ? "已附上" : "Included") : (githubChinese ? "附上" : "Include")}
                 </button>
-              )}
-              {related[0]?.references?.length && (
-                <details className="fq-project-links">
-                  <summary>Related files</summary>
-                  {related[0].references.map((ref) => {
-                    const doc = sourceIndex.index.docs.find(
-                      (d) =>
-                        d.projectId === project?.id &&
-                        (d.path ?? d.file?.path ?? d.name) === ref.path,
-                    );
-                    return (
-                      <div key={ref.path + ":" + ref.line}>
-                        <span>
-                          {ref.role} · {ref.path}:{ref.line}
-                        </span>
-                        {doc && (
-                          <button
-                            aria-label={
-                              "Exclude linked file " +
-                              ref.path +
-                              " line " +
-                              ref.line
-                            }
-                            onClick={() =>
-                              setExcluded(new Set([...excluded, doc.id]))
-                            }
-                          >
-                            ×
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </details>
-              )}
-              {related.map((item) => (
-                <div key={item.id}>
-                  <button
-                    title={item.reason + " · Preview matching code"}
-                    onClick={() => setPreview(item)}
-                  >
-                    {item.name} <small>{item.reason}</small>
+                <button
+                  className="fq-context-source"
+                  title={"Preview context · " + contextItem.name}
+                  onClick={() => setPreview(contextItem)}
+                >
+                  {contextOn && !includeContext ? "Skipped · " : ""}
+                  {contextItem.name}
+                  {contextItem.failure ? " · Error" : ""}
+                  {contextItem.diagnostics?.length ? " · " + contextItem.diagnostics.length +
+                    (githubChinese ? " 个问题" : contextItem.diagnostics.length === 1 ? " issue" : " issues") : ""}
+                  {contextItem.truncated ? " · Truncated" : ""}
+                </button>
+              </div>
+            )}
+            {allowRelated && (
+              <div className="fq-project-context">
+                <button
+                  aria-pressed={!!useRelated}
+                  title="Attach up to two snippets and a list of related paths and lines. Click to inspect before sending."
+                  onClick={() => {
+                    setRelatedScope(useRelated ? "" : scope);
+                    setExcluded(new Set());
+                  }}
+                >
+                  {githubChinese ? "关联文件" : "Related files"} · {useRelated ? (githubChinese ? "开" : "On") : (githubChinese ? "关" : "Off")}
+                </button>
+                {useRelated && (
+                  <small>
+                    {sourceIndex.loading
+                      ? "Indexing…"
+                      : pinned.length >= 4
+                        ? "Attachment limit"
+                        : related.length +
+                          " snippets" +
+                          (related[0]?.references?.length
+                            ? " · " + related[0].references.length + " links"
+                            : "")}
+                    {sourceIndex.missing ||
+                    project?.truncated ||
+                    !!project?.errors?.length
+                      ? " · Partial index"
+                      : ""}
+                  </small>
+                )}
+                {useRelated && !!excluded.size && (
+                  <button onClick={() => setExcluded(new Set())}>
+                    Reset exclusions
                   </button>
-                  <button
-                    aria-label={"Exclude " + item.name}
-                    onClick={() => setExcluded(new Set([...excluded, item.id]))}
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-          {contextItem && (agent.session || selectionRef) && (
-            <div className="fq-smart-context">
-              <button
-                aria-label="Auto context"
-                aria-pressed={contextOn}
-                disabled={!agent.session?.id}
-                title={githubChinese ? "附上当前选区或文件、路径和相关诊断" :
-                  "Include selection or file, path and matching diagnostics for this session"}
-                onClick={() =>
-                  setContextSession(contextOn ? undefined : agent.session?.id)
-                }
-              >
-                <UIIcon name="file" size={13} />{" "}
-                {contextOn ? (githubChinese ? "已附上" : "Included") : (githubChinese ? "附上" : "Include")}
-              </button>
-              <button
-                className="fq-context-source"
-                title={"Preview context · " + contextItem.name}
-                onClick={() => setPreview(contextItem)}
-              >
-                {contextOn && !includeContext ? "Skipped · " : ""}
-                {contextItem.name}
-                {contextItem.failure ? " · Error" : ""}
-                {contextItem.diagnostics?.length ? " · " + contextItem.diagnostics.length +
-                  (githubChinese ? " 个问题" : contextItem.diagnostics.length === 1 ? " issue" : " issues") : ""}
-                {contextItem.truncated ? " · Truncated" : ""}
-              </button>
-            </div>
-          )}
+                )}
+                {related[0]?.references?.length && (
+                  <details className="fq-project-links">
+                    <summary>Related files</summary>
+                    {related[0].references.map((ref) => {
+                      const doc = sourceIndex.index.docs.find(
+                        (d) =>
+                          d.projectId === project?.id &&
+                          (d.path ?? d.file?.path ?? d.name) === ref.path,
+                      );
+                      return (
+                        <div key={ref.path + ":" + ref.line}>
+                          <span>
+                            {ref.role} · {ref.path}:{ref.line}
+                          </span>
+                          {doc && (
+                            <button
+                              aria-label={
+                                "Exclude linked file " +
+                                ref.path +
+                                " line " +
+                                ref.line
+                              }
+                              onClick={() =>
+                                setExcluded(new Set([...excluded, doc.id]))
+                              }
+                            >
+                              ×
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </details>
+                )}
+                {related.map((item) => (
+                  <div key={item.id}>
+                    <button
+                      title={item.reason + " · Preview matching code"}
+                      onClick={() => setPreview(item)}
+                    >
+                      {item.name} <small>{item.reason}</small>
+                    </button>
+                    <button
+                      aria-label={"Exclude " + item.name}
+                      onClick={() => setExcluded(new Set([...excluded, item.id]))}
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
           {attachments.length > 0 && (
             <div
               className="fq-agent-attachment-chips"

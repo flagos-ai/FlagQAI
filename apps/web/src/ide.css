@@ -428,10 +428,23 @@
   color: var(--mark);
   white-space: nowrap;
 }
-.fq-workspace .fq-agent-input > .fq-smart-context {
+.fq-workspace .fq-agent-input > .fq-composer-context {
   padding: 6px 8px 0;
-  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.fq-workspace .fq-agent-input > .fq-composer-context:empty {
+  display: none;
+}
+.fq-composer-context .fq-smart-context {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   min-width: 0;
+  flex: 1 1 135px;
+}
+.fq-smart-context > button:first-child {
+  flex: none;
 }
 .fq-workspace .fq-agent-input .fq-smart-context button {
   font-size: 11px;
@@ -806,8 +819,17 @@
 .fq-semantic-hit strong{font-size:13px;color:var(--mark);overflow-wrap:anywhere}
 .fq-workspace .fq-results .fq-semantic-hit code{white-space:pre;line-height:1.55;overflow:hidden;text-overflow:ellipsis}
 .fq-source-search header strong{flex:1}
-.fq-workspace .fq-agent-input > .fq-project-context{
- display:flex;flex-wrap:wrap;gap:4px;align-items:center;justify-content:flex-start;padding:6px 8px 0;min-width:0
+.fq-composer-context .fq-project-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.fq-project-context:has(> button[aria-pressed=true]) {
+  flex-basis: 100%;
+  max-height: min(18vh, 148px);
+  overflow-y: auto;
 }
 .fq-workspace .fq-project-context button{
  min-height:22px;padding:3px 6px;border-radius:7px;white-space:nowrap;font-size:11px;overflow:hidden;text-overflow:ellipsis

@@ -980,7 +980,8 @@
 }
 .fq-workspace .fq-agent-input textarea {
   font-size: 14px;
-  padding: 12px 14px;
+  line-height: 20px;
+  padding: 8px 14px;
   color: var(--ink);
 }
 .fq-workspace .fq-agent-composer-actions .fq-agent-send {

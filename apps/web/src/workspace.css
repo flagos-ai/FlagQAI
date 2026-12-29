@@ -1628,12 +1628,18 @@ body,
   font-size: 12px;
   line-height: 18px;
   padding: 8px 46px 8px 10px;
-  min-height: 52px;
-  height: 52px;
-  max-height: clamp(52px, 26vh, 180px);
+  display: block;
+  min-height: 96px;
+  max-height: clamp(96px, 40vh, 384px);
   overflow-y: hidden;
   resize: none;
   outline: none;
+}
+@media (max-height: 620px) {
+  .fq-workspace .fq-agent-input textarea {
+    min-height: 78px;
+    max-height: clamp(78px, 32vh, 198px);
+  }
 }
 .fq-agent-input > div {
   display: flex;
