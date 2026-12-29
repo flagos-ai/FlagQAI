@@ -844,7 +844,10 @@ body,
     height: 6px;
     cursor: row-resize;
   }
-  .fq-visualizer {
+  .fq-visualizer.is-empty {
+    flex: 1;
+  }
+  .fq-visualizer:not(.is-empty) {
     min-height: 650px;
   }
   .fq-filename {

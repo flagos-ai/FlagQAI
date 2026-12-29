@@ -14,12 +14,14 @@ test("Quantum can import in focus mode and return to the Python draft", async ({
 }) => {
   await page.goto("/#program");
   const focus = page.getByRole("button", { name: "Focus quantum circuit" });
-  const info = page.getByRole("button", { name: "Info", exact: true });
-  await focus.click();
-  await expect(info).toHaveAttribute("aria-expanded", "false");
-  await info.click();
-  await expect(page.locator("#fq-program-info-panel")).toBeVisible();
-  await expect(focus).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("#fq-program-info-panel")).toHaveCount(0);
+  for (const name of ["Info", "Download circuit", "Run setup"])
+    await expect(page.getByRole("button", { name, exact: true })).toHaveCount(0);
+  for (const [width, height] of [[1360, 800], [760, 440], [960, 400]]) {
+    await page.setViewportSize({ width, height });
+    for (const name of ["Open Python in Editor", "Import circuit"])
+      await expect(page.getByRole("button", { name, exact: true })).toBeInViewport({ ratio: 1 });
+  }
   await focus.click();
   const panel = page.locator(".fq-workspace-empty");
   const [chooser] = await Promise.all([
@@ -56,6 +58,14 @@ test("OpenQASM draft can be compiled directly from Quantum", async ({
   await expect(
     page.getByRole("button", { name: "Download circuit" }),
   ).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Run setup", exact: true })).toBeEnabled();
+  const focus = page.getByRole("button", { name: "Focus quantum circuit" });
+  const info = page.getByRole("button", { name: "Info", exact: true });
+  await focus.click();
+  await expect(info).toHaveAttribute("aria-expanded", "false");
+  await info.click();
+  await expect(page.locator("#fq-program-info-panel")).toBeVisible();
+  await expect(focus).toHaveAttribute("aria-pressed", "false");
 });
 
 test("Python panel keeps a single editor run action without simulator controls", async ({

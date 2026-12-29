@@ -190,7 +190,9 @@ test("navigation keeps the command palette anchored across pages and docked Agen
         );
         await expect(bar).toHaveCSS("height", "44px");
         await expect(
-          bar.getByRole("button", { name: "Run setup" }),
+          bar.getByRole("button", {
+            name: name === "Circuits" ? "Gate reference" : "Run setup",
+          }),
         ).toBeInViewport();
       }
     }

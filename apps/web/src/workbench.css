@@ -1324,20 +1324,22 @@
   color: var(--mark);
 }
 .fq-workspace .fq-workspace-empty {
-  gap: 15px;
+  gap: 12px;
   min-height: 0;
   overflow: auto;
   justify-content: safe center;
-  padding: 24px;
+  padding: 16px;
 }
 .fq-workspace-empty .fq-circuit-glyph {
-  width: 120px;
-  height: 52px;
+  width: 96px;
+  height: 42px;
   color: var(--mark);
   flex-shrink: 0;
 }
-.fq-workspace .fq-workspace-empty :is(h1, h2) {
-  font-size: 22px;
+.fq-workspace .fq-workspace-empty :is(h1, h2, h3),
+.fq-workspace .fq-ex-hub .fq-hub-empty h3 {
+  font-size: 18px;
+  line-height: 1.35;
   font-weight: 600;
   letter-spacing: -0.025em;
   color: var(--ink);

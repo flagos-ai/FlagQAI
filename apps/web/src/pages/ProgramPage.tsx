@@ -43,7 +43,6 @@ export function ProgramPage({
   onUpload: () => void;
 }) {
   const { t: tr, chinese } = useLocale();
-  const emptyHint = chinese ? "请先编译或导入电路" : "Compile or import a circuit first";
   const stacked = useStackedPanels();
   const [selection, setSelection] = useState<CircuitSelection | null>(null),
     [info, changeInfo] = usePreference("fq-program-info-open-v1", true, state.project?.id, ["on", "off"]),
@@ -66,7 +65,7 @@ export function ProgramPage({
     setInspecting(false);
     changeInfo(open);
   }
-  const showInfo = (info || inspecting) && !focus && state.runHost !== "program";
+  const showInfo = !!c && (info || inspecting) && !focus && state.runHost !== "program";
   const selectedModule =
     selection && "module" in selection ? selection.module : null;
   const sourceStart = selectedModule?.source_start;
@@ -87,10 +86,10 @@ export function ProgramPage({
           showInfo ? `minmax(0,1fr) 6px ${infoWidth}px` : "minmax(0,1fr)",
       }}
     >
-      <section className="fq-visualizer">
+      <section className={c ? "fq-visualizer" : "fq-visualizer is-empty"}>
         <div
           className="fq-toolbar fq-circuit-header"
-          aria-label="Circuit actions"
+          aria-label={tr("Circuit actions")}
         >
           <span
             className="fq-circuit-name"
@@ -115,67 +114,71 @@ export function ProgramPage({
           {program && (
             <button
               onClick={() => dispatch({ type: "navigate", page: "model" })}
-              title="Return to your editor draft and reading position"
+              title={tr("Return to your editor draft and reading position")}
             >
               {tr("Back to code")}
             </button>
           )}
           <div className="push" />
-          <button
-            aria-label={tr("Info")}
-            aria-pressed={showInfo}
-            aria-expanded={showInfo}
-            aria-controls="fq-program-info-panel"
-            title={
-              showInfo ? "Hide program information" : "Show program information"
-            }
-            onClick={() => {
-              setFocus(false);
-              if (state.runHost === "program") dispatch({type: "close-run"});
-              chooseInfo(!showInfo);
-            }}
-          >
-            <UIIcon name="info" size={14} />
-            <span className="fq-circuit-action-label">{tr("Info")}</span>
-          </button>
+          {program && c && (
+            <button
+              aria-label={tr("Info")}
+              aria-pressed={showInfo}
+              aria-expanded={showInfo}
+              aria-controls="fq-program-info-panel"
+              title={
+                tr(showInfo ? "Hide program information" : "Show program information")
+              }
+              onClick={() => {
+                setFocus(false);
+                if (state.runHost === "program") dispatch({type: "close-run"});
+                chooseInfo(!showInfo);
+              }}
+            >
+              <UIIcon name="info" size={14} />
+              <span className="fq-circuit-action-label">{tr("Info")}</span>
+            </button>
+          )}
           <button aria-label={tr("Gate reference")} title={tr("Gate reference")} onClick={() => setReference("")}>
             <UIIcon name="book" size={14} />
             <span className="fq-circuit-action-label">{tr("Gate reference")}</span>
           </button>
-          <button
-            disabled={!program}
-            className="fq-control-icon"
-            title={program ? tr("Download circuit") : emptyHint}
-            aria-label={tr("Download circuit")}
-            onClick={() =>
-              svg.current &&
-              download(
-                program!.name + ".svg",
-                svg.current.outerHTML,
-                "image/svg+xml",
-              )
-            }
-          >
-            <UIIcon name="download" />
-          </button>
+          {program && c && (
+            <button
+              className="fq-control-icon"
+              title={tr("Download circuit")}
+              aria-label={tr("Download circuit")}
+              onClick={() =>
+                svg.current &&
+                download(
+                  program.name + ".svg",
+                  svg.current.outerHTML,
+                  "image/svg+xml",
+                )
+              }
+            >
+              <UIIcon name="download" />
+            </button>
+          )}
           <button
             className="fq-control-icon"
             aria-pressed={focus}
-            aria-label="Focus quantum circuit"
-            title={focus ? "Restore circuit layout" : "Focus quantum circuit"}
+            aria-label={tr("Focus quantum circuit")}
+            title={tr(focus ? "Restore circuit layout" : "Focus quantum circuit")}
             onClick={() => setFocus(!focus)}
           >
             <UIIcon name={focus ? "restore" : "expand"} />
           </button>
-          <button
-            className="primary"
-            disabled={!program || state.busy}
-            title={program ? undefined : emptyHint}
-            onClick={() => program && dispatch({ type: "prepare-circuit-run", program })}
-          >
-            <UIIcon name="play" size={14} />
-            {chinese ? "运行配置" : "Run setup"}
-          </button>
+          {program && c && (
+            <button
+              className="primary"
+              disabled={state.busy}
+              onClick={() => dispatch({ type: "prepare-circuit-run", program })}
+            >
+              <UIIcon name="play" size={14} />
+              {chinese ? "运行配置" : "Run setup"}
+            </button>
+          )}
         </div>
         {c ? (
           <CircuitCanvas
@@ -234,7 +237,7 @@ export function ProgramPage({
       {showInfo && (
         <>
           <Separator
-            label="Resize program information"
+            label={tr("Resize program information")}
             reverse
             orientation={stacked ? "horizontal" : "vertical"}
             value={infoWidth}
@@ -251,8 +254,8 @@ export function ProgramPage({
             <div className="fq-pane-title">
               {tr("Program info")}
               <CloseButton
-                label="Collapse program information"
-                title="Hide program information"
+                label={tr("Collapse program information")}
+                title={tr("Hide program information")}
                 onClick={() => chooseInfo(false)}
               />
             </div>
@@ -364,7 +367,7 @@ export function ProgramPage({
               ) : null}
             </section>
             <Separator
-              label="Resize program summary and node details"
+              label={tr("Resize program summary and node details")}
               orientation="horizontal"
               value={summaryHeight}
               onChange={setSummaryHeight}

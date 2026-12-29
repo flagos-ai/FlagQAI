@@ -133,3 +133,22 @@ test("Changes opens disk review from the project rail", async ({ page }) => {
   await page.getByRole("button", { name: "Close file review" }).click();
   await expect(button("Editor")).toHaveAttribute("aria-current", "page");
 });
+
+test("empty Changes view uses the full pane and follows the workspace language", async ({ page }) => {
+  await page.goto("/#model");
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await button("Open project").click();
+  await button("Create new").click();
+  await page.getByLabel("Project directory", { exact: true }).fill("empty-review-" + Date.now());
+  await button("Create folder").click();
+  await button("Changes").click();
+  const review = page.locator(".fq-disk-review");
+  await expect(review.getByText("No tracked source files")).toBeVisible();
+  await expect(review.locator("aside")).toHaveCount(0);
+  await button("Workspace settings").click();
+  await button("简体中文").click();
+  await page.keyboard.press("Escape");
+  await expect(review.getByText("暂无跟踪的源文件")).toBeInViewport();
+  await button("关闭文件审查").click();
+  await expect(button("编辑器")).toHaveAttribute("aria-current", "page");
+});
