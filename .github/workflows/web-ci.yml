@@ -56,7 +56,8 @@ jobs:
     name: Web and real SDK acceptance
     needs: admission
     runs-on: ${{ fromJSON(needs.admission.outputs.runner || '"ubuntu-latest"') }}
-    timeout-minutes: 30
+    # Includes SDK setup, the full Python suite and three browser workers.
+    timeout-minutes: 55
     env:
       PYTHONPATH: ${{ github.workspace }}/.ci-flagquantum-sdk
       FQ_LOCAL_PYTHON: python3
