@@ -1,5 +1,10 @@
 export const zh: Record<string, string> = {
   "Open remote folder": "打开远程文件夹",
+  "Chat mode": "对话模式",
+  "Read only": "只读",
+  "Plan only": "仅规划",
+  "Full access": "完整访问权限",
+  "Workspace edits": "可编辑工作区",
   Model: "模型",
   Synthesis: "综合",
   Editor: "编辑器",

@@ -241,12 +241,8 @@ for (const backendId of ["dsh", "codex"])
       if ((await toggle.getAttribute("aria-expanded")) !== "true")
         await toggle.click();
       await button("Connect Agent").click();
-      const mode = (name) =>
-        page
-          .getByRole("group", { name: "Chat mode" })
-          .getByRole("button", { name, exact: true });
       const input = page.locator("#fq-agent-request");
-      await expect(mode("Agent")).toHaveAttribute("aria-pressed", "true");
+      await expect(input).toBeEnabled();
       await input.fill("Optimize solve_qaoa");
       await button("Fix & test").click();
       const task = page.getByRole("dialog", { name: "Project task" });

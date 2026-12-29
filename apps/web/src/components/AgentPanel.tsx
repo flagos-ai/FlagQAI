@@ -671,6 +671,14 @@ export function AgentPanel({
   };
   const mode = chatMode(agent.view.controls);
   const editable = mode === "agent";
+  const fullAccess = agent.view.controls?.mode.current === "danger-full-access";
+  const accessNotice = fullAccess
+    ? tr("Full access")
+    : mode === "ask"
+      ? tr("Read only")
+      : mode === "plan"
+        ? tr("Plan only")
+        : null;
   const { experiment } = bridge;
   useEffect(() => {
     if (!editable && experiment.enabled && !experiment.progress?.busy)
@@ -1539,68 +1547,29 @@ export function AgentPanel({
             </div>
           )}
         {hasModes(agent.view.controls) && (
-          <div className="fq-chat-mode">
-            <div role="group" aria-label="Chat mode">
-              {(["ask", "plan", "agent"] as ChatMode[]).map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={mode === id}
-                  title={
-                    id === "ask"
-                      ? "Answer questions with read-only access"
-                      : id === "plan"
-                        ? "Prepare a plan before making changes"
-                        : "Edit files and run tasks with workspace permissions"
-                  }
-                  disabled={
-                    !ready ||
-                    running ||
-                    agent.busy ||
-                    !!agent.pendingDelivery ||
-                    !!agent.view.context?.compaction ||
-                    (id === "plan" && !agent.view.controls?.plan?.available)
-                  }
-                  onClick={() => {
-                    if (mode !== id) void agent.setChatMode(id);
-                  }}
-                >
-                  {id === "ask" ? "Ask" : id === "plan" ? "Plan" : "Agent"}
-                </button>
-              ))}
-            </div>
-            {lastPlan && !draft.trim() && !attachments.length ? (
-              <button
-                className="fq-use-plan"
-                title="Switch to Agent and prepare a message for review"
-                disabled={
-                  !ready || running || agent.busy || !!agent.pendingDelivery
+          lastPlan && !draft.trim() && !attachments.length ? (
+            <button
+              className="fq-use-plan"
+              title="Switch to Agent and prepare a message for review"
+              disabled={
+                !ready || running || agent.busy || !!agent.pendingDelivery
+              }
+              onClick={async () => {
+                if (await agent.setChatMode("agent")) {
+                  setDraft((value) =>
+                    value.trim()
+                      ? value
+                      : "Implement the plan above and verify the changes.",
+                  );
+                  input.current?.focus();
                 }
-                onClick={async () => {
-                  if (await agent.setChatMode("agent")) {
-                    setDraft((value) =>
-                      value.trim()
-                        ? value
-                        : "Implement the plan above and verify the changes.",
-                    );
-                    input.current?.focus();
-                  }
-                }}
-              >
-                Use plan →
-              </button>
-            ) : (
-              <small>
-                {editable
-                  ? agent.view.controls?.mode.current === "danger-full-access"
-                    ? "Full access"
-                    : "Workspace edits"
-                  : mode === "ask"
-                    ? "Read only"
-                    : "Plan only"}
-              </small>
-            )}
-          </div>
+              }}
+            >
+              Use plan →
+            </button>
+          ) : accessNotice ? (
+            <span className="fq-access-notice">{accessNotice}</span>
+          ) : null
         )}
         <div className="fq-agent-input">
           {allowRelated && (
@@ -2167,6 +2136,32 @@ export function AgentPanel({
                   {ready ? tr("Reconnect Agent") : tr("Connect Agent")}
                 </button>
               </div>
+              {hasModes(agent.view.controls) && (
+                <label className="fq-chat-mode">
+                  {tr("Chat mode")}
+                  <select
+                    value={mode}
+                    disabled={
+                      !ready ||
+                      running ||
+                      agent.busy ||
+                      !!agent.pendingDelivery ||
+                      !!agent.view.context?.compaction
+                    }
+                    onChange={(event) =>
+                      void agent.setChatMode(event.currentTarget.value as ChatMode)
+                    }
+                  >
+                    <option value="ask">Ask · {tr("Read only")}</option>
+                    {agent.view.controls?.plan?.available && (
+                      <option value="plan">Plan · {tr("Plan only")}</option>
+                    )}
+                    <option value="agent">
+                      Agent · {fullAccess ? tr("Full access") : tr("Workspace edits")}
+                    </option>
+                  </select>
+                </label>
+              )}
               {agent.session && (
                 <section className="fq-usage-controls">
                   <strong>Context window</strong>{" "}

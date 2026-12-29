@@ -111,38 +111,40 @@ test("switch modes, gate execution and use a plan without sending it", async ({
   if ((await toggle.getAttribute("aria-expanded")) !== "true")
     await toggle.click();
   await button("Connect Agent").click();
-  const mode = (name) =>
-    page
-      .getByRole("group", { name: "Chat mode" })
-      .getByRole("button", { name, exact: true });
+  const mode = page.getByRole("combobox", { name: "Chat mode" });
+  const selectMode = async (value) => {
+    await button("Conversation options").click();
+    await mode.selectOption(value);
+    await expect(mode).toHaveValue(value);
+    await page.keyboard.press("Escape");
+    await expect(mode).toHaveCount(0);
+  };
   const input = page.locator("#fq-agent-request");
-  await expect(mode("Agent")).toHaveAttribute("aria-pressed", "true");
+  await expect(mode).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath("agent-ready.png") });
   await button("Conversation options").click();
+  await expect(mode).toHaveValue("agent");
   await expect(button("Configure automatic compaction")).toBeVisible();
   await page.keyboard.press("Escape");
   await input.fill("Please explain parity.");
-  await mode("Ask").click();
-  await expect(mode("Ask")).toHaveAttribute("aria-pressed", "true");
+  await selectMode("ask");
   await expect(button("Circuit experiment")).toHaveCount(0);
   await expect(input).toHaveValue("Please explain parity.");
   await button("Send message").click();
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0].text).toContain('"chatMode":"ask"');
   expect(sent[0].text).not.toContain("--port");
-  await mode("Plan").click();
-  await expect(mode("Plan")).toHaveAttribute("aria-pressed", "true");
+  await selectMode("plan");
   await input.fill("Prepare the steps");
   await button("Send message").click();
   await expect.poll(() => sent.length).toBe(2);
   expect(sent[1].text).toContain('"chatMode":"plan"');
   await button("Use plan →").click();
-  await expect(mode("Agent")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".fq-access-notice")).toHaveCount(0);
   await expect(input).toHaveValue(/Implement the plan/);
   await expect(button("Circuit experiment")).toBeVisible();
   expect(sent.length).toBe(2);
-  await mode("Ask").click();
-  await expect(mode("Ask")).toHaveAttribute("aria-pressed", "true");
+  await selectMode("ask");
   controls.mode.current = "workspace-write";
   await button("Send message").click();
   await expect(page.getByText(/session mode changed/)).toBeVisible();
