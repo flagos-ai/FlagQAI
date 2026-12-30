@@ -185,7 +185,7 @@ function createSessionBinding(resourceId, session, onError, release, createView)
   let seeding = true;
   let queued = [];
   let control;
-  let activeTurn;
+  let activeTurn, task, todos;
   let cancelTarget;
   let cancelEnded = false;
   let cancelling = false;
@@ -193,7 +193,11 @@ function createSessionBinding(resourceId, session, onError, release, createView)
   const publish = (event, meta) => {
     if (disposed) return;
     if (event.type === 'pending.changed') queued = event.items;
-    if (event.type === 'turn.start') activeTurn = event.turn;
+    if (event.type === 'turn.start' && !event.parentCallId) activeTurn = event.turn;
+    if (event.type === 'session.view') {
+      task = event.task;
+      todos = event.todos;
+    }
     const ended = (event.type === 'turn.end' && (cancelTarget === undefined || event.turn === cancelTarget))
       || (event.type === 'session.status' && ['idle', 'disposed'].includes(event.status));
     if (control && control.state !== 'none' && ended) {
@@ -275,7 +279,20 @@ function createSessionBinding(resourceId, session, onError, release, createView)
     pendingPermissions,
     pendingQuestions,
     seed,
-    async cancel(cause) {
+    activity() {
+      const live = ['running', 'requires-action'].includes(session.status);
+      return {
+        session: sessionResource(resourceId, session),
+        task,
+        todos: live ? todos : undefined,
+        waiting: pendingPermissions.size + pendingQuestions.size > 0,
+        stopping: control?.state === 'stopping',
+      };
+    },
+    async cancel(cause, expectedTurn) {
+      if (expectedTurn !== undefined && (expectedTurn !== activeTurn || task?.turn !== expectedTurn ||
+          task.outcome || !['running', 'requires-action'].includes(session.status) || control?.state === 'stopping'))
+        throw new HttpError(409, 'turn_changed', 'Refresh task progress before stopping this turn');
       if (cancelling) throw new HttpError(409, 'cancel_in_progress', 'Wait for the current stop request');
       cancelling = true;
       cancelTarget = activeTurn;
@@ -755,7 +772,7 @@ export function createFlagQaiServer(options = {}) {
             ...(inventory.update ? { editable: true, disabled: names(disabled) ?? [], added: names(added) ?? [] } : {}) });
           return;
         }
-        if (segments[2] === "subagents") {
+        if (segments[2] === "subagents" || (method === "GET" && segments[2] === "activity" && segments.length === 3)) {
           const capability = binding.session.capabilities?.subagents;
           const retryAllowed = () => {
             const { mode, plan } = sessionControls(binding.session);
@@ -766,6 +783,11 @@ export function createFlagQaiServer(options = {}) {
             const children = await capability?.list?.() ?? [];
             const subagents = children.map(child => child.control?.action === 'retry' && !retryAllowed()
               ? { ...child, control: undefined } : child);
+            if (segments[2] === "activity") {
+              json(response, 200, { ...binding.activity(), subagents: subagents.filter(child =>
+                child.status === 'running' || child.control || child.pending || child.overlap?.length) });
+              return;
+            }
             json(response, 200, { supported: typeof capability?.list === 'function', history: typeof capability?.history === 'function', subagents });
             return;
           }
@@ -1005,7 +1027,7 @@ export function createFlagQaiServer(options = {}) {
         }
         if (method === "POST" && segments.length === 3 && segments[2] === "cancel") {
           const parsed = parseCancelRequest(await readJson(request));
-          const receipt = await binding.cancel(parsed.cause);
+          const receipt = await binding.cancel(parsed.cause, parsed.expectedTurn);
           json(response, 200, { receipt });
           return;
         }

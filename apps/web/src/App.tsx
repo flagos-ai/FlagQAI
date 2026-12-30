@@ -1,3 +1,4 @@
+import { useBackgroundTasks, type BackgroundTask } from "./hooks/useBackgroundTasks";
 import { readOptions } from "./state/editor-assist";
 import { TextSearch } from "./components/TextSearch";
 import type {SearchDoc, SearchRequest} from "./components/WorkspaceSearch";
@@ -565,9 +566,11 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
   const studio = useSynthesisStudio(state);
   const synthInput = state.page === "synthesis" ? studio.input : null;
   const python = usePythonWorkspace(state, dispatch, bridge);
+  const backgroundTasks = useBackgroundTasks(projectWorkspace.registry.projects, state.project?.id, sshActive);
   const switchProjects = state.project
     ? [state.project, ...projectWorkspace.registry.projects.filter(p => p.id !== state.project?.id)]
     : projectWorkspace.registry.projects;
+  const [resumeTask, setResumeTask] = useState<BackgroundTask>();
   const switchingBlocked = state.busy || projectWorkspace.busy || python.submitting;
   const [chooser, setChooser] = useState<{path: string; error: string}>();
   const [switching, setSwitching] = useState<"creating" | "opening">();
@@ -582,7 +585,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     navigate("model");
     revealProject();
   };
-  const switchFolder = async (path: string, create = false) => {
+  const switchFolder = async (path: string, create = false, resume?: BackgroundTask) => {
     if (switchingBlocked || projectRequest.current || !path.trim()) return;
     const request = new AbortController();
     projectRequest.current = request;
@@ -592,6 +595,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
         if (!request.signal.aborted) setChooser({path, error});
       });
       if (!success || request.signal.aborted) return;
+      setResumeTask(resume);
       setChooser(undefined);
       setTaskHidden(true);
       setNotebookEditor(value => ({ ...value, active: false }));
@@ -809,6 +813,10 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
       : undefined;
   const agentPane = () => (
     <AgentPanel
+      backgroundTasks={backgroundTasks}
+      resumeTask={resumeTask}
+      onResumeHandled={() => setResumeTask(undefined)}
+      openBackground={switchingBlocked ? undefined : (path, resume) => void switchFolder(path, false, resume)}
       documentTabs={documents.all}
       activeDocument={!toolView && !turnVisible ? documentTab : undefined}
       documentRange={documentRange}
@@ -1233,12 +1241,17 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
             <div className="fq-switch-list">
               {switchProjects.map(item => {
                 const current = item.id === state.project?.id;
+                const job = backgroundTasks.find(row => row.project.id === item.id);
                 return (
                   <button key={item.id} title={item.root} aria-current={current || undefined}
                     disabled={switchingBlocked}
                     onClick={() => current ? showProject() : void switchFolder(item.path)}>
                     <UIIcon name="folder" />
                     <span>{projectLabel(item)}</span>
+                    {job && <small className="fq-project-activity">{job.offline ? (cn ? "待重连" : "Offline")
+                      : job.activity.waiting ? (cn ? "待确认" : "Needs input")
+                      : job.activity.subagents.some(c => c.status === "running") || job.activity.session.status === "running"
+                        ? (cn ? "运行中" : "Running") : (cn ? "查看任务" : "View task")}</small>}
                     {current && <UIIcon name="check" />}
                   </button>
                 );

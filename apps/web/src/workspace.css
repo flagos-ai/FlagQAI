@@ -8547,3 +8547,9 @@ body,
 .fq-agent-inventory form footer { display: flex; gap: 8px; justify-content: flex-end; }
 .fq-agent-inventory p[role="alert"] { margin: 8px 16px; color: var(--danger); }
 .fq-agent-inventory li:hover { background: var(--ui-hover); }
+.fq-background-project { padding: 6px 0; border-bottom: 1px solid var(--pane-line); }
+.fq-background-project > header { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--quiet); }
+.fq-background-project > header button { padding: 4px 6px; color: var(--mark); background: transparent; border: 0; box-shadow: none; }
+.fq-background-project > header button:first-child { flex: 1; min-width: 0; color: var(--ink); text-align: left; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fq-background-project > header button:hover { background: var(--wash); }
+.fq-project-activity { margin-left: auto; color: var(--mark); white-space: nowrap; }

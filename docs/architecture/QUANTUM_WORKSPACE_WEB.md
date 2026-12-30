@@ -66,10 +66,23 @@ a continuation in a failed or cancelled continuable child, preserving its
 context. Acknowledgement does not mean execution has finished. One-shot
 children and refusals cannot be retried here.
 
-Concurrent local runs that return successful diff cards for the same workspace
-path are flagged for review. This is a file-level warning, without automatic
-merging or locking. It covers the live observation window, up to 100 paths per
-run and 20 reported overlaps, and excludes changes without diff receipts.
+On reconnect, the latest 16 direct children can recover the last closed turn
+from their own bounded native transcript tails. Historical results never grant
+live controls. An unclosed turn stays unknown unless the live registry confirms
+execution. Recovery never submits input or starts a child.
+
+The native tool guard reserves workspace paths for the lifetime of an observed
+child run. A sibling cannot use edit, write or the string replacement editor
+to change that path until the owner ends. Reservations cover up to 100 distinct
+paths per run. Diff receipts still flag overlapping writes (20 paths shown).
+This is a session-local guard. Shell commands, external processes, filesystem
+aliases and other sessions can bypass it.
+
+Turn review compares all affected sources before writing. Later changes open
+a comparison in the same editor. Disjoint line edits require explicit merge
+confirmation and a fresh revision check across every file. Overlapping changes
+block the batch. Undo review brings back the Agent changes across files and
+reopens block selection. Restore turn instead targets the pre-turn sources.
 
 Closing the Agent pane does not cancel a native turn. The existing rail button
 shows native checklist counts, active tools on hover, outstanding decisions and
@@ -122,3 +135,22 @@ Keep local slash commands in [agent-commands.ts](../../apps/web/src/state/agent-
 Do not send them as prompts. For new actions, check native capabilities, pending
 decisions, delivery state and project ownership. Exercise both rejection and
 recovery with the [protocol fixture](../../apps/web/scripts/agent-protocol-fixture.mjs).
+
+### Background project tasks
+
+Switching projects detaches the foreground stream without cancelling the
+native turn. The project menu and task popover reuse the saved conversation
+for each registered local project. A read-only activity request returns
+session identity, current task, active checklist and actionable children.
+The browser checks the project association and limits polling to three
+requests at a time. Hidden windows pause refresh. No background stream or
+copy of the conversation is kept.
+
+A background stop includes the observed turn number. The server rejects
+a stale stop. Child actions use their existing run IDs. Continue task opens
+the original project and prepares a draft only for the same interrupted
+turn when the composer is empty. Sending remains explicit.
+
+On loss of a previously observed binding, recovery checks the workspace,
+backend and durable session ID. A competing window's binding can be reused
+only after its identity is verified. Recovery never resubmits messages.

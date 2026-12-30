@@ -21,6 +21,7 @@ export interface NativeSubagentsBindings<Agent extends { readonly session: objec
   persistence(): ChildPersistenceSource<Event> | undefined;
   sessionsStore(): ChildSessionsStore | undefined;
   carrierKeyOf(scope: unknown): unknown;
+  onWrite?(reserve: (id: string, file: string) => boolean): () => void;
   onSession?(listener: (subject: { readonly id: unknown }, event: Event) => void): () => void;
   reviewPath?(path: string): string | undefined;
   onStart(listener: (this: unknown, run: NativeChildRun) => void): () => void;

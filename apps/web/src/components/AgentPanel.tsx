@@ -1,3 +1,4 @@
+import type { BackgroundTask } from "../hooks/useBackgroundTasks";
 import { AgentInventory } from "./AgentInventory";
 import { AgentPopover } from "./AgentPopover";
 import { documentLanguage } from "../state/document-language";
@@ -127,6 +128,10 @@ function TaskIcon({ name }: { name: string }) {
   );
 }
 export function AgentPanel({
+  backgroundTasks = [],
+  resumeTask,
+  onResumeHandled,
+  openBackground,
   onDiagnostics,
   target,
   onChanges,
@@ -157,6 +162,10 @@ export function AgentPanel({
   onRepairConsumed,
   onAttachmentConsumed,
 }: {
+  backgroundTasks?: BackgroundTask[];
+  resumeTask?: BackgroundTask;
+  onResumeHandled?: () => void;
+  openBackground?: (path: string, resume?: BackgroundTask) => void;
   onDiagnostics: () => void;
   target?: ReturnType<typeof import("../state/agent-target").agentTarget>;
   onChanges?: () => void;
@@ -213,7 +222,7 @@ export function AgentPanel({
     agent.phase === "connected",
   );
   const { children, todos } = useMemo(() => dockProgress(agent.view, roster), [agent.view, roster]);
-  const hasTasks = children.length > 0 || todos.length > 0;
+  const hasTasks = backgroundTasks.length > 0 || children.length > 0 || todos.length > 0;
   const taskButton = useRef<HTMLButtonElement>(null);
   const contextButton = useRef<HTMLButtonElement>(null);
   const [inventory, setInventory] = useState<"skills" | "mcp">();
@@ -890,6 +899,27 @@ export function AgentPanel({
   const followUpKey = `${agent.session?.id}:${followUp?.key}`;
   const canContinue = editable && ready && !running && !agent.busy && !agent.pendingDelivery &&
     !draft && !attachments.length && !experiment.enabled && interruptedTask(agent.view);
+  function continueTask() {
+    const prompt = tr("Review the previous task and existing results. Check what finished before the interruption, then continue the remaining steps without repeating completed actions.");
+    setDraft(prompt);
+    setCaret(prompt.length);
+    input.current?.focus();
+  }
+  useEffect(() => {
+    // The stream can replay earlier turns and reconcile a delivery receipt
+    // before the saved turn and its controls arrive.
+    if (!resumeTask || !ready || agent.busy || agent.pendingDelivery ||
+        project?.id !== resumeTask.project.id || !agent.view.task ||
+        agent.view.task.turn < (resumeTask.activity.task?.turn ?? 0)) return;
+    if (!canContinue && !draft && !attachments.length && !experiment.enabled &&
+        !agent.view.task.outcome) return;
+    const previous = resumeTask.activity;
+    if (canContinue &&
+        agent.session?.sessionId === previous.session.sessionId &&
+        agent.session?.backendId === previous.session.backendId &&
+        agent.view.task?.turn === previous.task?.turn) continueTask();
+    onResumeHandled?.();
+  }, [resumeTask, ready, agent.busy, agent.pendingDelivery, agent.session, agent.view.task, canContinue, project?.id]);
   const suggestedPrompt = !canContinue &&
     editable &&
     ready &&
@@ -1589,12 +1619,7 @@ export function AgentPanel({
           </button>
         )}
         {canContinue && (
-          <button type="button" className="fq-task-launch" onClick={() => {
-            const prompt = tr("Review the previous task and existing results. Check what finished before the interruption, then continue the remaining steps without repeating completed actions.");
-            setDraft(prompt);
-            setCaret(prompt.length);
-            input.current?.focus();
-          }}>{tr("Continue task")}</button>
+          <button type="button" className="fq-task-launch" onClick={continueTask}>{tr("Continue task")}</button>
         )}
         <label className="fq-sr-only" htmlFor="fq-agent-request">
           {tr("Message FlagQAI")}
@@ -2176,6 +2201,8 @@ export function AgentPanel({
         >
           {hasTasks && (
             <AgentSubagentDock
+              background={backgroundTasks}
+              openProject={openBackground}
               key={agent.session?.id}
               buttonRef={taskButton}
               todos={todos}

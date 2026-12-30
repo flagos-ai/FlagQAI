@@ -170,6 +170,14 @@ export interface SessionJobView {
   truncated: boolean;
 }
 
+export interface SessionActivity {
+  session: SessionResource;
+  task?: SessionViewEvent["task"];
+  todos?: SessionTodoItem[];
+  waiting: boolean;
+  stopping: boolean;
+  subagents: SessionSubagentView[];
+}
 export interface SessionResource {
   id: string;
   backendId: string;
@@ -284,6 +292,7 @@ export interface FlagQaiClient {
   switchSessionModel(id: string, input: { provider?: string; model: string }, options?: RequestOptions): Promise<SessionResource>;
   listSessions(options?: RequestOptions): Promise<SessionCatalogResource[]>;
   openSession(input: { backendId: string; cwd: string; sessionId?: string }, options?: RequestOptions): Promise<SessionResource>;
+  sessionActivity(id: string, options?: RequestOptions): Promise<SessionActivity>;
   getSession(id: string, options?: RequestOptions): Promise<SessionResource>;
   flagQuantumEvidence(id: string, options?: RequestOptions): Promise<FlagQuantumCallEvidence>;
   scienceTelemetry(id: string, options?: RequestOptions): Promise<ScienceTelemetry>;
@@ -313,7 +322,7 @@ export interface FlagQaiClient {
   subagentHistory(id: string, childId: string, before?: number, options?: RequestOptions): Promise<SubagentTranscriptPage>;
   listSessionJobs(id: string, options?: RequestOptions): Promise<{ supported: boolean; jobs: SessionJobView[] }>;
   stopSessionJob(id: string, jobId: string, options?: RequestOptions): Promise<{ stopped: string }>;
-  cancelSession(id: string, input?: { cause?: CancelCause }, options?: RequestOptions): Promise<CancelReceipt>;
+  cancelSession(id: string, input?: { cause?: CancelCause; expectedTurn?: number }, options?: RequestOptions): Promise<CancelReceipt>;
   answerPermission(id: string, requestId: string, decision: PermissionDecision, options?: RequestOptions): Promise<InteractionReceipt>;
   answerQuestion(id: string, requestId: string, answers: QuestionAnswers, options?: RequestOptions): Promise<InteractionReceipt>;
   cancelQuestion(id: string, requestId: string, options?: RequestOptions): Promise<InteractionReceipt>;

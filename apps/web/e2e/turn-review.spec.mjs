@@ -410,6 +410,18 @@ for (const scenario of ["dsh", "codex", "missing checkpoint", "restored checkpoi
       expect(await readFile(join(repo, "solver.py"), "utf8")).toBe(
         "def solve_qaoa(x):\n    return x\n",
       );
+      if (scenario === "dsh") {
+        await button("Undo review").click();
+        await expect(button("Keep all")).toBeVisible();
+        expect(await readFile(join(repo, "a.py"), "utf8")).toContain("x = 42");
+        expect(await readFile(join(repo, "solver.py"), "utf8")).toContain("x, depth");
+        await button("a.py").click();
+        await panel.getByRole("button", { name: "Reject", exact: true }).first().click();
+        await button("solver.py").click();
+        await button("Reject file").click();
+        await button("Apply decisions").click();
+        await expect(button("Undo review")).toBeVisible();
+      }
       await panel.getByRole("button", { name: "Close", exact: true }).click();
       await button("Open a.py").click();
       const reviewed = "x = 0\n# keep\ny = 2\n";
@@ -432,15 +444,24 @@ for (const scenario of ["dsh", "codex", "missing checkpoint", "restored checkpoi
         await expect(panel.getByRole("alert")).toContainText("Later edits detected");
         expect(await readFile(join(repo, "solver.py"), "utf8")).toBe("# later edit\n");
         expect(await readFile(join(repo, "a.py"), "utf8")).toContain("y = 2");
+        await panel.getByRole("button", { name: "Cancel" }).click();
         await writeFile(join(repo, "solver.py"), original);
       }
+      if (scenario === "dsh")
+        await writeFile(join(repo, "a.py"), "# local\n" + reviewed);
       await button("Restore turn").click();
       await page
         .getByRole("button", { name: "Restore files", exact: true })
         .click();
+      if (scenario === "dsh") {
+        await expect(panel.getByRole("alert")).toContainText("Later edits detected");
+        await expect(panel).toContainText("# local");
+        expect(await readFile(join(repo, "a.py"), "utf8")).toBe("# local\n" + reviewed);
+        await button("Merge and apply").click();
+      }
       await expect(panel.getByText(/Restored ·/)).toBeVisible();
       expect(await readFile(join(repo, "a.py"), "utf8")).toEqual(
-        "x = 0\n# keep\ny = 1\n",
+        (scenario === "dsh" ? "# local\n" : "") + "x = 0\n# keep\ny = 1\n",
       );
       await expect(readFile(join(repo, "more.qasm"))).rejects.toMatchObject({
         code: "ENOENT",

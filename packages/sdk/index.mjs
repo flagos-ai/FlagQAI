@@ -195,6 +195,9 @@ export function createFlagQaiClient(options = {}) {
     async openSession(input, options = {}) {
       return (await jsonRequest(`${API_PREFIX}/sessions`, 201, jsonBody(input, options.signal))).session;
     },
+    async sessionActivity(id, options = {}) {
+      return jsonRequest(`${API_PREFIX}/sessions/${encodeURIComponent(id)}/activity`, 200, { signal: options.signal });
+    },
     async getSession(id, options = {}) {
       return (await jsonRequest(`${API_PREFIX}/sessions/${encodeURIComponent(id)}`, 200, { signal: options.signal })).session;
     },
