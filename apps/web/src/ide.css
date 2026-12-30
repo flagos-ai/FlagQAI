@@ -1196,3 +1196,10 @@
 .fq-workspace.fq-ui-controls button.fq-agent-file-mark:hover {background:var(--tint)}
 
 .fq-model-center:has(.fq-inline-review-host, .turn-review) > :is(.fq-source-bar,.fq-editor-status) {display:none}
+
+.turn-review footer > span:has(.turn-range) {
+  white-space: normal;
+  overflow: auto;
+  max-height: min(30vh, 160px);
+}
+.turn-range { display: grid; gap: 3px; overflow-wrap: anywhere; }

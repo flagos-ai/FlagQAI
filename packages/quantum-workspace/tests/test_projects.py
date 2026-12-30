@@ -303,6 +303,36 @@ class ProjectTests(PythonRunCase):
         with self.assertRaises(ProjectConflict): self.projects.snapshot(self.identity,'main.py',expected_revision='stale')
         for i in range(64): self.file('part%d.py'%i,'# file')
         with self.assertRaisesRegex(ValueError,'smaller project'): self.projects.snapshot(self.identity,'main.py')
+    def test_truncated_project_runs_only_frozen_entry_dependencies(self):
+        root = Path(self.project['root'])
+        for i in range(150):
+            (root / f'other{i}.py').write_text('ignored')
+        entry = self.file('src/demo.py', 'print(0)')
+        self.file('src/pkg/__init__.py', 'from .values import ANSWER')
+        self.file('src/pkg/values.py', 'ANSWER = 42')
+        self.file('src/pkg/unrelated.py', 'unused')
+        draft = 'from pkg import ANSWER\nprint(ANSWER)'
+        run = self.runs.submit_project(dict(project_id=self.identity, entry='src/demo.py',
+                                            expected_revision=entry['revision'], source=draft))
+        result = self.wait(run['id'])
+        self.assertEqual(result['status'], 'completed', result)
+        self.assertEqual(''.join(item['text'] for item in result['logs']).strip(), '42')
+        self.assertEqual(result['project']['scope'], 'imports')
+        self.assertEqual({f['path'] for f in result['project']['files']},
+                         {'src/demo.py', 'src/pkg/__init__.py', 'src/pkg/values.py'})
+        self.assertNotEqual(result['project']['disk_hash'], result['project']['snapshot_hash'])
+        with self.assertRaises(ProjectConflict):
+            self.projects.snapshot(self.identity, 'src/demo.py', expected_revision='stale')
+        with self.assertRaisesRegex(ValueError, 'smaller project'):
+            self.projects.snapshot(self.identity, 'src/demo.py', expected_revision=entry['revision'], expected_hash='whole')
+        with self.assertRaisesRegex(ValueError, 'Dynamic imports'):
+            self.projects.snapshot(self.identity, 'src/demo.py', '__import__("pkg")', entry['revision'])
+        with self.assertRaisesRegex(ValueError, 'exceed'):
+            self.projects.snapshot(self.identity, 'src/demo.py', '\n'.join(f'import other{i}' for i in range(65)), entry['revision'])
+        (root / 'src' / 'linked.py').symlink_to(root / 'other0.py')
+        with self.assertRaises((ValueError, OSError)):
+            self.projects.snapshot(self.identity, 'src/demo.py', 'import linked', entry['revision'])
+
     def test_queued_execution_uses_frozen_dependencies(self):
         entry=self.file('src/experiment.py','from helper import VALUE\nprint(VALUE)')
         helper=self.file('src/helper.py','VALUE=7')

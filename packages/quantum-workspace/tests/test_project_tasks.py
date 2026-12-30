@@ -64,6 +64,21 @@ class ProjectTaskTest(TestCase):
         self.assertTrue((self.file.parent/'new.py').exists())
         self.assertEqual(self.file.read_text(),'later')
 
+    def test_repair_limit_is_enforced_before_another_request(self):
+        args = dict(backend='dsh', goal='Change x', hash=self.projects.tree(self.project)['snapshot_hash'])
+        for bad in (-1, 4, 1.5, True):
+            with self.assertRaises(ValueError):
+                self.action('start', repairs=bad, **args)
+        self.tasks.ask.return_value = '{"files":{"a.py":"x ="}}'
+        self.action('start', repairs=1, **args)
+        task = self.wait()
+        self.assertEqual(task['status'], 'failed')
+        self.assertEqual(self.tasks.ask.call_count, 2)
+        self.action('start', repairs=0, id=task['id'], **args)
+        self.assertEqual(self.wait()['status'], 'failed')
+        self.assertEqual(self.tasks.ask.call_count, 3)
+        self.assertEqual(self.file.read_text(), 'x = 0')
+
     def test_repairs_bounded(self):
         self.tasks.ask.return_value='{"files":{"a.py":"x ="}}'
         self.start()

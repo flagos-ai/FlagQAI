@@ -1,3 +1,4 @@
+import { taskHistory } from "./task-history.mjs";
 import { messageDeliveryStore } from "./message-delivery-store.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -41,6 +42,8 @@ const DEFAULT_HOST = "127.0.0.1";
 const DEFAULT_PORT = 4096;
 const MAX_BODY_BYTES = 1024 * 1024;
 const MAX_BUFFERED_EVENTS = 2_000;
+const MAX_REPLAY_BYTES = 4 * 1024 * 1024;
+const MAX_CLIENT_BACKLOG = 2 * MAX_REPLAY_BYTES;
 
 const WEB_ASSETS = Object.freeze(new Map([
   ["/", ["index.html", "text/html; charset=utf-8"]],
@@ -173,30 +176,160 @@ function eventRecord(resourceId, id, event, meta) {
   };
 }
 
-function createSessionBinding(resourceId, session, onError, release, createView) {
+// Budgets use admitted per-turn samples only. A cumulative bill is never
+// compared to one turn's limit. In-flight calls may finish above the limit.
+function budgetReading(limits, usage, elapsedMs) {
+  const counts = [usage?.input, usage?.output, usage?.cacheRead ?? 0, usage?.cacheWrite ?? 0];
+  const tokens = limits.tokens && counts.every(n => Number.isSafeInteger(n) && n >= 0)
+    ? counts.reduce((sum, n) => sum + n, 0) / limits.tokens : undefined;
+  const charge = usage?.cost;
+  const cost = limits.amount && charge?.currency === limits.currency &&
+    ['estimate', 'backend'].includes(charge.source) && Number.isFinite(charge.amount) && charge.amount >= 0
+    ? charge.amount / limits.amount : undefined;
+  const time = limits.seconds && elapsedMs / (limits.seconds * 1000);
+  const ratio = Math.max(tokens ?? -1, cost ?? -1, time ?? -1);
+  return {
+    limits, ...(limits.seconds && { elapsedMs }), costUnavailable: !!limits.amount && cost === undefined,
+    tokensUnavailable: !!limits.tokens && tokens === undefined,
+    estimated: ratio === cost && ratio !== tokens && charge?.source === 'estimate',
+    ...(ratio >= 0 && { ratio: Math.min(ratio, Number.MAX_SAFE_INTEGER), metric: ratio === tokens ? 'tokens' : ratio === cost ? 'cost' : 'time' }),
+    state: ratio >= 1 ? 'reached' : ratio >= 0.8 ? 'warning' : 'tracking',
+  };
+}
+
+function createSessionBinding(resourceId, session, onError, release, createView, directory) {
   const view = createView?.(session);
   const events = [];
+  let replayBytes = 0;
   const clients = new Set();
   const pendingPermissions = new Map();
   const pendingQuestions = new Map();
   const liveDuringSeed = [];
   let nextEventId = 1;
+  let detachedAt;
   let disposed = false;
   let seeding = true;
   let queued = [];
   let control;
-  let activeTurn, task, todos;
+  let activeTurn, task, todos, metrics, budget, pendingBudget;
+  const reading = () => budget && task?.messageId === budget.id && task.turn === budget.turn
+    ? budget.reading : undefined;
+  // Only the native transcript can establish a turn. Supplement it with
+  // counters missing from replay, never commands, decisions or tool content.
+  const store = directory && view && messageDeliveryStore(directory, session);
+  const timeline = taskHistory(store, onError);
+  let writing, pendingSave, lastSave;
+  function checkpoint() {
+    if (!store || !task?.messageId) return;
+    const current = reading();
+    const children = metrics?.turns?.find(item => item.turn === task.turn)?.children;
+    if (!current && !children?.length) return;
+    const { messageId, turn, startedAt } = task;
+    const entry = { messageId, turn, startedAt, children, limits: current?.limits,
+      elapsed: current?.elapsedMs, stopped: current?.state === 'stopped' };
+    // Stream chunks can update elapsed time many times per second. Flush
+    // transitions and worker counters immediately, clock-only updates at 1 Hz.
+    const signature = JSON.stringify([messageId, turn, startedAt, children, current?.state,
+      task.outcome, Math.floor((entry.elapsed ?? 0) / 1000)]);
+    if (lastSave === signature) return;
+    lastSave = signature;
+    pendingSave = entry;
+    if (!writing) writing = (async () => {
+      while (pendingSave) {
+        const next = pendingSave;
+        pendingSave = undefined;
+        try { await store.saveTask(next); }
+        catch (error) { lastSave = undefined; onError?.(error); }
+      }
+      writing = undefined;
+    })();
+  }
+  async function restore(projected) {
+    const prior = projected.task;
+    if (!store || !prior?.messageId || !prior.outcome || session.status !== 'idle') return projected;
+    try {
+      const saved = await store.task();
+      if (!saved || saved.messageId !== prior.messageId || saved.turn !== prior.turn ||
+          saved.startedAt !== prior.startedAt) return projected;
+      if (saved.limits && Number.isSafeInteger(saved.elapsed ?? 0) && (saved.elapsed ?? 0) >= 0) {
+        const { budget: limits } = parseMessageRequest({clientMessageId: prior.messageId, text: 'replay', budget: saved.limits});
+        budget = { id: prior.messageId, turn: prior.turn, limits, elapsed: saved.elapsed ?? 0,
+          stopped: saved.stopped === true };
+      }
+      if (saved.children && view.restoreChildren?.(prior.turn, saved.children))
+        return { ...projected, metrics: view.snapshot().metrics };
+    } catch (error) { onError?.(error); }
+    return projected;
+  }
+  let budgetTimer;
+  function observeBudget(replay) {
+    clearTimeout(budgetTimer);
+    if (pendingBudget && task?.messageId === pendingBudget.id) {
+      budget = { ...pendingBudget, turn: task.turn, start: performance.now() };
+      pendingBudget = undefined;
+    }
+    if (!budget || task?.messageId !== budget.id || task.turn !== budget.turn) return;
+    const tracked = budget;
+    if (tracked.requested) {
+      if (task.outcome) tracked.reading.state = task.outcome === 'aborted' || task.outcome === 'interrupted'
+        ? 'stopped' : 'reached';
+      return;
+    }
+    const elapsed = tracked.elapsed ?? Math.max(0, Math.floor(performance.now() - tracked.start));
+    if (task.outcome) tracked.elapsed = elapsed;
+    tracked.reading = budgetReading(tracked.limits, metrics?.turns?.find(item => item.turn === task.turn), elapsed);
+    if (tracked.stopped && ['interrupted', 'aborted'].includes(task.outcome))
+      tracked.reading.state = 'stopped';
+    // A silent tool or permission prompt must not disable the clock. Use a
+    // bounded update rate, waking exactly at the next warning or deadline.
+    if (tracked.limits.seconds && elapsed < tracked.limits.seconds * 1000 && !task.outcome && !replay && !seeding && !disposed) {
+      const limit = tracked.limits.seconds * 1000;
+      const next = elapsed < limit * 0.8 ? limit * 0.8 : limit;
+      const delay = Math.min(Math.max(1000, limit / 100), Math.max(10, next - elapsed));
+      budgetTimer = setTimeout(() => {
+        if (disposed || budget !== tracked || !reading() || task.outcome) return;
+        refreshProjection();
+      }, delay);
+      budgetTimer.unref();
+    }
+    if (tracked.reading.state !== 'reached' || task.outcome || replay || seeding || disposed ||
+        !['running', 'requires-action'].includes(session.status)) return;
+    clearTimeout(budgetTimer);
+    tracked.requested = true;
+    tracked.reading.state = 'stopping';
+    // Do not cancel reentrantly while the backend is publishing its batch.
+    queueMicrotask(async () => {
+      if (disposed || budget !== tracked || !reading() || task.outcome) return;
+      try {
+        const receipt = await binding.cancel('interrupt', tracked.turn);
+        if (receipt.outcome === 'confirmed') return;
+      } catch { /* A concurrent user stop or turn change can win. */ }
+      if (!disposed && budget === tracked && reading() && !task.outcome) {
+        tracked.reading.state = 'unconfirmed';
+        if (view?.snapshot) binding.publishView();
+      }
+    });
+  }
   let cancelTarget;
   let cancelEnded = false;
   let cancelling = false;
 
   const publish = (event, meta) => {
     if (disposed) return;
+    if (detachedAt !== undefined) detachedAt = performance.now();
+    if (!seeding && !meta?.replay) timeline.observe(event);
     if (event.type === 'pending.changed') queued = event.items;
     if (event.type === 'turn.start' && !event.parentCallId) activeTurn = event.turn;
     if (event.type === 'session.view') {
+      // Incremental projections omit unchanged metrics. Only a reset clears
+      // them, and session totals never substitute for a missing turn record.
+      if (event.reset || event.metrics) metrics = event.metrics;
       task = event.task;
+      timeline.project(task);
       todos = event.todos;
+      observeBudget(meta?.replay);
+      if (!seeding && !meta?.replay) checkpoint();
+      if (reading()) event = { ...event, budget: reading() };
     }
     const ended = (event.type === 'turn.end' && (cancelTarget === undefined || event.turn === cancelTarget))
       || (event.type === 'session.status' && ['idle', 'disposed'].includes(event.status));
@@ -209,10 +342,19 @@ function createSessionBinding(resourceId, session, onError, release, createView)
     else if (event.type === "question.request") pendingQuestions.set(event.request.requestId, event.request);
     else if (event.type === "question.settled") pendingQuestions.delete(event.requestId);
     const record = eventRecord(resourceId, nextEventId++, event, meta);
-    events.push(record);
-    if (events.length > MAX_BUFFERED_EVENTS) events.shift();
-    const frame = sseFrame(record);
-    for (const client of clients) client.write(frame);
+    // Keep one immutable wire representation. A full view can dwarf thousands
+    // of deltas. Oversized frames still go live and roll the replay window.
+    const frame = Buffer.from(sseFrame(record));
+    events.push({ id: record.id, frame });
+    replayBytes += frame.length;
+    while (events.length > MAX_BUFFERED_EVENTS || replayBytes > MAX_REPLAY_BYTES) {
+      replayBytes -= events.shift().frame.length;
+    }
+    for (const client of clients) {
+      if (client.destroyed || client.writableEnded || client.writableLength > MAX_CLIENT_BACKLOG) {
+        client.destroy();
+      } else client.write(frame);
+    }
     if (ended && control?.state === 'stopped' && event.type !== 'session.control') publish(control, { wake: 'sync' });
     if (event.type === 'turn.start' && control && ['stopped', 'failed'].includes(control.state)) {
       control = { ...control, state: 'none' };
@@ -249,11 +391,23 @@ function createSessionBinding(resourceId, session, onError, release, createView)
     }
   });
 
+  function refreshProjection(sample) {
+    try {
+      if (disposed || seeding || (sample && !view.childUsage(sample))) return;
+      const meta = { wake: 'sync' };
+      publish(view.apply([], meta), meta);
+    } catch (error) {
+      onError?.(error);
+    }
+  }
+  const unwatchUsage = view?.childUsage && session.capabilities?.subagents?.watchUsage?.(refreshProjection);
+
   const seed = async () => {
     try {
       const history = await session.history();
+      await timeline.seed(history);
       for (const event of history) publish(event, { wake: "immediate", replay: true });
-      if (view !== undefined) publish(view.apply(history, { wake: "immediate", replay: true }), { wake: "immediate", replay: true });
+      if (view !== undefined) publish(await restore(view.apply(history, { wake: "immediate", replay: true })), { wake: "immediate", replay: true });
     } finally {
       seeding = false;
     }
@@ -263,7 +417,14 @@ function createSessionBinding(resourceId, session, onError, release, createView)
     }
   };
 
-  return {
+  const binding = {
+    timeline: timeline.snapshot,
+    supportsBudgets: !!view,
+    canSteer(turn) {
+      return session.status === 'running' && activeTurn === turn && task?.turn === turn &&
+        !task.outcome && !disposed && !cancelling && control?.state !== 'stopping';
+    },
+    setBudget(id, limits) { pendingBudget = { id, limits }; },
     controls: () => sessionControls(session),
     publishControls,
     publishView() { if (view !== undefined) publish(view.snapshot(), {wake:'sync'}); },
@@ -279,11 +440,28 @@ function createSessionBinding(resourceId, session, onError, release, createView)
     pendingPermissions,
     pendingQuestions,
     seed,
+    requests: 0,
+    detach(client) {
+      if (clients.delete(client) && !clients.size) detachedAt = performance.now();
+    },
+    touch() {
+      if (detachedAt !== undefined) detachedAt = performance.now();
+    },
+    canRelease(timeout) {
+      return !disposed && !seeding && !clients.size && detachedAt !== undefined &&
+        performance.now() - detachedAt >= timeout && session.status === 'idle' &&
+        !this.requests && !this.preparingInput && !this.acting && !this.compacting &&
+        !this.changingModel && !cancelling && control?.state !== 'stopping' &&
+        !queued.length && !pendingPermissions.size && !pendingQuestions.size;
+    },
     activity() {
       const live = ['running', 'requires-action'].includes(session.status);
       return {
         session: sessionResource(resourceId, session),
         task,
+        budget: reading(),
+        usage: task && metrics?.turns?.find(item => item.turn === task.turn),
+        sessionUsage: metrics?.session,
         todos: live ? todos : undefined,
         waiting: pendingPermissions.size + pendingQuestions.size > 0,
         stopping: control?.state === 'stopping',
@@ -318,7 +496,7 @@ function createSessionBinding(resourceId, session, onError, release, createView)
       const meta = { wake: 'sync', replay: true };
       return [
         ...(exposesControls() ? [eventRecord(resourceId, nextEventId++, { type: 'session.controls', controls: sessionControls(session) }, meta)] : []),
-        ...(view?.snapshot === undefined ? [] : [eventRecord(resourceId, nextEventId++, { ...view.snapshot(), pending: { permissions: [...pendingPermissions.keys()], questions: [...pendingQuestions.keys()] } }, meta)]),
+        ...(view?.snapshot === undefined ? [] : [eventRecord(resourceId, nextEventId++, { ...view.snapshot(), budget: reading(), pending: { permissions: [...pendingPermissions.keys()], questions: [...pendingQuestions.keys()] } }, meta)]),
         eventRecord(resourceId, nextEventId++, { type: 'pending.changed', items: queued }, meta),
         ...(control === undefined ? [] : [eventRecord(resourceId, nextEventId++, control, meta)]),
         ...[...pendingPermissions.values()].map(request => eventRecord(resourceId, nextEventId++, { type: 'permission.request', request }, meta)),
@@ -328,6 +506,13 @@ function createSessionBinding(resourceId, session, onError, release, createView)
     async dispose() {
       if (disposed) return;
       disposed = true;
+      clearTimeout(budgetTimer);
+      unwatchUsage?.();
+      await Promise.all([writing, timeline.flush()]);
+      events.length = liveDuringSeed.length = replayBytes = 0;
+      pendingQuestions.clear();
+      pendingPermissions.clear();
+      queued = [];
       unsubscribe();
       for (const client of clients) client.end();
       clients.clear();
@@ -338,6 +523,7 @@ function createSessionBinding(resourceId, session, onError, release, createView)
       }
     },
   };
+  return binding;
 }
 
 export function createEmptyBackendRegistry() {
@@ -373,6 +559,26 @@ export function createFlagQaiServer(options = {}) {
     warn: (message) => console.warn(message),
   };
   const sessions = new Map();
+  // Only durable hosts opt in. An SSE disconnect starts a grace period, not
+  // cancellation. A background activity poll must not pin a detached session.
+  const idleMs = options.detachedSessionTimeoutMs;
+  if (idleMs !== undefined && (!Number.isSafeInteger(idleMs) || idleMs < 1))
+    throw new TypeError("detachedSessionTimeoutMs must be a positive integer");
+  let sweepTimer, sweeping;
+  const sweep = async () => {
+    for (const [id, binding] of sessions) {
+      if (!binding.canRelease(idleMs)) continue;
+      try {
+        const children = await binding.session.capabilities?.subagents?.list?.() ?? [];
+        if (children.some(child => child.pending || child.status === 'running' ||
+          child.status === 'requires-action' || child.control?.action === 'interrupt')) continue;
+        // A reader, request, or new turn can arrive during the async check.
+        if (sessions.get(id) !== binding || !binding.canRelease(idleMs)) continue;
+        sessions.delete(id);
+        await binding.dispose();
+      } catch (error) { options.onError?.(error); }
+    }
+  };
 
   const findSession = (id) => {
     const binding = sessions.get(id);
@@ -381,6 +587,7 @@ export function createFlagQaiServer(options = {}) {
   };
 
   const handler = async (request, response) => {
+    let inUse;
     try {
       if (options.authorizeRequest && !options.authorizeRequest(request)) {
         throw new HttpError(403, "local_request_required", "Use the local FlagQAI workspace.");
@@ -475,6 +682,35 @@ export function createFlagQaiServer(options = {}) {
             return [];
           }
         }))).flat().sort((a, b) => b.updatedAt - a.updatedAt);
+        if (url.searchParams.get("tasks") === "1") {
+          // Bound disk fan-out and keep routine catalog reads cheap.
+          const recent = rows.slice(0, 100);
+          let remaining = Math.max(0, 1800000 - Buffer.byteLength(JSON.stringify(rows)));
+          for (let i = 0; i < recent.length; i += 6) {
+            if (!remaining) break;
+            const batch = recent.slice(i, i + 6);
+            await Promise.all(batch.map(async row => {
+              const active = sessions.get(row.resourceId);
+              if (active) row.actions.fork = !!active.session.capabilities?.fork;
+              try {
+                const entries = active?.timeline() ?? (options.messageDeliveryDirectory
+                  ? await messageDeliveryStore(options.messageDeliveryDirectory, {ref:row, cwd:row.cwd}).timeline() : []);
+                row.tasks = entries.map(task => !active && ['waiting','running'].includes(task.state)
+                  ? { ...task, state:'unverified' } : task);
+              } catch (error) { options.onError?.(error); }
+            }));
+            for (const row of batch) {
+              const retained = [];
+              for (const task of row.tasks ?? []) {
+                const size = Buffer.byteLength(JSON.stringify(task)) + 1;
+                if (size > remaining) { remaining = 0; break; }
+                retained.push(task);
+                remaining -= size;
+              }
+              row.tasks = retained;
+            }
+          }
+        }
         json(response, 200, { sessions: rows });
         return;
       }
@@ -617,7 +853,7 @@ export function createFlagQaiServer(options = {}) {
           }
         }
         const resourceId = (options.resourceIdPrefix ?? "") + randomUUID();
-        const binding = createSessionBinding(resourceId, session, options.onError, reservation?.release ?? releaseCreated, options.createSessionView);
+        const binding = createSessionBinding(resourceId, session, options.onError, reservation?.release ?? releaseCreated, options.createSessionView, options.messageDeliveryDirectory);
         // An untracked resumed session cannot prove that a missing ID was never
         // submitted before this resource existed.
         binding.tracksMessageAbsence = parsed.target.kind === "create";
@@ -640,6 +876,9 @@ export function createFlagQaiServer(options = {}) {
 
       if (segments.length >= 2 && segments[0] === "sessions") {
         const binding = findSession(segments[1]);
+        inUse = binding;
+        binding.requests++;
+        if (segments[2] !== 'activity') binding.touch();
         // Native compaction accepts messages into its own inbox; only actions that
         // change the session binding are excluded while its transaction settles.
         if (binding.compacting && method !== "GET" && !['messages', 'cancel'].includes(segments[2])) throw new HttpError(409, "compaction_in_progress", "Wait for native compaction to finish");
@@ -784,11 +1023,20 @@ export function createFlagQaiServer(options = {}) {
             const subagents = children.map(child => child.control?.action === 'retry' && !retryAllowed()
               ? { ...child, control: undefined } : child);
             if (segments[2] === "activity") {
-              json(response, 200, { ...binding.activity(), subagents: subagents.filter(child =>
+              const current = binding.activity();
+              let team;
+              if (current.task?.team && current.task.messageId && capability?.team) {
+                try {
+                  const saved = await capability.team();
+                  if (saved?.messageId === current.task.messageId) team = saved;
+                } catch (error) { options.onError?.(error); }
+              }
+              json(response, 200, { ...current, team, subagents: subagents.filter(child =>
                 child.status === 'running' || child.control || child.pending || child.overlap?.length) });
               return;
             }
-            json(response, 200, { supported: typeof capability?.list === 'function', history: typeof capability?.history === 'function', subagents });
+            const team = await capability?.team?.();
+            json(response, 200, { team, supported: typeof capability?.list === 'function', history: typeof capability?.history === 'function', subagents });
             return;
           }
           if (method === "POST" && segments.length === 5 && segments[4] === "control") {
@@ -909,7 +1157,7 @@ export function createFlagQaiServer(options = {}) {
             }
             await options.permissionDecisionStore?.initialize(candidate.ref, { fresh: false });
             const id = randomUUID();
-            replacement = createSessionBinding(id, candidate, options.onError, () => options.modelManager.release?.(candidate), options.createSessionView);
+            replacement = createSessionBinding(id, candidate, options.onError, () => options.modelManager.release?.(candidate), options.createSessionView, options.messageDeliveryDirectory);
             await replacement.session.capabilities?.inventory?.restore?.();
             await replacement.seed();
             await options.modelManager.commit?.(candidate);
@@ -959,7 +1207,7 @@ export function createFlagQaiServer(options = {}) {
           response.write(": FlagQAI event stream\n\n");
           const lastEventId = Number(request.headers["last-event-id"] ?? 0);
           for (const record of binding.events) {
-            if (!Number.isFinite(lastEventId) || record.id > lastEventId) response.write(sseFrame(record));
+            if (!Number.isFinite(lastEventId) || record.id > lastEventId) response.write(record.frame);
           }
           for (const record of binding.snapshotRecords()) response.write(sseFrame(record));
           binding.clients.add(response);
@@ -968,7 +1216,7 @@ export function createFlagQaiServer(options = {}) {
             if (!response.destroyed && !response.writableEnded) response.write(": heartbeat\n\n");
           }, eventHeartbeatMs);
           heartbeat.unref();
-          const cleanup = () => { clearInterval(heartbeat); binding.clients.delete(response); };
+          const cleanup = () => { clearInterval(heartbeat); binding.detach(response); };
           response.once("close", cleanup);
           request.once("close", cleanup);
           return;
@@ -1003,6 +1251,10 @@ export function createFlagQaiServer(options = {}) {
               json(response, 202, { receipt: previous.receipt });
               return;
             }
+            if (parsed.budget && !binding.supportsBudgets)
+              throw new HttpError(409, 'budget_unavailable', 'This server cannot monitor task budgets.');
+            if (parsed.budget && binding.session.status !== 'idle')
+              throw new HttpError(409, 'session_busy', 'Finish the current turn before starting a budgeted task.');
             if (!store && binding.submissions.size >= 4096) throw new HttpError(409, 'message_retry_limit', 'Reconnect to a new server resource before sending more messages');
             if (binding.changingModel || !sessions.has(binding.resourceId)) throw new HttpError(409, "session_changed", "Reconnect before sending a message");
             if (parsed.images.length && !options.contextManager) throw new HttpError(409, "images_unavailable", "This server does not support image attachments");
@@ -1016,7 +1268,11 @@ export function createFlagQaiServer(options = {}) {
               if (!await store.admit(key, admitted))
                 throw new HttpError(409, "message_outcome_unknown", "Check the existing submission before retrying");
             } else binding.submissions.set(key, admitted);
-            const submission = binding.session.submit(input, parsed.placement);
+            if (parsed.budget) binding.setBudget(key, parsed.budget);
+            // Recheck after asynchronous admission, immediately before native dispatch.
+            const submission = parsed.expectedTurn !== undefined && !binding.canSteer(parsed.expectedTurn)
+              ? {accepted:false, reason:'Turn changed. Review the current task before sending instructions.'}
+              : binding.session.submit(input, parsed.placement);
             binding.preparingInput = "dispatched";
             const receipt = await submission;
             admitted.receipt = receipt;
@@ -1120,6 +1376,8 @@ export function createFlagQaiServer(options = {}) {
       json(response, status, status === 500
         ? { error: { code: "internal_error", message: "Unexpected server error" } }
         : errorResource(error));
+    } finally {
+      if (inUse) inUse.requests--;
     }
   };
 
@@ -1140,12 +1398,20 @@ export function createFlagQaiServer(options = {}) {
           resolve();
         });
       });
+      if (idleMs !== undefined) {
+        sweepTimer = setInterval(() => {
+          sweeping ??= sweep().finally(() => { sweeping = undefined; });
+        }, Math.min(idleMs, 60000));
+        sweepTimer.unref();
+      }
       return server.address();
     },
     address() {
       return server.address();
     },
     async close() {
+      clearInterval(sweepTimer);
+      await sweeping;
       await Promise.all([...sessions.values()].map((binding) => binding.dispose()));
       sessions.clear();
       if (!server.listening) return;

@@ -60,7 +60,7 @@ export async function inspectInstalledRuntime({ env = process.env, ownRoot = pac
     throw error
   })
   const quantumExecutablePresent = await access(paths.quantumExecutable).then(() => true, () => false)
-  return { ...paths, ownVersion, dshVersion, cliVersion, pnpmVersion, compatibilityReady,
+  return { ...paths, ownVersion, dshVersion, cliVersion, pnpmVersion, compatibilityReady, harnessPresent: artifacts[0],
     quantumReady: quantumVersion === FLAGQUANTUM_MCP_INSTALL_ID && quantumExecutablePresent,
     ready: compatibilityReady && artifacts.every(Boolean) &&
       pnpmVersion === INSTALLED_RUNTIME.pnpm && ownVersion !== undefined &&
@@ -87,17 +87,7 @@ async function prepareQuantumDirectories(paths) {
     .map(path => mkdir(path, { recursive: true, mode: 0o700 })))
 }
 
-export async function installManagedQuantum({ paths, env, execute = run, probeDisk = statfs, diskCheckIntervalMs = QUANTUM_DISK_CHECK_MS }) {
-  await prepareQuantumDirectories(paths)
-  // `UV_PYTHON_INSTALL_DIR` alone does not keep the interpreter inside this
-  // runtime: when a suitable 3.12 is already on PATH, uv links the tool to that
-  // one instead of downloading into the pinned directory, and the installed
-  // `bin/python` then points outside the managed tree. `UV_MANAGED_PYTHON`
-  // requires a uv-managed interpreter, so a first setup downloads 3.12 into
-  // `paths.quantumPythonDir` and the runtime stays self-contained.
-  const installEnv = { ...env, UV_TOOL_DIR: paths.quantumToolDir, UV_TOOL_BIN_DIR: paths.quantumBinDir,
-    UV_CACHE_DIR: paths.quantumCache, UV_PYTHON_INSTALL_DIR: paths.quantumPythonDir,
-    UV_MANAGED_PYTHON: '1' }
+async function checkUv(paths, installEnv, execute) {
   let uvVersionError
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
@@ -123,6 +113,20 @@ export async function installManagedQuantum({ paths, env, execute = run, probeDi
     const help = await execute('uv', ['tool', 'install', '--help'], { cwd: paths.root, env: installEnv, capture: true })
     requireUvTorchBackendSupport(help)
   }
+}
+
+export async function installManagedQuantum({ paths, env, execute = run, probeDisk = statfs, uvChecked = false, diskCheckIntervalMs = QUANTUM_DISK_CHECK_MS }) {
+  await prepareQuantumDirectories(paths)
+  // `UV_PYTHON_INSTALL_DIR` alone does not keep the interpreter inside this
+  // runtime: when a suitable 3.12 is already on PATH, uv links the tool to that
+  // one instead of downloading into the pinned directory, and the installed
+  // `bin/python` then points outside the managed tree. `UV_MANAGED_PYTHON`
+  // requires a uv-managed interpreter, so a first setup downloads 3.12 into
+  // `paths.quantumPythonDir` and the runtime stays self-contained.
+  const installEnv = { ...env, UV_TOOL_DIR: paths.quantumToolDir, UV_TOOL_BIN_DIR: paths.quantumBinDir,
+    UV_CACHE_DIR: paths.quantumCache, UV_PYTHON_INSTALL_DIR: paths.quantumPythonDir,
+    UV_MANAGED_PYTHON: '1' }
+  if (!uvChecked) await checkUv(paths, installEnv, execute)
   await checkManagedQuantumDiskSpace(paths, probeDisk)
   process.stderr.write(`Installing ${FLAGQUANTUM_MCP_PACKAGE} into the managed FlagQAI runtime...\n`)
   const controller = new AbortController()
@@ -233,7 +237,7 @@ async function pinProfileDependencies(profile) {
 }
 
 /** Explicit installation only: no credentials or legacy DSH profiles are copied. */
-export async function setupInstalledRuntime({ env = process.env, ownRoot = packageRoot, home, execute = run, refresh = false, probeDisk = statfs } = {}) {
+export async function setupInstalledRuntime({ env = process.env, ownRoot = packageRoot, home, execute = run, refresh = false, probeDisk = statfs, progress = line => process.stderr.write(line + '\n') } = {}) {
   requireSupportedNode()
   await access(join(ownRoot, 'lib', 'types', compiledEntry)).catch(() => {
     throw new Error('FlagQAI package has no compiled CLI service. Build the source before packing it.')
@@ -242,11 +246,25 @@ export async function setupInstalledRuntime({ env = process.env, ownRoot = packa
   await mkdir(paths.root, { recursive: true, mode: 0o700 })
   const lock = join(paths.root, '.setup-lock')
   await mkdir(lock).catch(error => { throw new Error(error.code === 'EEXIST' ? `Another setup owns ${lock}. If it was interrupted, remove that empty lock directory before retrying.` : error.message) })
+  let stage = 'Checking local runtime'
   try {
     const before = await inspectInstalledRuntime({ env, ownRoot, home })
     if (before.ready && before.quantumReady && !refresh) return before
+    const needsHarness = !before.harnessPresent || !before.compatibilityReady ||
+      before.dshVersion !== INSTALLED_RUNTIME.dsh || before.pnpmVersion !== INSTALLED_RUNTIME.pnpm
+    const total = Number(needsHarness) + (before.ready && !refresh ? 0 : 2) + Number(!before.quantumReady)
+    let step = 0
+    const advance = label => {
+      stage = label
+      progress(`[${++step}/${total}] ${stage}`)
+    }
+    let uvChecked = false
+    const installQuantum = async () => {
+      advance('Preparing FlagQuantum MCP')
+      await installManagedQuantum({ paths, env, execute, probeDisk, uvChecked })
+    }
     if (before.ready && !refresh) {
-      await installManagedQuantum({ paths, env, execute, probeDisk })
+      await installQuantum()
       return inspectInstalledRuntime({ env, ownRoot, home })
     }
     // Fail early on a full volume before downloading the Harness. The
@@ -254,19 +272,22 @@ export async function setupInstalledRuntime({ env = process.env, ownRoot = packa
     if (!before.quantumReady) {
       await prepareQuantumDirectories(paths)
       await checkManagedQuantumDiskSpace(paths, probeDisk)
+      stage = 'Checking uv'
+      await checkUv(paths, env, execute)
+      uvChecked = true
     }
     await Promise.all([paths.runtime, paths.packages, paths.cache].map(path => mkdir(path, { recursive: true, mode: 0o700 })))
     const installEnv = { ...env, npm_config_cache: paths.cache }
-    if (!before.compatibilityReady || before.dshVersion !== INSTALLED_RUNTIME.dsh || before.pnpmVersion !== INSTALLED_RUNTIME.pnpm) {
+    if (needsHarness) {
+      advance(`Installing Harness ${INSTALLED_RUNTIME.dsh} and local pnpm`)
       await writeFile(join(paths.runtime, 'package.json'), JSON.stringify({ private: true, dependencies: {
         '@deepseek-ai/dsh': INSTALLED_RUNTIME.dsh, pnpm: INSTALLED_RUNTIME.pnpm,
       }, overrides: COMPATIBILITY_OVERRIDES,
       allowScripts: { '@deepseek-ai/dsh-subprocess-local@0.2.1-rc.2': true, '@google/genai@2.21.0': true, 'koffi@3.1.1': true, 'node-pty@1.2.0-beta.15': true, 'protobufjs@7.6.6': true } }, null, 2) + '\n')
-      process.stderr.write(`Installing Harness ${INSTALLED_RUNTIME.dsh} and local pnpm (first run may take several minutes)...\n`)
       await execute('npm', ['install', '--omit=dev', '--no-audit', '--no-fund'], { cwd: paths.runtime, env: installEnv })
     }
     // Repack the installed package, never fetch @flagqai/cli from the registry.
-    process.stderr.write('Packing the installed FlagQAI package...\n')
+    advance('Packing the installed FlagQAI package')
     const tarball = await packInstalledCli({ ownRoot, destination: paths.packages, env: installEnv, execute })
     const digest = createHash('sha256').update(await readFile(tarball)).digest('hex').slice(0, 12)
     const addressed = join(paths.packages, `flagqai-cli-${digest}.tgz`)
@@ -274,7 +295,7 @@ export async function setupInstalledRuntime({ env = process.env, ownRoot = packa
     const childEnv = { ...installEnv, DSH_HOME: paths.dshHome, PATH: `${paths.bin}${delimiter}${env.PATH ?? ''}` }
     const executable = name => join(paths.bin, process.platform === 'win32' ? `${name}.cmd` : name)
     await pinProfileDependencies(paths.profile)
-    process.stderr.write('Installing the native FlagQAI profile...\n')
+    advance('Installing the native FlagQAI profile')
     // pnpm can leave an existing same-version tarball untouched even with
     // --force. Move only the CLI package aside so it must be reified; keep a
     // rollback copy until the new profile has passed its readiness check.
@@ -283,8 +304,8 @@ export async function setupInstalledRuntime({ env = process.env, ownRoot = packa
     try {
       await execute(executable('dsh'), ['plugin', '--profile', 'flagqai', 'add', '-w', ...(refresh ? ['--force'] : []), addressed], { cwd: paths.root, env: childEnv })
       const status = await inspectInstalledRuntime({ env, ownRoot, home })
-      if (!status.ready) throw new Error('FlagQAI setup is incomplete. Retry flagqai setup; existing sessions and credentials are retained.')
-      if (!status.quantumReady) await installManagedQuantum({ paths, env, execute, probeDisk })
+      if (!status.ready) throw new Error('FlagQAI setup is incomplete. Existing sessions and credentials are retained.')
+      if (!status.quantumReady) await installQuantum()
       if (backup) await rm(backup, { recursive: true, force: true })
       return inspectInstalledRuntime({ env, ownRoot, home })
     } catch (error) {
@@ -294,16 +315,28 @@ export async function setupInstalledRuntime({ env = process.env, ownRoot = packa
       }
       throw error
     }
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error)
+    const retry = `flagqai setup${refresh ? ' --refresh' : ''}`
+    throw new Error(`${stage} failed. ${detail}\nRetry with \`${retry}\`.`, { cause: error })
   } finally { await rm(lock, { recursive: true, force: true }) }
 }
 
 /** Prepare the existing launcher, preserving its resume/workspace/key behavior. */
-export async function useInstalledRuntime(env = process.env) {
+export async function useInstalledRuntime(env = process.env, { confirmSetup, quantum = false, setup = setupInstalledRuntime } = {}) {
   requireSupportedNode()
   if (env.DSH_HOME !== undefined) return false // Explicit legacy/source profile wins.
-  const status = await inspectInstalledRuntime({ env })
-  if (!status.ready) throw new Error('FlagQAI runtime is not ready. Run `flagqai setup` once, then retry. Setup installs the pinned Harness locally; no global dsh is required.')
-  if ((env.FLAGQAI_PRESET === 'flagquantum' || env.FLAGQAI_ENABLE_FLAGQUANTUM_MCP === '1') && !status.quantumReady) {
+  let status = await inspectInstalledRuntime({ env })
+  const needsQuantum = quantum || env.FLAGQAI_PRESET === 'flagquantum' || env.FLAGQAI_ENABLE_FLAGQUANTUM_MCP === '1'
+  if (confirmSetup && (!status.ready || (needsQuantum && !status.quantumReady))) {
+    if (!await confirmSetup(status.root)) throw new Error('Setup cancelled. Run `flagqai setup` when ready.')
+    status = await setup({ env })
+  }
+  if (!status.ready) {
+    const action = status.dshVersion || status.cliVersion ? 'Repair the local runtime' : 'Install the local Harness and FlagQuantum MCP'
+    throw new Error(`${action} with \`flagqai setup\` (requires npm and uv). Then run \`flagqai\`. No API key is needed for setup.`)
+  }
+  if (needsQuantum && !status.quantumReady) {
     throw new Error('FlagQuantum MCP is not installed in the managed runtime. Run `flagqai setup` once, then retry. Set FLAGQAI_ENABLE_FLAGQUANTUM_MCP=0 only for a Standard-only session.')
   }
   env.DSH_HOME = status.dshHome

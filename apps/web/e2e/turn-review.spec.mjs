@@ -14,9 +14,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 
-for (const scenario of ["dsh", "codex", "missing checkpoint", "restored checkpoint"])
-  test("Chat review " + scenario, async ({ page }) => {
-    const backendId = scenario === "restored checkpoint" ? "dsh" : scenario === "missing checkpoint" ? "codex" : scenario;
+for (const scenario of ["shared writer", "rollback", "dsh", "codex", "monaco", "live", "draft conflict", "quick", "missing checkpoint", "restored checkpoint"])
+  test("Chat review " + scenario, async ({ page }, testInfo) => {
+    const backendId = ["codex", "missing checkpoint"].includes(scenario) ? "codex" : "dsh";
     const root = await realpath(await mkdtemp(join(tmpdir(), "fq-task-")));
     const repo = join(root, "code");
     await mkdir(repo);
@@ -96,6 +96,9 @@ for (const scenario of ["dsh", "codex", "missing checkpoint", "restored checkpoi
               data: r.request().postDataJSON() ?? undefined,
             },
           ),
+        }).catch(error => {
+          // Changing review modes may abort a pending refresh during the proxy fetch.
+          if (!r.request().failure()) throw error;
         }),
       );
       const controls = {
@@ -192,6 +195,14 @@ for (const scenario of ["dsh", "codex", "missing checkpoint", "restored checkpoi
         const data = r.request().postDataJSON();
         if (suffix === "messages") {
           sent.push(data);
+          if (["live","monaco","draft conflict"].includes(scenario)) {
+            await page.evaluate(id => {
+              window.emitTurn({ type: "turn.start", turn: 1 });
+              window.emitTurn({ type: "user.message", id, source: "user" });
+              window.emitTurn({ type: "session.view", working: true, rows: [], order: [] });
+            }, data.clientMessageId);
+            return r.fulfill({ status: 202, json: { receipt: { accepted: true } } });
+          }
           await writeFile(
             join(repo, "solver.py"),
             "def solve_qaoa(x, depth):\n    return x\n",
@@ -236,6 +247,20 @@ for (const scenario of ["dsh", "codex", "missing checkpoint", "restored checkpoi
           json: { error: { message: "not supported" } },
         });
       });
+      if (scenario === "rollback") {
+        const change = async (action, message) => {
+          const r = await page.request.post(base + "/api/projects/" + project.id + "/source-control", {
+            data: {action, session: JSON.stringify([backendId, "test"]), message},
+          });
+          expect(r.ok()).toBeTruthy();
+        };
+        for (const message of ["one", "two"]) {
+          await change("turn-begin", message);
+          await writeFile(join(repo, "solver.py"), "# " + message);
+          if (message === "two") await writeFile(join(repo, "created.py"), "pass");
+          await change("turn-finish", message);
+        }
+      }
       if (scenario === "restored checkpoint") {
         const checkpoint = await page.request.post(base + "/api/projects/" + project.id + "/source-control", {
           data: {action: "turn-begin", session: JSON.stringify([backendId, "test"]), message: "old-turn"},
@@ -251,6 +276,35 @@ for (const scenario of ["dsh", "codex", "missing checkpoint", "restored checkpoi
       await button("Connect Agent").click();
       const input = page.locator("#fq-agent-request");
       await expect(input).toBeEnabled();
+      if (scenario === "shared writer") {
+        const response = await page.request.post(base + "/api/projects/" + project.id + "/source-control", {
+          data: {action:"turn-begin", session:"other", message:"running"},
+        });
+        expect(response.ok()).toBeTruthy();
+        await input.fill("Edit the solver");
+        await button("Send message").click();
+        await expect(button("Send anyway")).toBeVisible();
+        expect(sent).toHaveLength(0);
+        await expect(input).toHaveValue("Edit the solver");
+        await button("Send anyway").click();
+        await expect.poll(() => sent.length).toBe(1);
+        await expect(page.getByRole("button", {name:/Changes · 1 turn/})).toBeVisible();
+        return;
+      }
+      if (scenario === "rollback") {
+        await page.getByRole("button", {name:/Changes · 2 turns/}).click({timeout:6000});
+        await page.getByLabel("Chat turn", {exact:true}).selectOption("one");
+        const rollback = button("Roll back to before this turn…");
+        await rollback.click();
+        await expect(page.locator(".turn-range")).toContainText("Delete · created.py");
+        await page.keyboard.press("Escape");
+        expect(await readFile(join(repo,"solver.py"),"utf8")).toBe("# two");
+        await rollback.click();
+        await button("Restore files").click();
+        await expect.poll(() => readFile(join(repo,"solver.py"),"utf8")).toContain("return x");
+        await expect(readFile(join(repo,"created.py"))).rejects.toMatchObject({code:"ENOENT"});
+        return;
+      }
       if (scenario === "restored checkpoint") {
         await page.waitForFunction(() => typeof window.emitTurn === "function");
         await page.evaluate(() => window.emitTurn({
@@ -276,6 +330,120 @@ for (const scenario of ["dsh", "codex", "missing checkpoint", "restored checkpoi
       ).toBeVisible();
       await button("Close project task").click();
       const editor = page.getByLabel("Quantum model code editor", { exact: true });
+      if (scenario === "monaco") {
+        page.setDefaultTimeout(4000);
+        await button("Open a.py").click();
+        await expect(editor).toHaveValue(/x = 0/);
+        await button("Editor tools").click();
+        await button("Use Monaco Editor").click();
+        const code = page.locator(".fq-monaco");
+        await expect(code.locator(".view-lines")).toBeVisible();
+        await input.fill("Change both assignments");
+        await button("Send message").click();
+        await expect.poll(() => sent.length).toBe(1);
+        await writeFile(join(repo, "a.py"), "x = 42\n# keep\ny = 1\n");
+        await expect(code.locator(".fq-review-removal")).toContainText("x = 0");
+        await writeFile(join(repo, "a.py"), "x = 42\n# keep\ny = 2\n");
+        await expect(code.locator(".fq-review-removal")).toHaveCount(2);
+        await expect(code.locator(".fq-review-decisions")).toHaveCount(0);
+        await page.evaluate(() => {
+          window.emitTurn({ type: "turn.end", turn: 1, reason: { kind: "completed" } });
+          window.projectMessages([]);
+        });
+        const bars = code.locator(".fq-review-decisions");
+        await expect(bars).toHaveCount(2);
+        await expect(bars.first()).toBeVisible();
+        await code.screenshot({ path: testInfo.outputPath("monaco-review.png") });
+        await bars.first().getByRole("button",{name:"Accept"}).click();
+        await expect(bars).toHaveCount(1);
+        await expect(bars.first()).toHaveAttribute("aria-label","Line 3");
+        await bars.last().getByRole("button",{name:"Reject"}).click();
+        await expect(bars).toHaveCount(0);
+        await expect(code.locator(".fq-review-removal")).toHaveCount(0);
+        await expect(page.locator(".fq-review-count")).toHaveCount(0);
+        expect(await readFile(join(repo,"a.py"),"utf8")).toBe("x = 42\n# keep\ny = 1\n");
+        await page.keyboard.press("Control+z");
+        await expect(bars).toHaveCount(1);
+        await expect(page.locator(".fq-review-count")).toHaveText("1");
+        expect(await readFile(join(repo,"a.py"),"utf8")).toContain("y = 2");
+        await page.keyboard.press("Meta+z");
+        await expect(bars).toHaveCount(2);
+        await code.locator(".view-line").first().click();
+        await page.keyboard.press("F7");
+        await page.keyboard.press("End");
+        await page.keyboard.insertText("local");
+        await expect(bars).toHaveCount(1);
+        await expect(bars.first()).toHaveAttribute("aria-label","Line 1",{timeout:3000});
+        await expect(code.locator(".view-lines")).toContainText("local");
+        await expect(bars.getByRole("button",{name:"Review changes"})).toBeVisible();
+        await page.keyboard.press("ControlOrMeta+z");
+        await expect(code.locator(".view-lines")).not.toContainText("local",{timeout:3000});
+        await expect(bars).toHaveCount(2);
+        expect(await readFile(join(repo,"a.py"),"utf8")).toContain("y = 2");
+        return;
+      }
+      if (scenario === "quick") {
+        await button("Open a.py").click();
+        await expect(editor).toHaveValue(/x = 0/);
+        await input.fill("Change assignments");
+        await button("Send message").click();
+        const review = page.locator(".fq-model-center .turn-review");
+        await expect(review.locator(".dr-block")).toHaveCount(2, { timeout: 6000 });
+        await review.getByRole("button", { name: "Close", exact: true }).click();
+        await expect(editor).toHaveValue(/x = 42/);
+        return;
+      }
+      if (scenario === "live" || scenario === "draft conflict") {
+        await button("Open a.py").click();
+        await expect(editor).toHaveValue(/x = 0/);
+        if (scenario === "draft conflict") await editor.fill("my unsaved draft");
+        await input.fill("Change both assignments");
+        await button("Send message").click();
+        await expect.poll(() => sent.length).toBe(1);
+        await writeFile(join(repo, "a.py"), "x = 42\n# keep\ny = 1\n");
+        const live = page.getByRole("region", { name: "Live changes" });
+        if (scenario === "draft conflict") {
+          await expect(page.locator(".fq-editor-sync.conflict")).toBeVisible();
+          await expect(editor).toHaveValue("my unsaved draft");
+          await expect(live).toHaveCount(0);
+          // Simulate lost turn.end and a fresh native snapshot after reconnect.
+          await page.evaluate(messageId => window.emitTurn({
+            type: "session.view", reset: true, working: false, rows: [], order: [],
+            task: { messageId, userSeq: 1, turn: 1, startedAt: 100, outcome: "completed" },
+          }), sent[0].clientMessageId);
+          await page.getByRole("button", { name: /Changes · 1 turn/ }).click();
+          await expect(button("Restore turn")).toBeDisabled();
+          await expect(page.locator(".turn-review footer")).toContainText("Resolve draft · a.py");
+          await page.locator(".turn-review").getByRole("button", { name: "Close" }).click();
+          await expect(editor).toHaveValue("my unsaved draft");
+          expect(await readFile(join(repo, "a.py"), "utf8")).toContain("x = 42");
+          return;
+        }
+        await expect(live).toContainText("x = 42", { timeout: 5500 });
+        await writeFile(join(repo, "a.py"), "x = 42\n# keep\ny = 2\n");
+        await expect(live).toContainText("y = 2");
+        await expect(live).toContainText("x = 0");
+        await expect(live.getByRole("button", { name: "Show unchanged lines" })).toHaveCount(0);
+        await live.screenshot({ path: testInfo.outputPath("live-changes.png") });
+        await page.evaluate(() => {
+          window.emitTurn({ type: "turn.end", turn: 1, reason: { kind: "completed" } });
+          window.projectMessages([]);
+        });
+        const panel = page.locator(".fq-model-center .turn-review");
+        const blocks = panel.locator(".dr-block");
+        await expect(blocks).toHaveCount(2);
+        await blocks.first().getByRole("button", { name: "Reject", exact: true }).click();
+        await blocks.first().getByRole("button", { name: /Undo decision/ }).click();
+        await blocks.first().getByRole("button", { name: "Accept", exact: true }).click();
+        await blocks.last().getByRole("button", { name: "Reject", exact: true }).click();
+        await button("Apply decisions").click();
+        await expect(button("Undo review")).toBeVisible();
+        expect(await readFile(join(repo, "a.py"), "utf8")).toBe("x = 42\n# keep\ny = 1\n");
+        await button("Undo review").click();
+        await expect(button("Keep all")).toBeVisible();
+        expect(await readFile(join(repo, "a.py"), "utf8")).toContain("y = 2");
+        return;
+      }
       await button("Open context.py").click();
       await expect(editor).toHaveValue(/inside_selection/);
       await editor.focus();
@@ -319,6 +487,10 @@ for (const scenario of ["dsh", "codex", "missing checkpoint", "restored checkpoi
         ));
       }
       if (scenario === "missing checkpoint") {
+        const sent = [];
+        page.on("request", req => {
+          if (req.method() === "POST" && req.url().endsWith("/messages")) sent.push(req.url());
+        });
         const error = "Incomplete project scan. Check file sizes and permissions.";
         await page.route("**/api/projects/*/source-control", (route) =>
           route.request().postDataJSON().action === "turn-begin"
@@ -328,7 +500,9 @@ for (const scenario of ["dsh", "codex", "missing checkpoint", "restored checkpoi
         await button("Send message").click();
         const warning = page.locator(".fq-turn-warning");
         const summary = warning.locator("summary");
-        await expect(summary).toHaveText("No checkpoint for this turn");
+        await expect(summary).toHaveText("Message not sent. Checkpoint failed");
+        await expect(input).toHaveValue("Optimize solve_qaoa");
+        expect(sent).toEqual([]);
         await expect(warning.getByText(error)).toBeHidden();
         const icon = await warning.locator("svg").boundingBox();
         const label = await summary.boundingBox();
@@ -351,12 +525,33 @@ for (const scenario of ["dsh", "codex", "missing checkpoint", "restored checkpoi
       await inline.getByRole("button",{name:"Close",exact:true}).click();
       await button("Review changes in solver.py").click();
       const block = inline.locator(".dr-block").first();
+      await expect(page.locator(".fq-review-count")).toHaveText("3");
+      await inline.getByRole("button", {name:"Next change",exact:true}).click();
+      await expect(block).toBeFocused();
+      await page.keyboard.press("F7");
+      await expect(inline.getByRole("button",{name:"a.py",exact:true})).toHaveAttribute("aria-pressed","true");
+      await page.keyboard.press("F7");
+      await expect(inline.locator(".dr-block").nth(1)).toBeFocused();
+      await page.keyboard.press("Shift+F7");
+      await page.keyboard.press("Shift+F7");
+      await expect(inline.getByRole("button",{name:"solver.py",exact:true})).toHaveAttribute("aria-pressed","true");
       await block.getByRole("button", {name:"Reject",exact:true}).click();
       await expect(block).toHaveAttribute("data-choice","false");
       await block.getByRole("button", {name:/Undo decision/}).click();
       await expect(block).not.toHaveAttribute("data-choice");
       await block.getByRole("button", {name:"Accept",exact:true}).click();
       await expect(block).toHaveAttribute("data-choice","true");
+      const bulk = inline.getByRole("combobox", {name:"Review all files"});
+      await bulk.selectOption("reject");
+      await expect(block).toHaveAttribute("data-choice","false");
+      await expect(inline.locator(".turn-progress")).toHaveCount(3);
+      expect(await readFile(join(repo, "a.py"), "utf8")).toContain("x = 42");
+      await bulk.selectOption("undo");
+      await expect(inline.locator(".turn-progress")).toHaveCount(1);
+      await expect(block).toHaveAttribute("data-choice","true");
+      await bulk.selectOption("accept");
+      await expect(inline.locator(".turn-progress")).toHaveCount(3);
+      await bulk.selectOption("undo");
       await block.getByRole("button", {name:/Undo decision/}).click();
       await inline.getByRole("button",{name:"Close",exact:true}).click();
       await page.getByRole("button", { name: /Changes · 1 turn/ }).click();
@@ -415,6 +610,14 @@ for (const scenario of ["dsh", "codex", "missing checkpoint", "restored checkpoi
         await expect(button("Keep all")).toBeVisible();
         expect(await readFile(join(repo, "a.py"), "utf8")).toContain("x = 42");
         expect(await readFile(join(repo, "solver.py"), "utf8")).toContain("x, depth");
+        await panel.getByRole("combobox", {name:"Review all files"}).selectOption("reject");
+        await button("Apply decisions").click();
+        await expect(button("Undo review")).toBeVisible();
+        expect(await readFile(join(repo, "a.py"), "utf8")).toBe("x = 0\n# keep\ny = 1\n");
+        await expect(readFile(join(repo, "more.qasm"))).rejects.toMatchObject({code:"ENOENT"});
+        await button("Undo review").click();
+        await expect(button("Keep all")).toBeVisible();
+        expect(await readFile(join(repo, "more.qasm"), "utf8")).toBe("// test\n");
         await button("a.py").click();
         await panel.getByRole("button", { name: "Reject", exact: true }).first().click();
         await button("solver.py").click();

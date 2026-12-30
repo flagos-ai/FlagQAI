@@ -350,26 +350,21 @@ export function Welcome({
   start: () => void;
   dismiss: () => void;
 }) {
-  const { chinese: cn, change } = useLocale();
+  const { chinese: cn } = useLocale();
   return (
     <section
       className="fq-welcome"
       aria-label={cn ? "欢迎使用 FlagQAI" : "Welcome to FlagQAI"}
     >
-      <PartnerLogos />
-      <div>
-        <button onClick={start}>
-          {cn ? "快速入门" : "Quick start"} <UIIcon name="arrow" size={13} />
-        </button>
-        <button onClick={() => change(cn ? "en" : "zh-CN")}>
-          {cn ? "English" : "简体中文"}
-        </button>
-        <CloseButton
-          title={cn ? "不再显示" : "Dismiss"}
-          label={cn ? "关闭入门提示" : "Dismiss welcome"}
-          onClick={dismiss}
-        />
-      </div>
+      <button onClick={start}>
+        <UIIcon name="book" size={15} />
+        {cn ? "快速入门" : "Quick start"}
+      </button>
+      <CloseButton
+        title={cn ? "不再显示" : "Dismiss"}
+        label={cn ? "关闭入门提示" : "Dismiss welcome"}
+        onClick={dismiss}
+      />
     </section>
   );
 }

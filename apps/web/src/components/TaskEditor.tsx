@@ -405,7 +405,7 @@ export function TaskEditor({
         {running ? (
           <>
             <span>Preview only · No files saved</span>
-            <button disabled={busy} onClick={() => void call("cancel")}>
+            <button onClick={() => void call("cancel")}>
               Stop task
             </button>
           </>

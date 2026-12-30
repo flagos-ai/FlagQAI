@@ -5,6 +5,7 @@ import {
   gitDiffPage,
   lineDiff,
   changedLines,
+  reviewOffsets,
   sourceRevision,
 } from "../src/state/code-diff.ts";
 import { workspaceReducer as reduce } from "../src/state/reducer.ts";
@@ -262,4 +263,14 @@ test("Git pages preserve line coordinates across context folds and replacements"
   const full = gitDiffPage(old, next, ranges, true, 0);
   assert.equal(full.total, 10002);
   assert.equal(full.rows.length, 500);
+});
+
+test("inline review preserves server indices around local edits and hides ambiguous deletions", () => {
+  const base = "x\ny\nz";
+  const ranges = [[0,1,0,1],[1,2,1,1],[2,3,1,2],[3,4,2,3]];
+  assert.equal(reviewOffsets(base,base,ranges), undefined);
+  assert.deepEqual(reviewOffsets(base,"x\nlocal\ny\nz",ranges),[0,null,1,1]);
+  assert.deepEqual(reviewOffsets(base,"x\nlocal\nz",ranges),[0,null,null,0]);
+  assert.deepEqual(reviewOffsets(base,"x\nz",ranges),[0,null,null,-1]);
+  assert.deepEqual(reviewOffsets(base,"x".repeat(150000),ranges),[null,null,null,null]);
 });

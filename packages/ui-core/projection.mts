@@ -486,7 +486,7 @@ export function createChannelProjection(state: ProjectionState, deps: ChannelPro
    * context sample and the open turn's ledger. Shared by settled messages
    * and the separate usage reports a backend sends after a reply settled.
    */
-  const bookUsage = (usage: UsageDelta, event: Pick<AgentEventOf<'usage'>, 'time' | 'model'>): void => {
+  const bookUsage = (usage: UsageDelta, event: Pick<AgentEventOf<'usage'>, 'time' | 'model'> & { readonly turn?: number }): void => {
     state.tokens.input += usage.input ?? 0
     state.tokens.output += usage.output ?? 0
     // Cache split totals feed the session cost estimate (hit-priced input
@@ -507,6 +507,7 @@ export function createChannelProjection(state: ProjectionState, deps: ChannelPro
       const cost = state.mainCost[model] ?? emptyCostBuckets()
       addUsageToBucket(peak ? cost.peak : cost.idle, usage)
       state.mainCost[model] = cost
+      deps.onUsage?.(usage, model, peak, event.turn)
     }
     // The most recent request's usage describes the current context:
     // input (uncached) + cache hits all occupy the window. Cache hits
@@ -1263,6 +1264,7 @@ export function createChannelProjection(state: ProjectionState, deps: ChannelPro
         if (event.contextWindow !== undefined) state.contextWindow = event.contextWindow
         return
       case 'model.changed':
+        if (event.provider !== undefined) deps.onProvider?.(event.provider)
         if (event.model !== '') state.model = event.model
         return
       case 'effort.changed':

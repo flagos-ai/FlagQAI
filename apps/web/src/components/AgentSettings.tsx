@@ -12,6 +12,7 @@ import { providerModelIds } from "../state/agent-settings";
 import { useAgentSettings } from "../hooks/useAgentSettings";
 import type { AgentConversation } from "../hooks/useAgentConversation";
 type AgentSettingsProps = {
+  parallel: boolean;
   agent: AgentConversation;
   initialTab: "models" | "providers";
   onClose: () => void;
@@ -26,6 +27,7 @@ const agentIdentities: Record<string, { label: string; logo: string }> = {
 };
 
 export function AgentSettings({
+  parallel,
   agent,
   initialTab,
   onClose,
@@ -53,6 +55,7 @@ export function AgentSettings({
       layout="flush"
     >
       <AgentSettingsForBackend
+        parallel={parallel}
         initialHeading={initialHeading}
         key={agent.backend}
         agent={agent}
@@ -131,6 +134,7 @@ function ProviderLatency({
 }
 
 function AgentSettingsForBackend({
+  parallel,
   agent,
   initialTab,
   onClose,
@@ -177,7 +181,7 @@ function AgentSettingsForBackend({
   const startChat = async () => {
     setStartRequested(true);
     const started = agent.cwd
-      ? await agent.choose()
+      ? await agent.newChat(parallel)
       : (await agent.connect(), false);
     if (started) onClose();
   };

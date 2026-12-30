@@ -11,6 +11,12 @@ export function createNativeSubagentsCapability(bindings) {
   const capture = { sessionId: parentSessionId, generation: 0, session: agent.session };
   const controller = new AbortController();
   const states = new Map();
+  const usageListeners = new Set();
+  function notify(sample) {
+    for (const listener of usageListeners) {
+      try { listener(sample); } catch { /* Accounting cannot break native delivery. */ }
+    }
+  }
   let sequence = 0;
   // Replay only verified child tails. Durable history never grants a live run token.
   const history = new Map();
@@ -71,14 +77,31 @@ export function createNativeSubagentsCapability(bindings) {
     if (!state?.runId || state.pending || controller.signal.aborted) return;
     if (state.status === 'running' && service()?.interrupt)
       return { action: 'interrupt', runId: state.runId };
+    // Team retries require a fresh isolated checkout and a checked dependency graph.
+    if (child.id.startsWith('team-')) return;
     if (child.mode === 'continuable' && service()?.prompt && live?.status !== 'running' &&
         (state.status === 'cancelled' || state.status === 'failed') && state.reason !== 'refusal')
       return { action: 'retry', runId: state.runId };
   }
   function recordTool(subject, event) {
     const state = states.get(String(subject.id));
-    if (state?.status !== 'running' || controller.signal.aborted ||
-        (event.type !== 'tool/call' && event.type !== 'tool/result')) return;
+    if (state?.status !== 'running' || controller.signal.aborted) return;
+    if (event.type === 'assistant/message' && usageListeners.size) {
+      // A streamed chunk and its durable message describe the same call.
+      const usage = event.data?.usage;
+      if (!usage || !Number.isSafeInteger(event.seq) || event.seq <= state.usageSeq) return;
+      const id = String(subject.id);
+      const route = lookupChild(id)?.options;
+      const counts = [usage.inputTokens ?? usage.input, usage.outputTokens ?? usage.output,
+        usage.cacheReadTokens ?? 0, usage.cacheWriteTokens ?? 0];
+      if (!counts.every(n => Number.isSafeInteger(n) && n >= 0) || !counts.some(Boolean)) return;
+      state.usageSeq = event.seq;
+      const [input, output, cacheRead, cacheWrite] = counts;
+      notify({ id, time: event.time, model: route?.model, provider: route?.provider,
+        usage: { input, output, cacheRead, cacheWrite } });
+      return;
+    }
+    if (event.type !== 'tool/call' && event.type !== 'tool/result') return;
     try {
       for (const entry of state.translator.translateEvent(event)) {
         if (entry.type === 'tool.call') state.lastTool = entry.name;
@@ -100,6 +123,10 @@ export function createNativeSubagentsCapability(bindings) {
     } catch { /* A malformed presentation must not affect native execution. */ }
   }
   const capability = service()?.listChildren === undefined ? undefined : {
+    watchUsage(listener) {
+      usageListeners.add(listener);
+      return () => usageListeners.delete(listener);
+    },
     async list() {
       controller.signal.throwIfAborted();
       const roster = await service().listChildren(parentSessionId, controller.signal);
@@ -173,9 +200,11 @@ export function createNativeSubagentsCapability(bindings) {
       const start = bindings.onStart((function (run) {
         if (!active || controller.signal.aborted || bindings.carrierKeyOf(this) !== agent)
           return;
+        notify({ id: run.id });
+        const usageSeq = states.get(run.id)?.usageSeq ?? -1;
         history.delete(run.id);
         states.delete(run.id);
-        states.set(run.id, { runId: run.runId, status: 'running', startedAt: Date.now(), opened: ++sequence,
+        states.set(run.id, { usageSeq, runId: run.runId, status: 'running', startedAt: Date.now(), opened: ++sequence,
           reserved: new Set(), translator: createTranslator(), files: new Set(), overlap: new Set() });
         if (states.size > 100)
           states.delete(states.keys().next().value);
@@ -211,6 +240,6 @@ export function createNativeSubagentsCapability(bindings) {
         end();
       } };
     },
-    dispose() { controller.abort(); states.clear(); history.clear(); },
+    dispose() { controller.abort(); usageListeners.clear(); states.clear(); history.clear(); },
   };
 }

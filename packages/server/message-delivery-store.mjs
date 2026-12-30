@@ -18,6 +18,17 @@ export function messageDeliveryStore(directory, session) {
       return undefined;
     }
   }
+  async function replace(path, entry) {
+    const temporary = join(root, randomUUID() + ".tmp");
+    try {
+      await writeFile(temporary, JSON.stringify(entry), {
+        flag: "wx", mode: 0o600, flush: true,
+      });
+      await rename(temporary, path);
+    } finally {
+      await rm(temporary, { force: true });
+    }
+  }
   return {
     async initialize() {
       await mkdir(root, { recursive: true, mode: 0o700 });
@@ -51,16 +62,19 @@ export function messageDeliveryStore(directory, session) {
         throw error;
       }
     },
-    async settle(id, entry) {
-      const temporary = join(root, randomUUID() + ".tmp");
-      try {
-        await writeFile(temporary, JSON.stringify(entry), {
-          flag: "wx", mode: 0o600, flush: true,
-        });
-        await rename(temporary, recordPath(id));
-      } finally {
-        await rm(temporary, { force: true });
-      }
+    settle(id, entry) { return replace(recordPath(id), entry); },
+    async timeline() {
+      const value = await read(join(root, "timeline"));
+      return value ? JSON.parse(value) : [];
     },
+    async saveTimeline(rows) {
+      await mkdir(root, { recursive: true, mode: 0o700 });
+      await replace(join(root, "timeline"), rows);
+    },
+    async task() {
+      const value = await read(join(root, "last-turn"));
+      return value && JSON.parse(value);
+    },
+    saveTask(entry) { return replace(join(root, "last-turn"), entry); },
   };
 }

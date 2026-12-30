@@ -1,3 +1,4 @@
+import { onWorkspaceSuspend } from "../state/workspace-lifecycle";
 import {
   useEffect,
   useRef,
@@ -102,10 +103,10 @@ export function useRemoteSync(input: {
       );
     };
     persist();
-    window.addEventListener("pagehide", persist);
+    const stop = onWorkspaceSuspend(persist);
     return () => {
       persist();
-      window.removeEventListener("pagehide", persist);
+      stop();
     };
   }, [
     project,

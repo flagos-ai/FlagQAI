@@ -38,6 +38,7 @@ function Child({
     setControlError(false);
     try {
       await harnessClient.controlSubagent(sessionId, child.id, control, { signal: AbortSignal.timeout(15000) });
+      window.dispatchEvent(new CustomEvent("fq-task-control", { detail: sessionId }));
     } catch {
       setControlError(true);
       setSubmitted(undefined);

@@ -2,6 +2,7 @@ import { FlagQaiApiError } from "../../../../packages/sdk/index.mjs";
 import type {
   FlagQaiClient,
   SessionResource,
+  TaskBudget,
 } from "../../../../packages/sdk/index.d.ts";
 
 export type SessionReference = Pick<
@@ -39,6 +40,9 @@ export function stored(project?: string): SessionReference | null {
   }
 }
 export type PendingDelivery = {
+  expectedTurn?: number;
+  budget?: TaskBudget;
+  resumeKey?: string;
   session: string;
   clientMessageId: string;
   text: string;
@@ -125,6 +129,9 @@ export function readPendingDelivery(
           clientMessageId: value.clientMessageId,
           text: value.text,
           draft: value.draft,
+          ...(value.budget && {budget: value.budget}),
+          ...(Number.isSafeInteger(value.expectedTurn) && {expectedTurn:value.expectedTurn}),
+          ...(typeof value.resumeKey === "string" ? { resumeKey: value.resumeKey } : {}),
         }
       : null;
   } catch {

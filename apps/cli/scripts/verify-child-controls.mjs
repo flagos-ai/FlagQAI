@@ -43,7 +43,7 @@ function fixture(t, options = {}) {
     listeners.session({ id }, { type: 'tool/call', data: { name: 'Edit', callId: id, arguments: JSON.stringify({ path }) } })
     listeners.session({ id }, { type: 'tool/result', data: { message: { source: { callId: id }, content: [], isError } } })
   }
-  return { ...host.capability, actions, start, end, edit, reserve: listeners.reserve }
+  return { ...host.capability, actions, start, end, edit, emitSession: listeners.session, reserve: listeners.reserve }
 }
 
 test('direct child controls fence duplicate clicks, stale runs, refused and one-shot tasks', async t => {
@@ -170,4 +170,41 @@ test('native guard checks only sibling write tools and detaches with the observe
   assert.match(call('b', 'str_replace_editor', { command: 'insert', path: 'solver.py' }), /reservation/)
   assert.match(call('b', 'edit', { file_path: '/project/solver.py' }), /reservation/)
   assert.equal(call('unrelated', 'edit', { file_path: '/project/solver.py' }), undefined)
+})
+
+test('team workers can be stopped but cannot bypass the scheduler on retry', async t => {
+  const service = () => ({
+    listChildren: async () => [{id:'team-worker', createdAt:1, mode:'continuable'}],
+    interrupt() {},
+    prompt() { assert.fail('Unexpected direct retry') },
+  })
+  const { list, control, start, end } = fixture(t, { service })
+  start('team-worker')
+  assert.equal((await list())[0].control.action, 'interrupt')
+  end('team-worker', 'error')
+  assert.equal((await list())[0].control, undefined)
+  assert.equal(await control('team-worker', {action:'retry',runId:'team-worker'}), false)
+})
+
+test('only durable direct-child samples with new sequence numbers are billed', t => {
+  const {start,end,watchUsage,emitSession} = fixture(t, {
+    lookupChild: () => ({options:{model:'worker-model',provider:'worker-provider'}}),
+  })
+  const samples = []
+  const stop = watchUsage(sample => samples.push(sample))
+  start('a')
+  const usage = {inputTokens:20,outputTokens:4,cacheReadTokens:5}
+  const event = {type:'assistant/message',seq:10,time:123,data:{usage}}
+  const emit = (id, value) => emitSession({id},value)
+  emit('other',event)
+  emit('a',{...event,type:'assistant/chunk'})
+  emit('a',event)
+  emit('a',event)
+  emit('a',{...event,seq:9})
+  end('a','completed')
+  emit('a',{...event,seq:11})
+  stop()
+  start('b')
+  assert.deepEqual(samples,[{id:'a'},{id:'a',time:123,model:'worker-model',provider:'worker-provider',
+    usage:{input:20,output:4,cacheRead:5,cacheWrite:0}}])
 })

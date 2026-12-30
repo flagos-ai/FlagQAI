@@ -1,4 +1,8 @@
-import { useBackgroundTasks, type BackgroundTask } from "./hooks/useBackgroundTasks";
+import type { HistoryTarget } from "./components/TaskHistory";
+import { conversationKey } from "./state/agent-recovery";
+import { useEditOverlaps } from "./hooks/useEditOverlaps";
+import { useAgentNotifications } from "./hooks/useAgentNotifications";
+import { hasParallelChat, ownsParkedChat, useBackgroundChats, useBackgroundTasks, type BackgroundTask } from "./hooks/useBackgroundTasks";
 import { readOptions } from "./state/editor-assist";
 import { TextSearch } from "./components/TextSearch";
 import type {SearchDoc, SearchRequest} from "./components/WorkspaceSearch";
@@ -7,6 +11,7 @@ import { DocumentEditor } from "./components/DocumentEditor";
 import { isTextDocument } from "./state/document-language";
 import { destinations } from "./state/navigation";
 import { RunConfiguration } from "./components/RunConfiguration";
+import { CodeDiff } from "./components/CodeDiff";
 import {TurnChanges} from "./components/TurnChanges";
 import { taskRequest } from "./api/projects";
 import { ProjectTaskPanel } from "./components/ProjectTaskPanel";
@@ -338,6 +343,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     path: string;
     task?: string;
     message?: string;
+    preview?: { id: string; source: string };
   }>();
   const clearInline = () => setInline(undefined);
   const showTask = (goal="",entry?:string,tests=false) => {
@@ -450,7 +456,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     if (showAgent) setHiddenTurn(current => current === turnKey ? undefined : current);
     else if (agent.view.working) setHiddenTurn(turnKey);
   }, [turnKey, sshActive, showAgent, agent.view.projected, agent.view.working]);
-  const background = !sshActive && !showAgent && agent.session
+  const foregroundStatus = !sshActive && !showAgent && agent.session
     ? backgroundTask(agent, tr, !!turnKey && hiddenTurn === turnKey)
     : undefined;
   // Constrain the rendered panes without replacing the user's wider layout.
@@ -566,11 +572,53 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
   const studio = useSynthesisStudio(state);
   const synthInput = state.page === "synthesis" ? studio.input : null;
   const python = usePythonWorkspace(state, dispatch, bridge);
-  const backgroundTasks = useBackgroundTasks(projectWorkspace.registry.projects, state.project?.id, sshActive);
+  const backgroundProjects = useBackgroundTasks(projectWorkspace.registry.projects, state.project?.id, sshActive);
+  const parkedChats = useBackgroundChats(state.project ?? undefined, agent.session, projectWorkspace.registry.projects, sshActive);
+  const chats = useMemo(() => parkedChats.filter(row => row.project.id === (state.project?.id ?? "")), [parkedChats, state.project?.id]);
+  const backgroundTasks = useMemo(() => [...parkedChats, ...backgroundProjects], [parkedChats, backgroundProjects]);
+  const editOverlaps = useEditOverlaps(sshActive ? undefined : state.project?.id, agent.session, chats,
+    JSON.stringify([agent.changes.live, agent.changes.open, agent.changes.turns.map(t => [t.message, t.status])]),
+    cn ? "当前会话" : "Current chat");
+  const needsInput = backgroundTasks.some(row => !row.offline && row.activity.waiting);
+  const failedChat = backgroundTasks.some(row => !row.offline && row.activity.task?.outcome === "error");
+  const budgetAlert = !sshActive && !Object.keys(agent.view.permissions).length && !Object.keys(agent.view.questions).length &&
+    [agent.view.budget, ...backgroundTasks.filter(row => !row.offline).map(row => row.activity.budget)]
+    .some(item => item && ["warning", "unconfirmed", "stopping"].includes(item.state));
+  const background = !showAgent && budgetAlert && !needsInput
+    ? { badge: "!", label: cn ? "预算提醒" : "Budget alert" }
+    : !showAgent && (needsInput || failedChat)
+    ? { badge: "!", label: tr(needsInput ? "Needs input" : "Failed") }
+    : foregroundStatus;
+  useEffect(() => {
+    for (const { activity, offline } of chats) {
+      if (!offline && activity.task?.outcome && activity.session.status === "idle")
+        agent.changes.settle(activity.session, activity.task);
+    }
+  }, [chats]);
+
+  const openChat = async (ref: import("../../../packages/sdk/index.d.ts").SessionResource, resume?: BackgroundTask) => {
+    if (ref.id !== agent.session?.id &&
+        await agent.choose({ ...ref, resourceId: ref.id, availability: "active" }))
+      setResumeTask(resume?.continueTurn || resume?.retryWorker || resume?.review ? resume : undefined);
+  };
   const switchProjects = state.project
     ? [state.project, ...projectWorkspace.registry.projects.filter(p => p.id !== state.project?.id)]
     : projectWorkspace.registry.projects;
   const [resumeTask, setResumeTask] = useState<BackgroundTask>();
+  const [historyTarget, setHistoryTarget] = useState<HistoryTarget>();
+  const [targetChat, setTargetChat] = useState<BackgroundTask>();
+  useEffect(() => {
+    if (!targetChat) return;
+    if (sshActive || targetChat.project.id !== state.project?.id) {
+      setTargetChat(undefined);
+      return;
+    }
+    // Wait for the destination workspace to restore its own session first.
+    if (!agent.cwd || agent.busy || !["ready", "connected"].includes(agent.phase) ||
+        (agent.session && !agent.view.projected)) return;
+    setTargetChat(undefined);
+    if (ownsParkedChat(targetChat)) void openChat(targetChat.activity.session, targetChat);
+  }, [targetChat, sshActive, state.project?.id, agent.cwd, agent.busy, agent.phase, agent.view.projected]);
   const switchingBlocked = state.busy || projectWorkspace.busy || python.submitting;
   const [chooser, setChooser] = useState<{path: string; error: string}>();
   const [switching, setSwitching] = useState<"creating" | "opening">();
@@ -585,7 +633,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     navigate("model");
     revealProject();
   };
-  const switchFolder = async (path: string, create = false, resume?: BackgroundTask) => {
+  const switchFolder = async (path: string, create = false, resume?: BackgroundTask, history?: HistoryTarget) => {
     if (switchingBlocked || projectRequest.current || !path.trim()) return;
     const request = new AbortController();
     projectRequest.current = request;
@@ -595,7 +643,9 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
         if (!request.signal.aborted) setChooser({path, error});
       });
       if (!success || request.signal.aborted) return;
-      setResumeTask(resume);
+      setHistoryTarget(history);
+      setTargetChat(resume?.chat ? resume : undefined);
+      setResumeTask(resume?.chat ? undefined : resume);
       setChooser(undefined);
       setTaskHidden(true);
       setNotebookEditor(value => ({ ...value, active: false }));
@@ -607,6 +657,16 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
       setSwitching(undefined);
     }
   };
+  useAgentNotifications(agent, backgroundTasks, state.project?.id, showAgent, cn, (id, ref) => {
+    if (sshActive) return;
+    if (id && id !== state.project?.id) {
+      const project = projectWorkspace.registry.projects.find(p => p.id === id);
+      if (!project) return;
+      const target = parkedChats.find(row => row.project.id === id && row.activity.session.id === ref.id);
+      void switchFolder(project.path, false, target);
+    } else if (ref && (id ?? "") === (state.project?.id ?? "")) openChat(ref);
+    dispatch({ type: "agent", open: true });
+  });
   const projectLabel = (item: typeof switchProjects[number]) =>
     item.path !== "." && switchProjects.some(other => other.id !== item.id && other.name === item.name)
       ? "./" + item.path : item.name;
@@ -717,6 +777,26 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     }
     dispatch({ type: "navigate", page });
   };
+  const showChatChanges = () => {
+    clearInline();
+    setTaskHidden(true);
+    navigate("model");
+  };
+  useEffect(() => {
+    if (!resumeTask?.review) return;
+    if (sshActive || state.project?.id !== resumeTask.project.id) {
+      setResumeTask(undefined);
+      return;
+    }
+    // A restored HTTP resource can have a new ID. Match the native chat
+    // before opening the precise checkpoint selected in the task center.
+    if (agent.busy || !agent.session || !agent.view.projected) return;
+    setResumeTask(undefined);
+    if (conversationKey(agent.session) !== conversationKey(resumeTask.activity.session)) return;
+    const { message, path } = resumeTask.review;
+    agent.changes.setOpen(message, path);
+    showChatChanges();
+  }, [resumeTask, sshActive, state.project?.id, agent.session, agent.busy, agent.view.projected]);
   const [agentWidth, setAgentWidth] = usePanelSize(
     "agent-right",
     370,
@@ -744,17 +824,17 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
   if (project && modeling && !sshActive) {
     const available = new Set(project.files?.map((f) => f.path));
     for (const turn of agent.changes.turns) {
-      for (const path of turn.paths ?? []) {
-        if (fileReviews.has(path)) continue;
+      for (const path of turn.pendingPaths ?? turn.paths ?? []) {
+        if (fileReviews.has(path) && (turn.status !== "review" || fileReviews.get(path)?.pending)) continue;
         const missing = !available.has(path) && !project.truncated;
         fileReviews.set(path, {
           pending: turn.status === "review",
           missing,
           open: async () => {
-            if (missing) {
+            if (missing || documents.has(path) || isTextDocument(path)) {
               clearInline();
               setTaskHidden(true);
-              agent.changes.setOpen(turn.message);
+              agent.changes.setOpen(turn.message, path);
             } else if (await openProjectFile(path)) {
               agent.changes.setOpen("");
               setInline({ project: project.id, path, message: turn.message });
@@ -799,6 +879,41 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     inline.path === state.editorLink?.project?.path
       ? inline
       : undefined;
+  // Pin the synchronized text once per turn and file. Repeated writes are
+  // compared with the same base, never with the user's unsaved buffer.
+  const link = state.editorLink;
+  const liveMessage = agent.isolated ? undefined : agent.changes.live;
+  const fileKey = link?.project && link.project.id === project?.id
+    ? JSON.stringify([agent.changes.session, link.id]) : undefined;
+  const baseline = useRef<{
+    file: string; message: string; source: string; shown: boolean;
+  } | undefined>(undefined);
+  const cleanFile = !!link && !link.incoming && state.source === link.base;
+  const latestTurn = agent.changes.turns[0];
+  useEffect(() => {
+    if (monaco || !fileKey || !link?.project || !cleanFile || !editorVisible) {
+      baseline.current = undefined;
+      return;
+    }
+    if (liveMessage && (baseline.current?.file !== fileKey || baseline.current.message !== liveMessage))
+      baseline.current = { file: fileKey, message: liveMessage, source: link.base, shown: false };
+    const initial = baseline.current;
+    if (!initial || initial.file !== fileKey || initial.shown || focusedReview) return;
+    // Short turns can finish between file polls. Open their final review
+    // directly, without interrupting an editor that has regained focus.
+    const complete = latestTurn?.message === initial.message && latestTurn.paths?.includes(link.project.path);
+    if (!complete && (!liveMessage || initial.source === link.base || !(agent.view.working || agent.sending)))
+      return;
+    initial.shown = true;
+    if (document.activeElement?.closest(".fq-model-center")) return;
+    setInline({
+      project: link.project.id, path: link.project.path, message: initial.message,
+      preview: complete ? undefined : { id: fileKey, source: initial.source },
+    });
+  }, [monaco, fileKey, liveMessage, latestTurn, link?.base, cleanFile, editorVisible, focusedReview,
+      agent.view.working, agent.sending]);
+  const preview = cleanFile && fileKey && focusedReview?.preview?.id === fileKey &&
+    focusedReview.message === liveMessage ? focusedReview.preview : undefined;
   const inlineTask =
     focusedReview?.task &&
     focusedReview.task === currentTask?.id &&
@@ -811,12 +926,24 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
     agent.changes.turns.some((t) => t.message === focusedReview.message)
       ? focusedReview.message
       : undefined;
+  const openHistoryTask = (target: HistoryTarget) => {
+    dispatch({type:"agent", open:true});
+    if (target.project && target.project.id !== state.project?.id)
+      void switchFolder(target.project.path, false, undefined, target);
+    else setHistoryTarget(target);
+  };
   const agentPane = () => (
     <AgentPanel
+      projects={switchProjects}
+      historyTarget={historyTarget}
+      clearHistoryTask={() => setHistoryTarget(undefined)}
+      openHistoryTask={openHistoryTask}
       backgroundTasks={backgroundTasks}
-      resumeTask={resumeTask}
+      editOverlaps={editOverlaps}
+      resumeTask={resumeTask?.review ? undefined : resumeTask}
       onResumeHandled={() => setResumeTask(undefined)}
-      openBackground={switchingBlocked ? undefined : (path, resume) => void switchFolder(path, false, resume)}
+      openBackground={switchingBlocked ? undefined : (path, resume) => resume?.chat && resume.project.id === (state.project?.id ?? "")
+        ? void openChat(resume.activity.session, resume) : void switchFolder(path, false, resume)}
       documentTabs={documents.all}
       activeDocument={!toolView && !turnVisible ? documentTab : undefined}
       documentRange={documentRange}
@@ -824,7 +951,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
       key={state.project?.id ?? "workspace"}
       target={activeNotebook || documentTab ? undefined : agentTarget(state,
         state.page === "synthesis" ? synthesisSelection(state, studio, python).current : undefined)}
-      onChanges={()=>{clearInline();setTaskHidden(true);navigate("model");}}
+      onChanges={showChatChanges}
       onProjectTask={(goal,tests)=>showTask(goal,undefined,tests)}
       taskProgress={taskDraft && taskDraft.project===state.project?.id?taskProgress:undefined}
       onShowProgress={()=>{agent.changes.setOpen("");setTaskHidden(false);navigate("model")}}
@@ -1241,7 +1368,7 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
             <div className="fq-switch-list">
               {switchProjects.map(item => {
                 const current = item.id === state.project?.id;
-                const job = backgroundTasks.find(row => row.project.id === item.id);
+                const job = backgroundProjects.find(row => row.project.id === item.id);
                 return (
                   <button key={item.id} title={item.root} aria-current={current || undefined}
                     disabled={switchingBlocked}
@@ -1469,7 +1596,8 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
             }}
           />
           {turnVisible && (
-            <TurnChanges sourceIndex={sourceIndex} key={JSON.stringify([state.project?.id,agent.changes.session,agent.changes.open])} state={state} dispatch={dispatch} changes={agent.changes} blocked={agent.view.working||agent.sending}/>
+            <TurnChanges editOverlaps={editOverlaps} documents={documents} sourceIndex={sourceIndex} focusPath={agent.changes.focus?.path}
+              key={JSON.stringify([state.project?.id, agent.changes.session, agent.changes.open, agent.changes.focus?.request])} state={state} dispatch={dispatch} changes={agent.changes} blocked={agent.view.working || agent.sending || !agent.view.projected}/>
           )}
           {taskDraft && taskDraft.project === state.project?.id && state.page==="model" && (
             <ProjectTaskPanel
@@ -1540,9 +1668,19 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
               sourceIndex={sourceIndex}
               fileReviews={fileReviews}
               reviewSlot={inlineTask ? <div className="fq-inline-review-host" ref={setReviewHost}/> :
-                inlineTurn ? <TurnChanges key={inlineTurn+":"+focusedReview!.path}
+                preview ? (
+                  <section className="fq-task-editor turn-review" aria-label={cn ? "实时差异" : "Live changes"}
+                    onKeyDown={e => { if (e.key === "Escape") { e.stopPropagation(); clearInline(); } }}>
+                    <header>
+                      <strong>{focusedReview?.path}</strong>
+                      <CloseButton label={cn ? "关闭" : "Close"} onClick={clearInline}/>
+                    </header>
+                    <CodeDiff before={preview.source} after={state.source} language={state.language ?? "qasm"}
+                      afterLabel={cn ? "磁盘版本" : "On disk"} beforeLabel={cn ? "修改前" : "Before"}/>
+                  </section>
+                ) : inlineTurn ? <TurnChanges editOverlaps={editOverlaps} documents={documents} key={inlineTurn+":"+focusedReview!.path}
                   focusPath={focusedReview!.path} state={state} sourceIndex={sourceIndex}
-                  dispatch={dispatch} blocked={agent.view.working||agent.sending}
+                  dispatch={dispatch} blocked={agent.view.working || agent.sending || !agent.view.projected}
                   changes={{...agent.changes,open:inlineTurn,setOpen:(next)=>{
                     clearInline();
                     if (next) agent.changes.setOpen(next);
@@ -1759,10 +1897,10 @@ function Workspace({ theme }: { theme: "light" | "dark" }) {
       )}
       {guide && <QuickStart close={() => setGuide(false)} open={openDestination} />}
       {agentDialog === "providers" && (
-        <AgentSettings agent={agent} initialTab="providers" onClose={() => setAgentDialog(undefined)}
+        <AgentSettings agent={agent} parallel={hasParallelChat(chats, state.project?.id)} initialTab="providers" onClose={() => setAgentDialog(undefined)}
           onHistory={() => setAgentDialog("history")} />
       )}
-      {agentDialog === "history" && <AgentHistory agent={agent} onClose={() => setAgentDialog(undefined)} />}
+      {agentDialog === "history" && <AgentHistory projects={switchProjects} onTask={openHistoryTask} agent={agent} onClose={() => setAgentDialog(undefined)} />}
     </div>
   );
 }

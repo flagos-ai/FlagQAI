@@ -1,3 +1,4 @@
+import { workbenchActivity } from "../src/state/workbench-activity.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -7,6 +8,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { emptyAgentView, applyAgentRecord } from "../src/state/agent-view.ts";
 import {
+  teamReview,
   mergeChildren,
   childTranscript,
   currentTurnActivity,
@@ -151,7 +153,7 @@ async function renderModule(name) {
       format: "esm",
       platform: "node",
       jsx: "automatic",
-      external: ["react", "react/jsx-runtime"],
+      external: ["react", "react-dom", "react/jsx-runtime"],
       outfile,
     });
     return await import(pathToFileURL(outfile));
@@ -390,4 +392,15 @@ test("live activity names native tools and distinguishes waiting and historical 
   assert.match(recovery.detail, /Inspect saved run/);
   assert.match(recovery.detail, /Last tool .*Failed/);
   assert.equal(liveActivitySummary([], "Working").detail, "");
+});
+
+test("Team results stay with their turn and incomplete output never signals success", () => {
+  const reports = [{ id:"check", status:"blocked", role:"Verifier", summary:"solver" }];
+  const tool = { name:"workbench_team", resultFull:JSON.stringify({reports}) };
+  const view = { order:[1], rows:{1:{tool},2:{kind:"user"}} };
+  assert.deepEqual(teamReview(view), reports);
+  assert.equal(workbenchActivity(tool.name, {}, tool.resultFull, false).status, "Incomplete");
+  assert.equal(teamReview({...view, order:[1,2]}), undefined);
+  tool.resultFull = tool.resultFull.slice(0, -2);
+  assert.equal(teamReview(view), undefined);
 });

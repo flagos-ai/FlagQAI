@@ -10,9 +10,9 @@ import sqlite3
 import subprocess
 import time
 import zlib
-from . import turn_reviews
+from . import turn_reviews, worktrees
 
-from .projects import DOCUMENT_LIMIT, DOCUMENT_EXTENSIONS, ProjectConflict, TEXT_LIMIT, digest, directory, parts, read_at
+from .projects import DOCUMENT_LIMIT, DOCUMENT_EXTENSIONS, ProjectConflict, TEXT_LIMIT, digest, directory, extension, parts, read_at
 
 
 GIT_EXTENSIONS = ('.py', '.qasm') + DOCUMENT_EXTENSIONS
@@ -314,6 +314,7 @@ class SourceControl:
         self.path = reviews.path
         with sqlite3.connect(self.path) as db:
             turn_reviews.initialize(db)
+            worktrees.initialize(db)
             db.execute('''CREATE TABLE IF NOT EXISTS source_points (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT, label TEXT,
                 stamp INTEGER, files INTEGER, contents BLOB)''')
@@ -336,7 +337,17 @@ class SourceControl:
                 or not all(isinstance(p, str) for p in paths)
                 or len(set(paths)) != len(paths) or not set(paths) <= valid):
             raise ValueError('Choose changed files from this checkpoint.')
-        self.save(identity, label, sources)
+        # Source points are used by the Python/QASM editor only. Chat reviews
+        # keep their own before/after images for ordinary documents.
+        self.save(identity, label, {p: v for p, v in sources.items() if extension(p) not in DOCUMENT_EXTENSIONS})
+
+        def write(path, text, revision):
+            if extension(path) not in DOCUMENT_EXTENSIONS:
+                return self.projects.write(identity, path, text, revision)
+            if revision is None:
+                return self.projects.create_document(identity, path, text)
+            return self.projects.write(identity, path, text, revision, document=True)
+
         written = []
         try:
             with sqlite3.connect(self.path) as db:
@@ -344,27 +355,28 @@ class SourceControl:
                     expected = digest(sources[path].encode()) if path in sources else None
                     # Only a task or chat undo can supply a tombstone for a newly created file.
                     if target[path] is None:
-                        with self.projects.parent(identity, path) as (_, fd, name):
+                        with self.projects.parent(identity, path, document=extension(path) in DOCUMENT_EXTENSIONS) as (_, fd, name):
                             if digest(read_at(fd, name, TEXT_LIMIT)) != expected:
                                 raise ProjectConflict('New file changed before undo: ' + path)
                             os.unlink(name, dir_fd=fd)
                         written.append(dict(path=path, revision=None))
                         db.execute('DELETE FROM heads WHERE id=?', ('project:'+identity+':'+path,))
                         continue
-                    item = self.projects.write(identity, path, target[path], expected)
+                    item = write(path, target[path], expected)
                     if item['source'] != target[path]:
                         raise ProjectConflict('Concurrent change to '+path)
                     written.append(dict(item, expected=expected or ''))
-                    self.reviews.observe(db, item, True)
+                    if extension(path) not in DOCUMENT_EXTENSIONS:
+                        self.reviews.observe(db, item, True)
         except Exception:
             failed = []
             for item in reversed(written):
                 path = item['path']
                 try:
                     if path in sources:
-                        self.projects.write(identity, path, sources[path], item['revision'])
+                        write(path, sources[path], item['revision'])
                     else:
-                        with self.projects.parent(identity, path) as (_, fd, name):
+                        with self.projects.parent(identity, path, document=extension(path) in DOCUMENT_EXTENSIONS) as (_, fd, name):
                             if digest(read_at(fd, name, TEXT_LIMIT)) != item['revision']:
                                 raise ProjectConflict(path)
                             os.unlink(name, dir_fd=fd)
@@ -377,7 +389,19 @@ class SourceControl:
 
     def handle(self, identity, data):
         action = data.get('action')
+        # Advisory scans never write or authorize a merge. Keep editor saves
+        # responsive while walking multiple independent checkouts.
+        if action == 'turn-overlaps':
+            return turn_reviews.handle(self, identity, data)
         with self.projects.lock:
+            if action == 'worktree-create':
+                project = self.projects.get(identity)
+                automatic = data.get('automatic') is True
+                if automatic and not os.path.lexists(Path(project['root']) / '.git'):
+                    return dict(cwd=None)
+                with sqlite3.connect(self.path) as db:
+                    turn_reviews.check_capacity(db, identity)
+                return worktrees.create(self, identity, Repository(self.projects.root, project), automatic=automatic)
             if action == 'diff':
                 repo = Repository(self.projects.root, self.projects.get(identity))
                 return repo.detail(data.get('path'), data.get('area'), data.get('revision'))

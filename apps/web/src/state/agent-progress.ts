@@ -1,3 +1,4 @@
+import { teamReports } from "./workbench-activity.ts";
 import { toolPresentation } from "./agent-activity.ts";
 import { transcriptTurns } from "./agent-turns.ts";
 import type { AgentView } from "./agent-view";
@@ -240,4 +241,17 @@ export function liveActivitySummary(
     label: latest?.kind === "reasoning" ? "Thinking" : "Working",
     detail: task,
   };
+}
+
+// Read the current turn only. Missing or truncated tool output is never success.
+export function teamReview(view: AgentView) {
+  for (let i = view.order.length - 1; i >= 0; i--) {
+    const row = view.rows[view.order[i]];
+    if (row?.kind === "user") return;
+    const tool = row?.tool;
+    if (tool?.name !== "workbench_team") continue;
+    try {
+      return teamReports(JSON.parse(tool.resultFull || tool.resultText || "").reports);
+    } catch { return; }
+  }
 }

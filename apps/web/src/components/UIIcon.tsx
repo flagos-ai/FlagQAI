@@ -167,6 +167,7 @@ const shapes = {
       <circle cx="19" cy="12" r=".9" fill="currentColor" />
     </>
   ),
+  tasks: <path d="m3 6 1.5 1.5L8 4m-5 8 1.5 1.5L8 10m-5 8 1.5 1.5L8 16M11 6h10m-10 6h10m-10 6h10" />,
   check: <path d="m4 12 5 5L20 6" />,
   clock: (
     <>

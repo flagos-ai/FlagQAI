@@ -49,6 +49,7 @@ class NativeAgent:
         self.number = number
         self.children = children
         self.child = None
+        self.healthy_since = None
         self.retries = 0
         self.deadline = None
         self.next_start = 0
@@ -61,9 +62,14 @@ class NativeAgent:
         if self.child is not None:
             if self.child.poll() is None:
                 if self.deadline is None:
+                    if self.healthy_since is not None and now - self.healthy_since >= 60:
+                        if agent_status(self.number) == 'ready':
+                            self.retries = 0
+                        self.healthy_since = None
                     return
                 if agent_status(self.number) == 'ready':
                     self.deadline = None
+                    self.healthy_since = now if self.retries else None
                     print('[OK] Native Agent ready.', flush=True)
                     return
                 if now < self.deadline:
@@ -248,6 +254,43 @@ def stop_owned(children):
             child.wait()
 
 
+def supervise_web(env, children, manager):
+    """Only announce a bound child. Keep the same origin across crash recovery."""
+    number = env['FQ_PORT']
+    retries = 0
+    while True:
+        with tempfile.TemporaryDirectory(prefix='flagqai-web-') as directory:
+            web = subprocess.Popen([sys.executable, str(Path(__file__).with_name('serve.py'))],
+                                   cwd=ROOT, env=dict(env, FQ_WEB_READY_DIR=directory),
+                                   start_new_session=(os.name == 'posix'))
+            children.append(web)
+            marker = Path(directory) / f'{web.pid}-{number}'
+            started = time.monotonic()
+            ready = None
+            while web.poll() is None:
+                if ready is None:
+                    if marker.exists():
+                        ready = time.monotonic()
+                        print(f'Open http://127.0.0.1:{number}. Ctrl-C stops only services started by this launcher.', flush=True)
+                    elif time.monotonic() - started >= 30:
+                        raise RuntimeError(f'Web startup timed out on port {number}.')
+                if manager:
+                    manager.tick()
+                time.sleep(.5 if ready is not None else .1)
+            children.remove(web)
+        if not web.returncode or web.returncode in (-signal.SIGINT, -signal.SIGTERM):
+            return web.returncode
+        if ready is None:
+            raise RuntimeError(f'Web failed to start on port {number}. Check FQ_PORT and the startup log.')
+        if time.monotonic() - ready >= 60:
+            retries = 0
+        if retries >= 3:
+            raise RuntimeError('Web restart limit reached.')
+        retries += 1
+        print(f'[WARN] Web stopped. Retrying {retries}/3.', flush=True)
+        time.sleep(2 ** (retries - 1))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true', help='Check readiness without starting services.')
@@ -278,9 +321,7 @@ def main():
         print('[%s] %s' % (level, message), flush=True)
     if runtime.get('fatal'):
         return 1
-    if args.check:
-        return int(bool(runtime.get('missing')))
-    if runtime.get('missing'):
+    if not args.check and runtime.get('missing'):
         print('[WARN] Starting the editor without launching Agent services.', flush=True)
         binaries = None
     with socket.socket() as check:
@@ -292,6 +333,8 @@ def main():
                 return 1
             settings = replace(settings, port=available_port({settings.harness_port, settings.external_agent_port}))
             print('[WARN] Default Web port unavailable. Using %s.' % settings.port)
+    if args.check:
+        return int(bool(runtime.get('missing')))
     children = []
     stopping = False
     def interrupted(_signal, _frame):
@@ -321,15 +364,7 @@ def main():
             external = start_external(settings, binaries, children)
             if external:
                 web_env['FQ_EXTERNAL_AGENT_PORT'] = str(external)
-        children.append(subprocess.Popen([sys.executable, str(Path(__file__).with_name('serve.py'))],
-                                         cwd=ROOT, env=web_env, start_new_session=(os.name == 'posix')))
-        print('Open http://127.0.0.1:%s. Ctrl-C stops only services started by this launcher.' % settings.port, flush=True)
-        web = children[-1]
-        while web.poll() is None:
-            if manager:
-                manager.tick()
-            time.sleep(.5)
-        return web.returncode
+        return supervise_web(web_env, children, manager)
     except KeyboardInterrupt:
         return 0
     except (OSError, RuntimeError) as error:

@@ -369,7 +369,7 @@ export function PythonConsole({
             {run?.project && (
               <small>
                 {run.project.name} / {run.project.entry} ·{" "}
-                {run.project.files.length} frozen input files ·{" "}
+                {run.project.files.length} {run.project.scope === "imports" ? "entry and dependency files" : "frozen input files"} ·{" "}
                 {run.project.snapshot_hash.slice(0, 8)}
               </small>
             )}

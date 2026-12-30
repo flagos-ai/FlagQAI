@@ -61,6 +61,24 @@ test("10k source files load on demand, watch external changes and keep file acti
   await expect(editor).toHaveValue("# 9999");
   await expect(b("Open bulk/gate_09999.py")).toBeInViewport();
   expect(await page.locator(".fq-file-row").count()).toBeLessThanOrEqual(201);
+  // Neither the entry nor its sibling import occurs in the first tree page.
+  const entry = "import gate_09998\nprint(6 * 7)";
+  await editor.fill(entry);
+  await b("Save").click();
+  await expect.poll(() => readFileSync(join(bulk, "gate_09999.py"), "utf8")).toBe(entry);
+  const before = new Set((await (await page.request.get("/api/python/runs")).json()).map(run => run.id));
+  await page.getByRole("button", { name: /^(Run Python|Save & run)$/ }).click();
+  let run;
+  await expect.poll(async () => {
+    const recent = (await (await page.request.get("/api/python/runs")).json()).find(item => !before.has(item.id));
+    if (!recent) return "not submitted";
+    run = await (await page.request.get("/api/python/runs/" + recent.id)).json();
+    return run.status;
+  }).not.toMatch(/^(not submitted|queued|running)$/);
+  expect(run.status).toBe("completed");
+  expect(run.logs.map(log => log.text).join("").trim()).toBe("42");
+  expect(run.project.scope).toBe("imports");
+  expect(run.project.files.map(file => file.path)).toEqual(["bulk/gate_09998.py", "bulk/gate_09999.py"]);
   await editor.fill("# saved");
   await b("Save").click();
   await expect.poll(()=>readFileSync(join(bulk,"gate_09999.py"),"utf8")).toBe("# saved");

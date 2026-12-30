@@ -187,7 +187,7 @@ function FileTree({
               )}
             </button>
             {reviews.has(file.path) && (
-              <button className="fq-agent-file-mark"
+              <button className="fq-agent-file-mark" data-pending={!!reviews.get(file.path)?.pending}
                 aria-label={cn ? "审阅 Agent 更改 " + file.path : "Review Agent changes in " + file.path}
                 title={cn ? "审阅 Agent 更改" : "Review Agent changes"}
                 disabled={busy}
@@ -415,6 +415,7 @@ export function ProjectExplorer({
   const visible = project?.documents?.length
     ? [...(project.files ?? []), ...project.documents].sort((a,b)=>a.path.localeCompare(b.path))
     : project?.files ?? [];
+  const pendingReviews = [...reviews.values()].filter(r => r.pending).length;
   const proposed = [...reviews].filter(([,r])=>r.missing).map(([path])=>({
     path,kind:"source" as const,size:0
   }));
@@ -546,7 +547,12 @@ export function ProjectExplorer({
                 .filter(Boolean)
                 .join("\n")}
             >
-              <b>{cn ? "文件" : "Files"}</b>
+              <b>{cn ? "文件" : "Files"}{pendingReviews > 0 && (
+                <span className="fq-review-count" title={cn ? "待审查文件" : "Files awaiting review"}
+                  aria-label={cn ? pendingReviews + " 个待审查文件" : pendingReviews + " files awaiting review"}>
+                  {pendingReviews}
+                </span>
+              )}</b>
             </span>
             <button
               className="fq-sc-trigger"
@@ -870,21 +876,15 @@ export function ProjectExplorer({
         </>
       ) : (
         <section className="fq-project-start" aria-label={tr("Local files")}>
-          <h3>{cn ? "打开工作区" : "Open a workspace"}</h3>
+          <h3 className="fq-sr-only">{cn ? "打开工作区" : "Open a workspace"}</h3>
           <div className="fq-start-options">
-            <button aria-label={tr("Open project")} onClick={showChooser}>
-              <UIIcon name="folder" size={19} />
-              <span>
-                <b>{tr("Open project")}</b>
-              </span>
-              <UIIcon name="chevron" size={14} />
+            <button onClick={showChooser}>
+              <UIIcon name="folder" size={16} />
+              {tr("Open project")}
             </button>
-            <button aria-label={tr("Open remote folder")} onClick={onRemote}>
-              <UIIcon name="server" size={19} />
-              <span>
-                <b>{tr("Open remote folder")}</b>
-              </span>
-              <UIIcon name="chevron" size={14} />
+            <button onClick={onRemote}>
+              <UIIcon name="server" size={16} />
+              {tr("Open remote folder")}
             </button>
           </div>
           {!!workspace.registry.projects.length && (
@@ -897,15 +897,16 @@ export function ProjectExplorer({
                   title={item.root}
                   onClick={() => void openProject(item.path)}
                 >
-                  {projectLabel(item)}
+                  <UIIcon name="clock" size={14} />
+                  <bdi>{projectLabel(item)}</bdi>
                 </button>
               ))}
             </section>
           )}
-          {welcome}
         </section>
       )}
       <ResearchProjects dispatch={dispatch} />
+      {!project && welcome}
     </div>
   );
 }

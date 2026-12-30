@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { SessionSubagentView } from "../../../../packages/sdk/index.d.ts";
+import type { SessionSubagentView, TeamProgress } from "../../../../packages/sdk/index.d.ts";
 import { harnessClient } from "../api/harness";
 
 // Read the native catalog as a fallback for children absent from transcript rows.
@@ -10,6 +10,7 @@ export function useAgentSubagents(
   const [state, setState] = useState<{
     sessionId?: string;
     children: SessionSubagentView[];
+    team?: TeamProgress;
   }>({ children: [] });
   useEffect(() => {
     if (!sessionId || !connected) return;
@@ -21,7 +22,7 @@ export function useAgentSubagents(
           signal: controller.signal,
         });
         if (controller.signal.aborted) return;
-        setState({ sessionId, children: result.subagents });
+        setState({ sessionId, children: result.subagents, team: result.team });
         if (!result.supported) return;
       } catch {
         // Event/row status remains usable when catalog capability is unavailable.
@@ -34,5 +35,5 @@ export function useAgentSubagents(
       clearTimeout(timer);
     };
   }, [sessionId, connected]);
-  return state.sessionId === sessionId ? state.children : [];
+  return connected && state.sessionId === sessionId ? state : { children: [], team: undefined };
 }

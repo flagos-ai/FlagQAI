@@ -101,7 +101,7 @@ export function usePlatformBridge(
   current.current = state;
   const followRef = useRef(follow);
   followRef.current = follow;
-  const session = agent.session?.sessionId;
+  const session = agent.isolated ? undefined : agent.session?.sessionId;
   const sessionRef = useRef(session);
   sessionRef.current = session;
   const turnSeq = agent.view.lastUserSeq;

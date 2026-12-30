@@ -1,3 +1,4 @@
+import { useMonacoReview } from "../hooks/useMonacoReview";
 import { projectPython } from "../state/project-python";
 import { pathOf } from "../state/project-links";
 import { applyFix, quickFix } from "../state/quick-fix";
@@ -1358,6 +1359,8 @@ export function ModelPage({
     if (source !== undefined) dispatch({type:"edit", source});
     setDestination({ tab: other.id, start: view.start, length: view.end - view.start, view });
   }
+  const inlineChanges = useMonacoReview(state, dispatch, agent,
+    monaco && !reviewSlot && !codePreview && !notebookEditor.active && !target, chinese);
   const sourceEditor = monaco && !codePreview && !notebookEditor.active ? (
           <MonacoSource
             options={options}
@@ -1369,6 +1372,7 @@ export function ModelPage({
             definition={(offset) => {
               if (wordAt(state.source, offset)) openSearch("Definitions", false, offset);
             }}
+            agentReview={inlineChanges}
             changed={changeLines}
             reviewing={!!target}
             edit={startEdit}

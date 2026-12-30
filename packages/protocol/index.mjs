@@ -152,8 +152,24 @@ export function parseMessageRequest(value) {
     throw new ProtocolInputError(`placement must be one of ${MESSAGE_PLACEMENTS.join(", ")}`);
   }
   const keys = Object.keys(value);
-  if (keys.some((key) => !["clientMessageId", "text", "placement", "images"].includes(key))) {
+  if (keys.some((key) => !["clientMessageId", "text", "placement", "images", "budget", "expectedTurn"].includes(key))) {
     throw new ProtocolInputError("request body contains unknown fields");
+  }
+  if ("expectedTurn" in value && (placement !== "steer" ||
+      !Number.isSafeInteger(value.expectedTurn) || value.expectedTurn < 0))
+    throw new ProtocolInputError("expectedTurn requires a non-negative turn and steer placement");
+  let budget;
+  if (value.budget !== undefined) {
+    const b = value.budget;
+    if (placement !== "turn" || !isRecord(b) || !Object.keys(b).length ||
+        Object.keys(b).some(k => !["tokens", "amount", "currency", "seconds"].includes(k)) ||
+        (b.seconds !== undefined && (!Number.isSafeInteger(b.seconds) || b.seconds < 1 || b.seconds > 2147483)) ||
+        (b.tokens !== undefined && (!Number.isSafeInteger(b.tokens) || b.tokens < 1)) ||
+        (b.amount === undefined ? b.currency !== undefined :
+          !Number.isFinite(b.amount) || b.amount <= 0 || !["USD", "CNY"].includes(b.currency))) {
+      throw new ProtocolInputError("Use positive whole tokens or seconds (up to 2147483 seconds), or a positive USD or CNY budget");
+    }
+    budget = { seconds: b.seconds, tokens: b.tokens, amount: b.amount, currency: b.currency };
   }
   const images = value.images ?? [];
   if (!Array.isArray(images) || images.length > 4) throw new ProtocolInputError("images must contain at most four entries");
@@ -170,6 +186,8 @@ export function parseMessageRequest(value) {
   }
   return {
     images,
+    ...(budget && { budget }),
+    ...(value.expectedTurn !== undefined && {expectedTurn: value.expectedTurn}),
     input: {
       clientMessageId,
       blocks: [{ type: "text", text }],

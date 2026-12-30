@@ -117,3 +117,32 @@ test("checking the Agent keeps the empty conversation and draft stable", async (
   await expect(draft(page)).toHaveValue("Unsent");
   await expect(page.locator(".fq-agent-connection-status")).not.toHaveAttribute("data-connecting", "true");
 });
+
+test("new chats isolate drafts and attachments, including after reload", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem("seeded")) return;
+    sessionStorage.setItem("seeded", "1");
+    localStorage.setItem("fq-agent-attachments-v1", JSON.stringify([
+      { id: "first", name: "private.py", kind: "model", source: "print(1)" },
+    ]));
+  });
+  await openPanel(page);
+  await draft(page).fill("First conversation only");
+  await button(page, "Connect Agent").click();
+  await expect(page.getByRole("status", {name: "Connected", exact: true})).toBeVisible();
+  const attachment = page.locator(".fq-attachment-chip");
+  await expect(attachment).toHaveCount(1);
+  await expect(draft(page)).toHaveValue("First conversation only");
+  const first = await page.evaluate(() => localStorage.getItem("fq-agent-session-v1"));
+  await button(page, "New chat").click();
+  await expect(draft(page)).toHaveValue("");
+  await expect(attachment).toHaveCount(0);
+  await draft(page).fill("Second conversation");
+  await page.reload();
+  await expect(draft(page)).toHaveValue("Second conversation");
+  await expect(attachment).toHaveCount(0);
+  await page.evaluate(first => localStorage.setItem("fq-agent-session-v1", first), first);
+  await page.reload();
+  await expect(draft(page)).toHaveValue("First conversation only");
+  await expect(attachment).toHaveCount(1);
+});

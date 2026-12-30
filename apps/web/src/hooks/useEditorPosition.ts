@@ -1,3 +1,4 @@
+import { onWorkspaceSuspend } from "../state/workspace-lifecycle";
 import { useLayoutEffect, useRef } from "react";
 import {
   type EditorPosition,
@@ -24,6 +25,7 @@ export function useEditorPosition(
   const dirty = useRef(new Set<string>());
   const flush = () => {
     clearTimeout(timer.current);
+    timer.current = undefined;
     if (!dirty.current.size) return;
     try {
       let merged = readPositions(localStorage);
@@ -44,8 +46,7 @@ export function useEditorPosition(
   const rememberOther = (id: string, view: EditorPosition) => {
     cache.current = rememberPosition(cache.current!, id, view);
     dirty.current.add(id);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(flush, 100);
+    if (timer.current === undefined) timer.current = setTimeout(flush, 100);
   };
   const remember = (view: EditorPosition) => rememberOther(key, view);
   const capture = (element: HTMLTextAreaElement) => {
@@ -70,9 +71,9 @@ export function useEditorPosition(
     return flush;
   }, [key, basic, paired]);
   useLayoutEffect(() => {
-    window.addEventListener("pagehide", flush);
+    const stop = onWorkspaceSuspend(flush);
     return () => {
-      window.removeEventListener("pagehide", flush);
+      stop();
       flush();
     };
   }, []);

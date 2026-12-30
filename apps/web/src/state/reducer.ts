@@ -100,6 +100,17 @@ function reduceWorkspace(
         )
           return doc;
         const clean = doc.source === link.base;
+        // A local edit may arrive after review validation but before the disk
+        // write returns. Keep the original base so autosave cannot overwrite it.
+        if (!clean && doc.source !== file.source && link.revision !== file.revision)
+          return {
+            ...doc,
+            editorLink: {
+              ...link,
+              savedAt: action.time,
+              incoming: { source: file.source, revision: file.revision },
+            },
+          };
         return {
           ...doc,
           source: clean ? file.source : doc.source,

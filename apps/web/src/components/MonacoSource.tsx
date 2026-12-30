@@ -1,3 +1,4 @@
+import { monacoReview } from "./monaco-review";
 import {remotePython,type PythonLink} from "./remote-python";
 import { fonts, type EditorOptions } from "../state/editor-assist";
 import { useRef, useLayoutEffect, useContext } from "react";
@@ -19,6 +20,7 @@ export function MonacoSource(props: {
   ) => Promise<string>;
   symbols: import("../state/source-tools").SymbolToken[];
   changed: number[];
+  agentReview?: import("../hooks/useMonacoReview").MonacoReview;
   heat?: { line: number; level: number; label: string }[];
   inspectHeat?: (line: number) => void;
   languageService?: import("../state/project-python").ProjectPython;
@@ -237,6 +239,7 @@ export function MonacoSource(props: {
           },
         };
         const highlights = instance.createDecorationsCollection();
+        const updateReview = monacoReview(instance, api.editor.EditorOption);
         const heat = instance.createDecorationsCollection();
         let lastHeat: typeof props.heat;
         let lastChanges: number[] | undefined;
@@ -263,10 +266,11 @@ export function MonacoSource(props: {
             model.updateOptions({ tabSize: o.indent, insertSpaces: true });
           }
           if (value() !== p.source) {
-            const view = p.initialOffset !== undefined ? instance.saveViewState() : null;
+            const view = p.initialOffset !== undefined || p.position ? instance.saveViewState() : null;
             model.setValue(p.source);
             if (view) instance.restoreViewState(view);
           }
+          updateReview(p.agentReview);
           if (lastHeat !== p.heat) {
             lastHeat = p.heat;
             heat.set((p.heat ?? []).map(({ line, level, label }) => {
@@ -281,7 +285,10 @@ export function MonacoSource(props: {
               };
             }));
           }
-          if (!p.reviewing && lastChanges !== p.changed) {
+          if (p.agentReview) {
+            if (lastChanges) highlights.clear();
+            lastChanges = undefined;
+          } else if (!p.reviewing && lastChanges !== p.changed) {
             lastChanges = p.changed;
             highlights.set(
               p.changed.map((line) => ({
@@ -294,7 +301,7 @@ export function MonacoSource(props: {
             );
             if (p.changed.length) {
               if (p.onSourceLine) instance.revealLineInCenterIfOutsideViewport(p.changed[0]);
-              else instance.revealLineInCenter(p.changed[0]);
+              else if (!p.position) instance.revealLineInCenter(p.changed[0]);
             }
           }
           if (prevTheme !== scheme())

@@ -1,4 +1,5 @@
 export type ProjectRun = {
+  scope?: "imports";
   id: string;
   name: string;
   path: string;

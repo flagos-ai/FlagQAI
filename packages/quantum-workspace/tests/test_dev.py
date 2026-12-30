@@ -155,6 +155,77 @@ class ManagedRuntimeTests(unittest.TestCase):
                     file.touch()
                 self.assertEqual(runtime.native_cli(root), (root / 'apps/cli', 'source'))
 
+    def test_web_restarts_on_same_port_only_after_confirmed_bind(self):
+        from http.client import HTTPConnection
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'assets').mkdir()
+            (root / 'assets/app.mjs').write_text('/* fixture */')
+            number = dev.available_port({4096})
+            env = dict(dev.os.environ, FQ_WEB_ROOT=folder, FQ_DATABASE_PATH=str(root / 'test.sqlite3'),
+                       FQ_PORT=str(number), FQ_COMPUTE_TRANSPORT='local')
+            children, seen = [], []
+
+            def check(message, **kwargs):
+                if not message.startswith('Open http'):
+                    return
+                web = children[-1]
+                if web.pid in seen:
+                    return
+                connection = HTTPConnection('127.0.0.1', number, timeout=2)
+                try:
+                    connection.request('GET', '/assets/app.mjs')
+                    self.assertEqual(connection.getresponse().read(), b'/* fixture */')
+                finally:
+                    connection.close()
+                seen.append(web.pid)
+                if len(seen) == 1:
+                    web.kill()
+                else:
+                    web.terminate()
+
+            try:
+                with patch('builtins.print', side_effect=check) as output:
+                    self.assertEqual(dev.supervise_web(env, children, None), 0)
+                self.assertEqual(len(seen), 2)
+                self.assertEqual(sum(str(call.args[0]).startswith('Open http') for call in output.call_args_list), 2)
+                self.assertEqual(children, [])
+            finally:
+                dev.stop_owned(children)
+
+    def test_failed_bind_does_not_announce_or_restart_web(self):
+        child = Mock(returncode=1)
+        child.poll.return_value = 1
+        with patch.object(dev.subprocess, 'Popen', return_value=child) as start, patch('builtins.print') as output:
+            with self.assertRaisesRegex(RuntimeError, 'FQ_PORT'):
+                dev.supervise_web({'FQ_PORT': '4187'}, [], None)
+            output.assert_not_called()
+            start.assert_called_once()
+
+    def test_check_detects_busy_explicit_web_port(self):
+        with dev.socket.socket() as listener:
+            listener.bind(('127.0.0.1', 0))
+            listener.listen()
+            number = listener.getsockname()[1]
+            with patch.dict(dev.os.environ, {'FQ_PORT': str(number), 'FQ_HARNESS_PORT': '4096'}), \
+                 patch.object(dev.sys, 'argv', ['dev.py', '--check', '--no-agent']), \
+                 patch.object(dev, 'preflight', return_value=[]), patch.object(dev.subprocess, 'Popen') as start:
+                self.assertEqual(dev.main(), 1)
+                start.assert_not_called()
+
+    def test_agent_replenishes_retry_budget_only_after_stable_health(self):
+        manager = dev.NativeAgent(Path('/test'), 4096, [])
+        manager.retries = 2
+        with patch.object(dev, 'agent_status', side_effect=['offline', 'ready', 'ready']), \
+             patch.object(dev.time, 'monotonic', side_effect=[0, 1, 60, 61]), \
+             patch.object(dev.subprocess, 'Popen') as start:
+            start.return_value.poll.return_value = None
+            for _ in range(3):
+                manager.tick()
+            self.assertEqual(manager.retries, 2)
+            manager.tick()
+            self.assertEqual(manager.retries, 0)
+
     def test_supervisor_retries_only_owned_process_and_stops_after_three(self):
         children = []
         manager = dev.NativeAgent(Path('/test'), 4096, children)

@@ -568,7 +568,7 @@ export function AgentTranscript({
               >
                 <Row
                   row={row}
-                  fork={row.kind === "user" && agent.session?.capabilities?.includes("fork") ? agent.fork : undefined}
+                  fork={!agent.isolated && row.kind === "user" && agent.session?.capabilities?.includes("fork") ? agent.fork : undefined}
                   locked={agent.phase !== "connected" || agent.busy || agent.sending || agent.view.working ||
                     agent.stopping || agent.compacting || !!agent.view.context?.compaction || !!agent.pendingDelivery ||
                     !!Object.keys(agent.view.permissions).length || !!Object.keys(agent.view.questions).length}

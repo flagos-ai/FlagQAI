@@ -5,10 +5,11 @@ import { mkdtemp, writeFile, readFile, rm, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { createInterface } from 'node:readline';
 const cliRoot = process.env.FQ_NATIVE_TEST_CLI_ROOT || fileURLToPath(new URL('..', import.meta.url));
 const { createNativeResearchCoordinator } = await import(pathToFileURL(join(cliRoot, 'lib/types/dsh-adapter/project-coordination.js')).href);
+const { teamTool } = await import(pathToFileURL(join(cliRoot, 'lib/types/dsh-adapter/team.js')).href);
 const { createWorkbenchTools } = await import(pathToFileURL(join(cliRoot, 'lib/types/dsh-adapter/workbench-tools.js')).href);
 
 if (!process.env.FQ_NATIVE_TEST_MODULES) throw new Error('Set FQ_NATIVE_TEST_MODULES to an isolated rc.2 node_modules directory.');
@@ -29,6 +30,7 @@ class Query extends SessionQueryEngine {
   async searchEvents() { throw new Error('Search is outside acceptance scope.'); }
 }
 const root = await realpath(await mkdtemp(join(tmpdir(), 'fq-native-research-')));
+process.env.DSH_HOME = join(root, 'dsh-home');
 const fixturePath = fileURLToPath(new URL('../../../packages/quantum-workspace/scripts/research-coordination-fixture.py', import.meta.url));
 const drafts = join(root, 'drafts.json');
 const original = JSON.stringify({ chat: 'Keep my question', editor: 'unsaved = True' });
@@ -78,9 +80,10 @@ async function mount(resume = false) {
     async *stream(options) {
       requests.push(options);
       if (options.sessionId !== 'native-parent') await gate.promise;
-      const text = 'Local fixed response. This tests coordination, not research quality.';
+      const text = JSON.stringify(options.messages).includes('TEAM_OK') ? 'Checked local assignment.\nTEAM_OK' : 'Local fixed response. This tests coordination, not research quality.';
       yield* [{ type: 'block-start', index: 0, blockType: 'text' },
         { type: 'text-delta', index: 0, text }, { type: 'block-end', index: 0, block: { type: 'text', text } },
+        { type: 'usage', usage: { inputTokens: 7, outputTokens: 3 } },
         { type: 'finish', reason: { kind: 'stop' } }];
     }
   }
@@ -193,6 +196,46 @@ try {
       previous_evidence_retained: true, historical_evidence_not_relabelled: true,
       new_workers_executed_with_revised_constraints: true, confirmed_versions_restored_without_dispatch: true },
     scope: 'Native sessions and durable metadata with local fixed responses and fixture verifier reports; not scientific or autonomous research acceptance.' };
+  const project = await mkdtemp(join(root, 'team-'));
+  execFileSync('git', ['init', '-q', project]);
+  execFileSync('git', ['-C', project, '-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgsign=false',
+    '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'base', '--allow-empty']);
+  // Carrier identity belongs to the isolated runtime's own scope registry.
+  const { carrierKeyOf } = await load('@deepseek-ai/dsh-scope');
+  const { createNativeSubagentsCapability } = await import(pathToFileURL(join(cliRoot,
+    'lib/flagqai-platform/harness-adapter/session-subagents.mjs')).href);
+  const host = createNativeSubagentsCapability({
+    agent: parent, carrierKeyOf, service: () => parent.ctx.get('subagents'),
+    lookupChild: id => parent.ctx.get('agents')?.get(id), persistence: () => undefined,
+    createTranslator: () => ({ translateEvent: () => [] }),
+    onStart: listener => parent.ctx.on('subagent/start', listener),
+    onEnd: listener => parent.ctx.on('subagent/end', listener),
+    onSession: listener => ctx.on('session/event', listener),
+  });
+  const cleanup = host.observe();
+  const samples = [];
+  const off = host.capability.watchUsage(sample => samples.push(sample));
+  const tool = teamTool(parent, project);
+  const unregister = parent.ctx.tools.register(tool);
+  const outcome = await parent.ctx.tools.execute({ agent: parent, name: tool.name, callId: 'team-acceptance',
+    signal: AbortSignal.timeout(15000), arguments: { tasks: [
+    { id: 'source', task: 'Inspect the source', kind: 'inspect', after: [] },
+    { id: 'tests', task: 'Read test cases', kind: 'review', after: [] },
+    { id: 'check', task: 'Validate both', kind: 'verify', after: ['source', 'tests'] },
+  ] } });
+  unregister();
+  assert.equal(outcome.isError, false, JSON.stringify(outcome.error));
+  off();
+  cleanup();
+  const team = outcome.value;
+  assert.deepEqual(samples.filter(s => s.usage).map(s => [s.id, s.usage.input, s.usage.output]).sort(),
+    team.reports.map(row => [row.childId, 7, 3]).sort(), JSON.stringify(samples));
+  assert.equal(team.reports.length, 3);
+  assert.ok(team.reports.every(row => row.status === 'completed'), JSON.stringify(team));
+  assert.ok(team.reports.every(row => row.childId.startsWith('team-')));
+  assert.equal(execFileSync('git', ['-C', project, 'worktree', 'list', '--porcelain'], {encoding:'utf8'}).match(/^worktree /gm).length, 1);
+  assert.equal(new Set(team.reports.map(row => row.childId)).size, 3);
+  assert.match(JSON.stringify(requests.at(-1).messages), /Checked local assignment/);
   if (process.env.FQ_COORDINATION_REPORT) await writeFile(process.env.FQ_COORDINATION_REPORT, JSON.stringify(summary, null, 2) + '\n');
   console.log(JSON.stringify(summary, null, 2));
 } finally {

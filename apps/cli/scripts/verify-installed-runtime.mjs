@@ -112,7 +112,7 @@ try {
   }), /Less than 2 GiB is free/)
   assert.equal(installAborted, true, 'the running uv install must stop when free space falls below the floor')
   assert.equal((await inspectInstalledRuntime({ env, ownRoot })).ready, false)
-  await assert.rejects(useInstalledRuntime(env), /flagqai setup/)
+  await assert.rejects(useInstalledRuntime(env), /Install the local Harness.*flagqai setup.*npm and uv/)
   const legacy = { DSH_HOME: join(sandbox, 'legacy'), PATH: '/legacy/bin' }
   assert.equal(await useInstalledRuntime(legacy), false)
   assert.equal(legacy.PATH, '/legacy/bin', 'explicit legacy profile must remain untouched')
@@ -123,7 +123,22 @@ try {
     env, ownRoot, probeDisk: async () => ({ bavail: 1024, bsize: 4096 }),
     execute: async () => { throw new Error('must not download on a full volume') },
   }), /Less than 2 GiB is free/)
-  await assert.rejects(setupWithAmpleDisk({ env, ownRoot, execute: async () => { throw new Error('offline fixture') } }), /offline fixture/)
+  let prompted = 0
+  await assert.rejects(useInstalledRuntime(env, {
+    confirmSetup: async target => { prompted++; assert.equal(target, paths.root); return false },
+    setup: async () => assert.fail('declining setup must not install'),
+  }), /Setup cancelled/)
+  assert.equal(prompted, 1)
+  const callsBeforeUv = []
+  await assert.rejects(setupWithAmpleDisk({ env, ownRoot, execute: async command => {
+    callsBeforeUv.push(command)
+    throw new Error('uv ENOENT')
+  } }), /Checking uv failed/)
+  assert.deepEqual(callsBeforeUv, ['uv'])
+  const progress = []
+  await assert.rejects(setupWithAmpleDisk({ env, ownRoot, progress: line => progress.push(line),
+    execute: async command => { if (command === 'uv') return '--torch-backend'; throw new Error('offline fixture') } }), /offline fixture.*\nRetry with `flagqai setup`/)
+  assert.match(progress[0], /^\[1\/4\] Installing Harness/)
   const runtimeManifest = JSON.parse(await readFile(join(paths.runtime, 'package.json'), 'utf8'))
   assert.equal(runtimeManifest.overrides['@deepseek-ai/cordis-plugin-loader'], '1.0.6', 'npm setup must use the validated 0.2.1 cohort')
   assert.equal(runtimeManifest.overrides['@deepseek-ai/cordis-plugin-include'], '1.0.10')
@@ -169,8 +184,23 @@ try {
   } }), /runtime repair fixture/)
   assert.equal(retriedRuntime, true, 'retry must repair runtime dependencies even when Harness and pnpm versions already match')
   await writeFile(loaderManifest, '{"version":"1.0.6"}')
+  const harnessBin = join(paths.bin, process.platform === 'win32' ? 'dsh.cmd' : 'dsh')
+  await rm(harnessBin)
+  await assert.rejects(setupWithAmpleDisk({ env, ownRoot, execute: async (command, args) => {
+    assert.deepEqual([command, args[0]], ['npm', 'install'])
+    throw new Error('missing launcher fixture')
+  } }), /missing launcher fixture/)
+  await writeFile(harnessBin, '')
   const ready = await setupWithAmpleDisk({ env, ownRoot, execute: async () => { throw new Error('ready setup must not install') } })
   assert.equal(ready.ready, true)
+  const launchEnv = { ...env, FLAGQAI_CLI_RUNTIME_ROOT: join(sandbox, 'new-home') }
+  let installed = 0
+  await useInstalledRuntime(launchEnv, {
+    confirmSetup: async () => true,
+    setup: async () => { installed++; return ready },
+  })
+  assert.equal(installed, 1)
+  assert.equal(launchEnv.DSH_HOME, ready.dshHome)
   assert.equal(await readFile(secret, 'utf8'), 'fixture credential sentinel', 'ready setup must retain credentials')
   const refreshed = []
   const workspacePath = join(paths.profile, 'pnpm-workspace.yaml')
@@ -233,7 +263,8 @@ try {
   assert.equal((await inspectInstalledRuntime({ env, ownRoot })).quantumReady, false)
   const quantumCalls = []
   const probesBeforeRepair = fixtureDiskProbes
-  const repaired = await setupWithAmpleDisk({ env, ownRoot, execute: async (command, args, options) => {
+  progress.length = 0
+  const repaired = await setupWithAmpleDisk({ env, ownRoot, progress: line => progress.push(line), execute: async (command, args, options) => {
     quantumCalls.push({ command, args, options })
     if (command === 'uv' && args.at(-1) === '--help') return '--torch-backend <TORCH_BACKEND>'
     if (command === 'uv' && args[0] === 'tool') {
@@ -247,6 +278,7 @@ try {
     throw new Error('ready Harness must not be repacked while repairing MCP')
   } })
   assert.ok(fixtureDiskProbes > probesBeforeRepair, 'MCP repair uses the fixture disk probe')
+  assert.deepEqual(progress, ['[1/1] Preparing FlagQuantum MCP'])
   assert.equal(repaired.quantumReady, true)
   assert.deepEqual(quantumCalls.map(call => call.args[0]), ['--version', '--version', ...(process.platform === 'linux' ? ['tool'] : []), 'tool'])
   const installCall = quantumCalls.at(-1)

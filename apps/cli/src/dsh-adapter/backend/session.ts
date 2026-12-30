@@ -32,6 +32,7 @@ import { createDshTranslator, type DshTranslator } from './translate.js'
 import type { ModelRoute } from '../../modelRoute.js'
 import type { HeadlessSessionInteractions } from '../headless-interactions.js'
 import { createNativeSession } from '#flagqai/harness-adapter/native-session'
+import { teamRequest, teamRetry, teamTool } from '../team.js'
 import { createWorkbenchTools, workbenchBinding } from '../workbench-tools.js'
 import { createNativeResearchCoordinator } from '../project-coordination.js'
 
@@ -84,6 +85,7 @@ export function createDshSession(
   let coordination: ReturnType<typeof createNativeResearchCoordinator> | undefined
   const handle = 'handle' in target ? target.handle : target
   let workbench: ReturnType<typeof workbenchBinding>
+  let disposeTeam: (() => void) | undefined
   let workbenchDisposers: (() => void)[] = []
   let tools: { readonly registry: ToolsRegistryLike | undefined } | undefined
   const translatorDeps = {
@@ -116,6 +118,21 @@ export function createDshSession(
           throw error
         }
       }
+      disposeTeam?.()
+      disposeTeam = undefined
+      const teamRoot = teamRequest(input.text)
+      if (teamRoot) disposeTeam = agent.ctx.tools.register(teamTool(agent, teamRoot, teamRetry(input.text), undefined, {
+        messageId: input.clientMessageId,
+        watch(id, checks) {
+          const translator = createDshTranslator(translatorDeps)
+          return ctx.on('session/event', (subject, event) => {
+            if (String(subject.id) !== id || !['turn/start', 'tool/call', 'tool/result'].includes(event.type)) return
+            try {
+              for (const item of translator.translateEvent(event)) checks.observe(item)
+            } catch { /* A missing check must never interrupt a worker. */ }
+          })
+        },
+      }))
       const native = input.native as UserMessage | undefined
       if (native !== undefined && native.id === input.clientMessageId) return native
       const message = createUserMessage({

@@ -33,8 +33,10 @@ const testPort = Number(process.env.FQ_TEST_PORT || 4190);
 const testAgentPort = Number(process.env.FQ_TEST_AGENT_PORT || 4097);
 let submissionCount = 0,
   cancellationCount = 0;
+const fixtureId = process.env.FQ_TEST_TEAM === "1" ? "dsh" : "ui-fixture";
+if (process.env.FQ_TEST_TEAM === "1") process.env.DSH_HOME = process.env.FQ_E2E_CONTROL_DIR;
 const backend = {
-  descriptor: { id: "ui-fixture", label: "Scripted protocol test" },
+  descriptor: { id: fixtureId, label: "Scripted protocol test" },
   detect: async () => ({ installed: true, auth: "ok" }),
   catalog: {
     rename: async (id, title) => {
@@ -72,8 +74,9 @@ const backend = {
     let server = "missing";
     const disabled = new Set(), added = new Set();
     let autoPolicy = { enabled: true, thresholdRatio: 0.8, scope: "session" };
+    let reportUsage;
     const session = {
-      ref: { backendId: "ui-fixture", sessionId: randomUUID() },
+      ref: { backendId: fixtureId, sessionId: randomUUID() },
       cwd: target.cwd,
       get status() {
         return status;
@@ -107,6 +110,15 @@ const backend = {
           },
         },
         subagents: {
+          watchUsage(listener) {
+            reportUsage = listener;
+            return () => { reportUsage = undefined; };
+          },
+          async team() {
+            if (process.env.FQ_TEST_TEAM !== "1") return;
+            const {teamProgress} = await import("../../cli/lib/types/dsh-adapter/team-state.js");
+            return teamProgress(session.ref.sessionId);
+          },
           list: async () => [...children.values()],
           control: async (id, input) => {
             const row = children.get(id);
@@ -239,8 +251,9 @@ const backend = {
         } else settle();
         return { outcome: "confirmed", stillQueued: [] };
       },
-      submit: async (input) => {
+      submit: async (input, placement) => {
         submissionCount++;
+        if (placement === "steer") return {accepted:status === "running"};
         const requestText = input.text.split(
           /\n\n<workspace_(?:controls|context)>\n/,
         )[0];
@@ -287,6 +300,90 @@ const backend = {
           { type: "turn.start", turn, origin: "user", time: Date.now() },
           { type: "session.status", status },
         );
+        if ((requestText === "/team Check the solver" || requestText === "/team retry test") && process.env.FQ_TEST_TEAM === "1") {
+          const { teamRequest, teamRetry, teamTool } = await import("../../cli/lib/types/dsh-adapter/team.js");
+          const teamRoot = teamRequest(input.text);
+          if (!teamRoot) throw Error("Missing team request");
+          const tasks = [
+            { id: "solver", kind: "implement", task: "Edit solver", after: [] },
+            { id: "test", kind: "test", task: "Add test", after: [] },
+            { id: "check", kind: "verify", task: "Check solver", after: ["solver", "test"] },
+          ];
+          const retry = teamRetry(input.text);
+          const agent = { session:{id:session.ref.sessionId, header:{cwd:session.cwd}}, ctx: { get: () => ({
+            getProvider: () => true,
+            startActivation: async ({label, request, childId}) => {
+              if (retry && label.startsWith("Developer")) throw Error("Repeated completed worker");
+              if (label.startsWith("Developer")) await writeFile(join(request.cwd, "solver.py"), "x = 1\n");
+              return {childId, result: Promise.resolve({stopReason:"completed",
+                output: [{ type:"text", text:retry ? "Recovered\nTEAM_OK" : label.startsWith("Developer") ? "solver.py\nTEAM_OK" : "Missing fixture" }]})};
+            },
+          }) } };
+          emit({type:"tool.call", seq:++seq, callId:"tests-"+turn, name:"bash", turn, step:1, time:Date.now(),
+            argsJson:JSON.stringify({command:"python -m pytest -q"})},
+            {type:"tool.result", seq:++seq, callId:"tests-"+turn, turn, step:1, time:Date.now(),
+              isError:false, content:[], text:"[Command finished with exit code " + (retry ? 0 : 1) + "]"});
+          const tool = teamTool(agent, teamRoot, retry, undefined, {
+            messageId: input.clientMessageId,
+            watch(id, checks) {
+              checks.observe({type:"turn.start", turn:1});
+              checks.observe({type:"tool.call", turn:1, callId:id, name:"bash", argsJson:'{"command":"pytest"}'});
+              checks.observe({type:"tool.result", turn:1, callId:id, text:"[Command finished with exit code 0]"});
+              return () => {};
+            },
+          });
+          const callId = "team-" + turn;
+          emit({type:"tool.call", seq:++seq, callId, name:tool.name, turn, step:1, time:Date.now(), argsJson:JSON.stringify({tasks})});
+          const report = await tool.execute(retry ? {} : {tasks}, {agent, signal:AbortSignal.timeout(10000)});
+          status = "idle";
+          emit({type:"tool.result", seq:++seq, callId, turn, step:1, time:Date.now(), isError:false, text:JSON.stringify(report)},
+            {type:"turn.end", turn, reason:{kind:"completed"}, time:Date.now()}, {type:"session.status", status});
+          return {accepted:true};
+        }
+        if (requestText.trim() === "Usage error fixture") {
+          status = "idle";
+          emit({type: "turn.end", turn, reason: {kind: "error", message: "Fixture failure"}, time: Date.now()},
+            {type: "session.status", status});
+          return {accepted: true};
+        }
+        if (requestText.trim() === "Child budget fixture") {
+          emit({type: "usage", seq: ++seq, turn, time: Date.now(), usage: {input: 25, output: 5}});
+          reportUsage({id: "worker"});
+          reportUsage({id: "worker", time: Date.now(), usage: {input: 60, output: 10}});
+          return {accepted: true};
+        }
+        if (requestText.trim() === "Budget fixture") {
+          emit({type: "usage", seq: ++seq, turn, time: Date.now(), usage: {input: 600, output: 150, cacheRead: 50}});
+          const original = turn;
+          setTimeout(() => {
+            if (!cancelled && turn === original)
+              emit({type: "usage", seq: ++seq, turn, time: Date.now(), usage: {input: 100, output: 100}});
+          }, 4000);
+          return {accepted: true};
+        }
+        if (requestText.trim() === "Metered background fixture") {
+          emit({type: "usage", seq: ++seq, turn, time: Date.now(), usage: {input: 370, output: 80, cacheWrite: 50}});
+          setTimeout(() => {
+            status = "idle";
+            emit({type: "turn.end", turn, reason: {kind: "completed"}, time: Date.now(),
+              cost: {amount: 0.011, currency: "USD", source: "backend"}}, {type: "session.status", status});
+          }, 3000);
+          return {accepted: true};
+        }
+        if (requestText.trim() === "Usage fixture") {
+          emit({type: "usage", seq: ++seq, turn, time: Date.now(), usage: {input: 700, output: 200, cacheRead: 100}},
+            {type: "context.usage", used: 110000, max: 128000},
+            {type: "compaction.start", trigger: "auto", cancellable: false, time: Date.now()},
+            {type: "compaction.progress", outputChars: 420});
+          setTimeout(() => {
+            status = "idle";
+            emit({type: "compaction.end", ok: true, contextReplaced: true, time: Date.now(), preTokens: 110000, postTokens: 12000},
+              {type: "context.usage", used: 12000, max: 128000},
+              {type: "turn.end", turn, reason: {kind: "completed"}, time: Date.now(), cost: {amount: 0.008, currency: "USD", source: "backend"}},
+              {type: "session.status", status});
+          }, 2500);
+          return {accepted: true};
+        }
         if (requestText.trim() === "Background project fixture") {
           emit({ type: "todo.write", items: [
             { content: "Check background circuit", status: "in_progress" },
@@ -1739,7 +1836,7 @@ This is a saved test response; no model was called.`
 const serverOptions = {
   messageDeliveryDirectory: join(testWorkspace, ".test-deliveries"),
   port: testAgentPort,
-  registry: { ids: ["ui-fixture"], load: async () => backend },
+  registry: { ids: [fixtureId], load: async () => backend },
   createSessionView: createWebSessionView,
   providerManager: {
     async status() {
