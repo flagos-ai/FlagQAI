@@ -187,10 +187,12 @@ export function parseCancelRequest(value) {
     throw new ProtocolInputError(`cause must be one of ${CANCEL_CAUSES.join(", ")}`);
   }
   const keys = Object.keys(value);
-  if (keys.some((key) => key !== "cause")) {
+  if ("expectedTurn" in value && (!Number.isSafeInteger(value.expectedTurn) || value.expectedTurn < 0))
+    throw new ProtocolInputError("expectedTurn must be a non-negative integer");
+  if (keys.some((key) => key !== "cause" && key !== "expectedTurn")) {
     throw new ProtocolInputError("request body contains unknown fields");
   }
-  return { cause };
+  return value.expectedTurn === undefined ? { cause } : { cause, expectedTurn: value.expectedTurn };
 }
 
 export function parsePermissionResponse(value) {

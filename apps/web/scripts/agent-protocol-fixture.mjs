@@ -287,6 +287,12 @@ const backend = {
           { type: "turn.start", turn, origin: "user", time: Date.now() },
           { type: "session.status", status },
         );
+        if (requestText.trim() === "Background project fixture") {
+          emit({ type: "todo.write", items: [
+            { content: "Check background circuit", status: "in_progress" },
+          ] });
+          return { accepted: true };
+        }
         if (requestText.trim() === "Parallel child fixture") {
           for (const id of ["analysis", "verification"]) {
             const at = Date.now();

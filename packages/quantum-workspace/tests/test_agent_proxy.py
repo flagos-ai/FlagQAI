@@ -196,9 +196,11 @@ class AgentProxyTests(unittest.TestCase):
         self.assertEqual([call for call in self.calls if call[0] == 'POST'], [('POST', path, command)])
 
     def test_subagent_catalog_and_read_only_history_preserve_workspace_guards(self):
-        for path in ['/v1/sessions/local/subagents', '/v1/sessions/local/subagents/child-1/history', '/v1/sessions/local/subagents/child-1/history?before=12']:
+        for path in ['/v1/sessions/local/activity', '/v1/sessions/local/subagents', '/v1/sessions/local/subagents/child-1/history', '/v1/sessions/local/subagents/child-1/history?before=12']:
             self.assertEqual(self.request(path)[0], 200)
             self.assertEqual(self.calls[-1][1], path)
+        self.assertEqual(self.request('/v1/sessions/foreign/activity')[0], 403)
+        self.assertEqual(self.request('/v1/sessions/local/activity', {})[0], 404)
         self.assertEqual(self.request('/v1/sessions/foreign/subagents')[0], 403)
         self.assertEqual(self.request('/v1/sessions/foreign/subagents/child-1/history')[0], 403)
         self.assertEqual(self.request('/v1/sessions/local/subagents/child-1/history', {})[0], 404)

@@ -316,3 +316,65 @@ test("Agent inventory and message fork preserve the draft and omit later replies
   await page.getByPlaceholder("Search conversations").fill("Fork");
   await expect(page.locator(".fq-history-row").first()).toContainText("Fork");
 });
+
+for (const parallel of [false, true]) test("Project switch preserves background " + (parallel ? "children" : "turn"), async ({page}) => {
+  const button = name => page.getByRole("button", {name, exact: true});
+  const project = "active-" + Date.now();
+  const other = "other-" + Date.now();
+  for (const path of [project, other])
+    expect((await page.request.post("/api/projects", {data: {path, create: true}})).ok()).toBeTruthy();
+  await page.goto("/#model");
+  const select = async name => {
+    await button("Switch project").click();
+    await page.locator(".fq-project-switch").getByRole("button", {name, exact: true}).click();
+  };
+  await select(project);
+  const toggle = button("FlagQAI Agent");
+  if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
+  await expect(page.locator(".fq-agent-project")).toContainText(project);
+  await button("Connect Agent").click();
+  await expect(page.getByRole("status", {name: "Connected", exact: true})).toBeVisible();
+  const input = page.getByRole("textbox", {name: "Message FlagQAI", exact: true});
+  const sent = [];
+  page.on("request", req => {
+    if (req.method() === "POST" && req.url().endsWith("/messages")) sent.push(req.url());
+  });
+  await input.fill(parallel ? "Parallel child fixture" : "Background project fixture");
+  await button("Send message").click();
+  await expect(button(parallel ? "2 subagents running" : "Stop Agent")).toBeVisible();
+  await select(other);
+  await expect(page.locator(".fq-agent-project")).toContainText(other);
+  await input.fill("untouched draft");
+  await button("Background projects 1").click();
+  const row = page.getByRole("region", {name: project, exact: true});
+  const resource = sent[0].replace(/\/messages$/, "");
+  if (parallel) {
+    const child = row.locator(".fq-agent-child").filter({hasText: "verification"});
+    await child.locator("summary").click();
+    await child.getByRole("button", {name: "Stop subagent"}).click();
+    await child.getByRole("button", {name: "Retry subagent"}).click();
+    await expect(row.locator("summary").filter({hasText: "analysis"})).toContainText("Running");
+  } else {
+    await expect(row).toContainText("Check background circuit");
+    const stale = await page.request.post(resource + "/cancel", {data:{expectedTurn: 999}});
+    expect(stale.status()).toBe(409);
+    const original = await (await page.request.get(resource)).json();
+    expect((await page.request.delete(resource)).status()).toBe(204);
+    const resumed = page.waitForResponse(r => r.request().method() === "POST" &&
+      r.url().endsWith("/v1/sessions") && r.status() === 201);
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    const restored = (await (await resumed).json()).session;
+    expect(restored.sessionId).toBe(original.session.sessionId);
+    expect(restored.id).not.toBe(original.session.id);
+    await expect(page.getByRole("region", {name: project, exact: true})).toContainText("Check background circuit");
+    await row.getByRole("button", {name: "Stop", exact: true}).click();
+    await expect(row).toContainText("Continue task");
+  }
+  await expect(input).toHaveValue("untouched draft");
+  if (parallel) await row.getByRole("button", {name: project, exact: true}).click();
+  else await row.getByRole("button", {name: /Continue task/}).click();
+  await expect(page.locator(".fq-agent-project")).toContainText(project);
+  if (parallel) await expect(button("1 subagent running")).toBeVisible();
+  else await expect(input).toHaveValue(/Review the previous task/);
+  expect(sent).toHaveLength(1);
+});

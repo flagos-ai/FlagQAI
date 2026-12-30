@@ -8,6 +8,36 @@ export type SessionReference = Pick<
   SessionResource,
   "id" | "backendId" | "sessionId" | "cwd"
 >;
+const KEY = "fq-agent-session-v1";
+export function remember(session: SessionResource, project?: string) {
+  try {
+    localStorage.setItem(conversationKey(session), project ?? "");
+    localStorage.setItem(
+      projectAgentKey(KEY, project),
+      JSON.stringify({
+        id: session.id,
+        backendId: session.backendId,
+        sessionId: session.sessionId,
+        cwd: session.cwd,
+      }),
+    );
+  } catch {
+    /* Native history remains authoritative. */
+  }
+}
+export function stored(project?: string): SessionReference | null {
+  try {
+    const value = JSON.parse(localStorage.getItem(projectAgentKey(KEY, project)) || "null");
+    return value &&
+      ["id", "backendId", "sessionId", "cwd"].every(
+        (key) => typeof value[key] === "string" && value[key].length > 0,
+      )
+      ? value
+      : null;
+  } catch {
+    return null;
+  }
+}
 export type PendingDelivery = {
   session: string;
   clientMessageId: string;
@@ -105,7 +135,7 @@ export function readPendingDelivery(
 // Rebind an existing native conversation only. A transient failure must never
 // fall through to opening a fresh conversation or resubmitting a message.
 export async function recoverNativeSession(
-  client: Pick<FlagQaiClient, "getSession" | "openSession">,
+  client: Pick<FlagQaiClient, "getSession" | "openSession"> & Partial<Pick<FlagQaiClient, "listSessions">>,
   reference: SessionReference,
   cwd: string,
   signal?: AbortSignal,
@@ -123,9 +153,23 @@ export async function recoverNativeSession(
     if (!(problem instanceof FlagQaiApiError) || problem.status !== 404)
       throw problem;
   }
-  return client.openSession({
-    backendId: reference.backendId,
-    cwd,
-    sessionId: reference.sessionId,
-  });
+  let resumed: SessionResource;
+  try {
+    resumed = await client.openSession({
+      backendId: reference.backendId,
+      cwd,
+      sessionId: reference.sessionId,
+    }, { signal });
+  } catch (error) {
+    // Another window can win the resume race after the old resource disappears.
+    if (!(error instanceof FlagQaiApiError) || error.code !== "session_already_active" || !client.listSessions)
+      throw error;
+    const active = (await client.listSessions({ signal })).find(item =>
+      item.availability === "active" && conversationKey(item) === conversationKey(reference));
+    if (!active?.resourceId) throw error;
+    resumed = await client.getSession(active.resourceId, { signal });
+  }
+  if (conversationKey(resumed) !== conversationKey(reference))
+    throw new Error("The resumed session does not match the saved conversation.");
+  return resumed;
 }

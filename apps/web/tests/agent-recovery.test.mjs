@@ -45,6 +45,7 @@ test("a missing resource resumes only the same durable conversation", async () =
       },
       openSession: async (value) => {
         input = value;
+        return { ...reference, id: "rebound" };
       },
     },
     reference,
@@ -225,4 +226,26 @@ test("recovering a reused service ID rejects a different native conversation", a
     getSession: async () => ({ ...reference, sessionId: "foreign" }),
     openSession: async () => assert.fail("must not replace a mismatched session"),
   }, reference, reference.cwd), /no longer matches/);
+});
+
+test("recovery checks the identity returned by a resume and reuses the winner of a concurrent rebind", async () => {
+  const missing = new FlagQaiApiError(404, "session_not_found", "gone");
+  const client = {
+    getSession: async id => {
+      if (id === reference.id) throw missing;
+      assert.equal(id, "winner");
+      return { ...reference, id };
+    },
+    openSession: async () => ({ ...reference, sessionId: "different" }),
+  };
+  await assert.rejects(recoverNativeSession(client, reference, reference.cwd), /does not match/);
+  const resumed = await recoverNativeSession({
+    ...client,
+    openSession: async () => { throw new FlagQaiApiError(409, "session_already_active", "busy"); },
+    listSessions: async () => [
+      { ...reference, cwd: "/elsewhere", availability: "active", resourceId: "foreign" },
+      { ...reference, availability: "active", resourceId: "winner" },
+    ],
+  }, reference, reference.cwd);
+  assert.equal(resumed.id, "winner");
 });

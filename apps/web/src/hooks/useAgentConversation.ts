@@ -31,6 +31,8 @@ import {
   readPendingDelivery,
   rebindPendingDelivery,
   recoverNativeSession,
+  stored,
+  remember,
   type PendingDelivery,
 } from "../state/agent-recovery";
 // Bounded browser-only diagnostics. No prompt, model or session identifiers.
@@ -38,40 +40,6 @@ function measure(stage: string, start: number) {
   const name = "flagqai.local." + stage;
   performance.clearMeasures(name);
   performance.measure(name, { start });
-}
-const KEY = "fq-agent-session-v1";
-type Reference = Pick<
-  SessionResource,
-  "id" | "backendId" | "sessionId" | "cwd"
->;
-function remember(session: SessionResource, project?: string) {
-  try {
-    localStorage.setItem(conversationKey(session), project ?? "");
-    localStorage.setItem(
-      projectAgentKey(KEY, project),
-      JSON.stringify({
-        id: session.id,
-        backendId: session.backendId,
-        sessionId: session.sessionId,
-        cwd: session.cwd,
-      }),
-    );
-  } catch {
-    /* Native history remains authoritative. */
-  }
-}
-function stored(project?: string): Reference | null {
-  try {
-    const value = JSON.parse(localStorage.getItem(projectAgentKey(KEY, project)) || "null");
-    return value &&
-      ["id", "backendId", "sessionId", "cwd"].every(
-        (key) => typeof value[key] === "string" && value[key].length > 0,
-      )
-      ? value
-      : null;
-  } catch {
-    return null;
-  }
 }
 const message = (error: unknown) =>
   error instanceof Error ? error.message : "Agent request failed.";
@@ -302,10 +270,12 @@ export function useAgentConversation(project?: string, panelOpen = false) {
           await new Promise<void>((resolve) => {
             const finish = () => {
               clearTimeout(timer);
+              window.removeEventListener("online", finish);
               controller.signal.removeEventListener("abort", finish);
               resolve();
             };
             const timer = setTimeout(finish, delay);
+            window.addEventListener("online", finish, { once: true });
             controller.signal.addEventListener("abort", finish, { once: true });
           });
         }
@@ -443,14 +413,24 @@ export function useAgentConversation(project?: string, panelOpen = false) {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout>;
     let attempts = 0;
+    let connecting = false;
     const retry = async () => {
-      if (cancelled) return;
+      if (cancelled || connecting) return;
+      connecting = true;
       await connect(false, true);
+      connecting = false;
       if (!cancelled)
         timer = setTimeout(retry, Math.min(1000 * 2 ** attempts++, 10000));
     };
+    const online = () => {
+      clearTimeout(timer);
+      attempts = 0;
+      void retry();
+    };
+    window.addEventListener("online", online);
     timer = setTimeout(retry, 1000);
     return () => {
+      window.removeEventListener("online", online);
       cancelled = true;
       clearTimeout(timer);
     };
