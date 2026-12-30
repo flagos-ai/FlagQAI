@@ -481,6 +481,7 @@ export function createChannelProjection(state, deps, host) {
             const cost = state.mainCost[model] ?? emptyCostBuckets();
             addUsageToBucket(peak ? cost.peak : cost.idle, usage);
             state.mainCost[model] = cost;
+            deps.onUsage?.(usage, model, peak, event.turn);
         }
         // The most recent request's usage describes the current context:
         // input (uncached) + cache hits all occupy the window. Cache hits
@@ -1268,6 +1269,8 @@ export function createChannelProjection(state, deps, host) {
                     state.contextWindow = event.contextWindow;
                 return;
             case 'model.changed':
+                if (event.provider !== undefined)
+                    deps.onProvider?.(event.provider);
                 if (event.model !== '')
                     state.model = event.model;
                 return;

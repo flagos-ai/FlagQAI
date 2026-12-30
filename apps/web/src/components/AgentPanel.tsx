@@ -1,9 +1,13 @@
-import type { BackgroundTask } from "../hooks/useBackgroundTasks";
+import { ProjectUsage, ProjectAlert, useProjectUsage } from "./ProjectUsage";
+import type { HistoryTarget } from "./TaskHistory";
+import { conversationKey, stored } from "../state/agent-recovery";
+import { savedActivity } from "../state/task-checkpoint";
+import { hasParallelChat, type BackgroundTask } from "../hooks/useBackgroundTasks";
 import { AgentInventory } from "./AgentInventory";
 import { AgentPopover } from "./AgentPopover";
 import { documentLanguage } from "../state/document-language";
 import type { useDocuments } from "../hooks/useDocuments";
-import { projectAgentKey } from "../state/agent-recovery";
+import { useConversationDraft } from "../hooks/useConversationDraft";
 import { GitHubIdentity } from "./GitHubIdentity";
 import { githubContext, pullIntent } from "../state/github-identity.ts";
 import { useLocale } from "./Locale";
@@ -37,6 +41,7 @@ import { qaoaTaskPrompt } from "../tasks/qaoa-maxcut.mjs";
 import { AgentModelSelect } from "./AgentModelSelect";
 import { UIIcon } from "./UIIcon";
 import { startupMessages } from "../state/agent-startup";
+import { continuationDraft, continuationKey } from "../state/agent-continuation";
 import { agentRunStatus, interruptedTask } from "../state/agent-run-status";
 import {
   agentFollowUp,
@@ -52,15 +57,13 @@ import {
   consumeAttachments,
   attachmentSnapshot,
   referenceQuery,
-  restoreAttachments,
-  ATTACHMENT_KEY,
   type AgentAttachment,
 } from "../state/agent-attachments";
 import { Modal } from "./Modal";
 import { CloseButton } from "./CloseButton";
 import { CodeExample } from "./CodeExample";
 import { useAgentSubagents } from "../hooks/useAgentSubagents";
-import { dockProgress } from "../state/agent-progress";
+import { childRunning, dockProgress } from "../state/agent-progress";
 import { AgentSubagentDock } from "./AgentSubagentDock";
 import { useAutoGrowTextarea } from "../hooks/useAutoGrowTextarea";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -75,10 +78,10 @@ import {
 import { AgentHistory } from "./AgentHistory";
 import { AgentSettings } from "./AgentSettings";
 import { AgentAutoCompaction } from "./AgentAutoCompaction";
+import { BudgetNotice } from "./TaskBudget";
 import { AgentContextButton, AgentContextUsage } from "./AgentContextUsage";
 import { AgentTranscript } from "./AgentTranscript";
 import type { PythonRepairRequest } from "../state/python-failure";
-const DRAFT_KEY = "fq-agent-prompt-draft-v1";
 const suggestions = [
   {
     title: "Optimize Max-Cut",
@@ -128,7 +131,9 @@ function TaskIcon({ name }: { name: string }) {
   );
 }
 export function AgentPanel({
+  projects, historyTarget, openHistoryTask, clearHistoryTask,
   backgroundTasks = [],
+  editOverlaps,
   resumeTask,
   onResumeHandled,
   openBackground,
@@ -162,7 +167,12 @@ export function AgentPanel({
   onRepairConsumed,
   onAttachmentConsumed,
 }: {
+  projects: ProjectInfo[];
+  historyTarget?: HistoryTarget;
+  openHistoryTask: (task: HistoryTarget) => void;
+  clearHistoryTask: () => void;
   backgroundTasks?: BackgroundTask[];
+  editOverlaps?: import("../hooks/useEditOverlaps").EditOverlaps;
   resumeTask?: BackgroundTask;
   onResumeHandled?: () => void;
   openBackground?: (path: string, resume?: BackgroundTask) => void;
@@ -209,21 +219,41 @@ export function AgentPanel({
   const [githubHost, setGithubHost] = useState<HTMLDivElement | null>(null);
   const [repository, setRepository] = useState<import("../state/github-identity").Repo>();
   const [githubName, setGithubName] = useState("");
-  const draftKey = projectAgentKey(DRAFT_KEY, project?.id);
-  const attachmentKey = projectAgentKey(ATTACHMENT_KEY, project?.id);
+  const { draft, setDraft, prepareContinuation, resumeKey, attachments, setAttachments, saved, scope: draftScope } =
+    useConversationDraft(project?.id, agent.session, agent.adoptDraft);
   const githubScope = JSON.stringify([project?.id, agent.session?.id]);
   useEffect(() => {
     showGithub(undefined);
     setGithubName("");
     setRepository(undefined);
   }, [githubScope]);
-  const roster = useAgentSubagents(
+  const { children: roster, team: savedTeam } = useAgentSubagents(
     agent.session?.id,
     agent.phase === "connected",
   );
   const { children, todos } = useMemo(() => dockProgress(agent.view, roster), [agent.view, roster]);
-  const hasTasks = backgroundTasks.length > 0 || children.length > 0 || todos.length > 0;
+  const taskHost = useRef<HTMLDivElement>(null);
+  const lastActivity = useMemo(() => {
+    if (agent.phase === "connected" && agent.view.projected) return;
+    const ref = agent.session ?? stored(project?.id);
+    return ref ? savedActivity(project?.id, ref) : undefined;
+  }, [agent.phase, agent.view.projected, agent.session, project?.id]);
+  const teamRoot = agent.isolated ? agent.session?.cwd : project?.root;
+  let teamTurn = true;
+  if (savedTeam) {
+    for (let i = agent.view.order.length - 1; i >= 0; i--) {
+      const row = agent.view.rows[agent.view.order[i]];
+      if (row?.kind !== "user") continue;
+      teamTurn = /^\/team\s/.test(row.text);
+      break;
+    }
+  }
+  const checkpoint = savedTeam?.root === teamRoot && (savedTeam?.messageId
+    ? savedTeam.messageId === agent.view.task?.messageId : teamTurn || savedTeam?.active) ? savedTeam : undefined;
+  const hasTasks = !!checkpoint || !!lastActivity || !!agent.view.task || backgroundTasks.length > 0 || children.length > 0 || todos.length > 0;
   const taskButton = useRef<HTMLButtonElement>(null);
+  const taskHeader = useRef<HTMLButtonElement>(null);
+  const [taskAnchor, setTaskAnchor] = useState<HTMLButtonElement>();
   const contextButton = useRef<HTMLButtonElement>(null);
   const [inventory, setInventory] = useState<"skills" | "mcp">();
   useEffect(() => setInventory(undefined), [agent.session?.id]);
@@ -242,22 +272,7 @@ export function AgentPanel({
   const closeOptions = () => setDetails(undefined);
   const openOptions = (event: React.MouseEvent<HTMLButtonElement>) =>
     setDetails(details?.anchor === event.currentTarget ? undefined : { anchor: event.currentTarget, connection: false });
-  const [draft, setDraft] = useState(() => {
-      try {
-        return (localStorage.getItem(draftKey) || "").slice(0, 6000);
-      } catch {
-        return "";
-      }
-    }),
-    [saved, setSaved] = useState(true),
-    [copied, setCopied] = useState(false);
-  const [attachments, setAttachments] = useState<AgentAttachment[]>(() => {
-    try {
-      return restoreAttachments(localStorage.getItem(attachmentKey));
-    } catch {
-      return [];
-    }
-  });
+  const [copied, setCopied] = useState(false);
   const [attachmentError, setAttachmentError] = useState("");
   const [dismissedFollowUp, setDismissedFollowUp] = useState("");
   const [preview, setPreview] = useState<AgentAttachment | null>(null);
@@ -293,12 +308,11 @@ export function AgentPanel({
         : [...previous, attachmentSnapshot(item)],
     );
   useEffect(() => {
-    try {
-      localStorage.setItem(attachmentKey, JSON.stringify(attachments));
-    } catch {
-      /* Draft stays in memory. */
-    }
-  }, [attachments]);
+    setPreview(null);
+    setAttachmentError("");
+    setRepairOffer(null);
+    setCopied(false);
+  }, [draftScope]);
   useEffect(() => {
     if (!pendingAttachment || consumed.current === pendingAttachment.id) return;
     consumed.current = pendingAttachment.id;
@@ -623,15 +637,6 @@ export function AgentPanel({
     if (agent.confirmedDraft !== null)
       setDraft((current) => (current === agent.confirmedDraft ? "" : current));
   }, [agent.confirmedDraft]);
-  useEffect(() => {
-    try {
-      localStorage.setItem(draftKey, draft);
-
-      setSaved(true);
-    } catch {
-      setSaved(false);
-    }
-  }, [draft]);
   useEffect(() => () => clearTimeout(copyTimer.current), []);
   const copy = async () => {
     try {
@@ -648,13 +653,40 @@ export function AgentPanel({
     Object.keys(agent.view.permissions).length +
     Object.keys(agent.view.questions).length;
   const ready = agent.phase === "connected" && agent.view.projected;
+  // Count running conversations once, even when several children are working.
+  const activeTasks = Number(ready && !pending && !agent.stopping && agent.view.stop !== "stopping" &&
+    (agent.view.working || children.some(childRunning))) +
+    backgroundTasks.filter(({ offline, activity }) => !offline && !activity.waiting && !activity.stopping &&
+      (activity.session.status === "running" || activity.subagents.some(childRunning))).length;
+  const parallel = !!project && (agent.view.working || pending > 0 || children.some(childRunning) ||
+    hasParallelChat(backgroundTasks, project.id));
+  const taskTitle = githubChinese ? "任务中心" : "Task center";
+  const taskCount = githubChinese ? activeTasks + " 个运行中" : activeTasks + " running";
+  const mode = chatMode(agent.view.controls);
+  const editable = mode === "agent";
+  const { experiment } = bridge;
+  const team = /^\/team\s+\S/.test(draft);
+  const teamAvailable = ready && editable && !experiment.enabled && !!project && agent.session?.backendId === "dsh";
+  const retryTeam = /^\/team (?:resume|retry [a-z][a-z0-9-]{0,31})$/.exec(draft);
+  const retryBinding = useRef<{draft: string; revision: string} | undefined>(undefined);
+  const revision = retryBinding.current?.draft === draft ? retryBinding.current.revision : checkpoint?.revision;
+  const staleRetry = !!retryTeam && (!revision || revision !== checkpoint?.revision || checkpoint.active);
+  const teamControls = team ? {
+    team: true,
+    teamRoot,
+    teamRevision: retryTeam ? revision : undefined,
+    teamGuidance: retryTeam
+      ? "Call workbench_team once with empty arguments to resume the selected assignment. Report the result. Never recreate the plan or retry manually."
+      : "Use workbench_team once for this goal. Break it into scoped tasks with dependencies, assign disjoint files to parallel writers and include verification. Report actual results and blocked work. If unavailable, stop and explain. Do not substitute direct edits or other delegation.",
+  } : undefined;
   const localCommand = exactCommand(draft);
-  const prIntent = pullIntent(draft);
+  const prIntent = team ? undefined : pullIntent(draft);
   const prNumber = draft.match(/#([1-9][0-9]*)/)?.[1];
   const slashQuery = prIntent ? null : commandQuery(draft);
-  const supportsFork = !!agent.session?.capabilities?.includes("fork");
+  const supportsFork = !agent.isolated && !!agent.session?.capabilities?.includes("fork");
   const supportsInventory = !!agent.session?.capabilities?.includes("inventory");
   const commands = matchCommands(draft).filter(command =>
+    command.tab === "team" ? teamAvailable :
     command.tab === "skills" || command.tab === "mcp" ? supportsInventory :
     command.tab !== "fork" || supportsFork);
   const selectedIndex = Math.min(
@@ -668,8 +700,9 @@ export function AgentPanel({
     !settingsTab &&
     !historyOpen;
   const commandDisabled = (command: AgentCommand) =>
+    command.tab === "team" && !teamAvailable ? tr("Conversation unavailable")
+    :
     (command.tab === "skills" || command.tab === "mcp") && !supportsInventory ? tr("Inventory unavailable")
-    : command.tab === "tasks" && !hasTasks ? tr("No active tasks")
     : command.tab === "context" && !agent.session ? tr("Start a conversation first")
     : command.tab === "fork" && (!supportsFork || !ready || agent.compacting ||
       agent.view.context?.compaction || agent.pendingDelivery || agent.stopping)
@@ -678,17 +711,22 @@ export function AgentPanel({
     (!agent.cwd ||
       agent.busy ||
       agent.sending ||
-      agent.view.working ||
-      pending > 0)
+      agent.stopping || !!agent.answering || agent.compacting ||
+      (command.tab === "fork" && (agent.view.working || pending > 0)))
       ? !agent.cwd
         ? "Connect to FlagQAI first."
         : "Finish the current turn and pending decisions first."
       : undefined;
   const selectCommand = async (command: AgentCommand) => {
     if (commandDisabled(command)) return;
+    if (command.tab === "team") {
+      setDraft("/team ");
+      input.current?.focus();
+      return;
+    }
     const original = draft;
     if (command.tab === "new" || command.tab === "fork") {
-      if (await (command.tab === "fork" ? agent.fork() : agent.choose())) {
+      if (await (command.tab === "fork" ? agent.fork() : agent.newChat(parallel))) {
         setDraft((value) => (value === original ? "" : value));
         setCommandDismissed(true);
       }
@@ -698,17 +736,16 @@ export function AgentPanel({
     if (command.tab === "skills" || command.tab === "mcp") {
       setInventory(command.tab);
     } else if (command.tab === "tasks" || command.tab === "context") {
-      const button = command.tab === "tasks" ? taskButton.current : contextButton.current;
+      const button = command.tab === "tasks" ? taskButton.current ?? taskHeader.current : contextButton.current;
       if (!button) return;
-      button.click();
+      if (command.tab === "tasks" && taskAnchor) taskHost.current?.querySelector<HTMLElement>("#fq-task-center")?.focus();
+      else button.click();
     } else if (command.tab === "resume") {
       agent.clearError();
       setHistoryOpen(true);
     } else setSettingsTab(command.tab);
     setDraft("");
   };
-  const mode = chatMode(agent.view.controls);
-  const editable = mode === "agent";
   const fullAccess = agent.view.controls?.mode.current === "danger-full-access";
   const accessNotice = fullAccess
     ? tr("Full access")
@@ -717,11 +754,10 @@ export function AgentPanel({
       : mode === "plan"
         ? tr("Plan only")
         : null;
-  const { experiment } = bridge;
   useEffect(() => {
-    if (!editable && experiment.enabled && !experiment.progress?.busy)
+    if ((!editable || agent.isolated) && experiment.enabled && !experiment.progress?.busy)
       experiment.setEnabled(false);
-  }, [editable, experiment.enabled, experiment.progress?.busy]);
+  }, [editable, agent.isolated, experiment.enabled, experiment.progress?.busy]);
   const lastPlan = useMemo(() => {
     if (mode !== "plan" || agent.view.working) return false;
     const rows = agent.view.order
@@ -731,26 +767,26 @@ export function AgentPanel({
     if (asked < 0 || submittedMode(rows[asked].text) !== "plan") return false;
     const outcome =
       agent.view.turnTimings?.[rows[asked].seq ?? rows[asked].id]?.outcome;
-    return (
-      (!outcome || outcome === "completed") &&
-      rows
-        .slice(asked + 1)
-        .some((row) => row.kind === "assistant" && row.text.trim())
-    );
+    if (outcome && outcome !== "completed") return false;
+    return rows.slice(asked + 1).filter(row => row.kind === "assistant" && row.text.trim())
+      .map(row => row.text.trim()).join("\n\n");
   }, [mode, agent.view]);
   const progress = experiment.progress;
   const opt =
     experiment.enabled && experiment.research && experiment.limits.optimize;
+  const projectUsage = useProjectUsage(project?.id, !!taskAnchor, agent.view.working ||
+    backgroundTasks.some(row => row.project.id === project?.id && !row.offline && row.activity.session.status !== "idle"));
+  const exhausted = (projectUsage.report?.ratio ?? 0) >= 1;
   const canSend =
     !!prIntent ||
-    (!(opt && invalid(opt)) &&
+    ((!team || (teamAvailable && !staleRetry)) && !(opt && invalid(opt)) &&
       !progress?.busy &&
       !experiment.studies.locked &&
       !experiment.studies.busy &&
       ((!!localCommand && !commandDisabled(localCommand)) ||
-        (commandQuery(draft.trim()) === null &&
+        (!exhausted && commandQuery(draft.trim()) === null &&
           ready &&
-          (!editable || !!bridge.controls) &&
+          (!editable || agent.isolated || !!bridge.controls) &&
           agent.view.controls?.plan?.pending == null &&
           !agent.view.working &&
           !agent.sending &&
@@ -802,7 +838,7 @@ export function AgentPanel({
           includeContext ? contextItem : undefined,
         )
       : [];
-  const submit = async () => {
+  const submit = async (confirmShared = false) => {
     if (prIntent) {
       if (!githubIntent)
         showGithub({ ...prIntent, pr: prNumber, prompt: draft });
@@ -821,13 +857,17 @@ export function AgentPanel({
     const text = platformMessage(
       attachmentMessage(
         routing ? submitted + "\n\n" + routing : submitted,
-        snapshot,
+        agent.isolated ? snapshot.map(item => ({ ...item, workspaceFile: undefined })) : snapshot,
         editable && useRelated,
       ),
-      editable
+      editable && agent.isolated ? {
+        schema: "flagqai.workspace-controls.v1", command: [], ...teamControls,
+        taskGuidance: "Work only in the current detached Git worktree. Treat attached editor snapshots as reference. Do not edit the main checkout, switch branches, publish or merge.",
+      } : editable
         ? followUpMessageControls(
             bridge.controls && {
               ...bridge.controls,
+              ...teamControls,
               currentTarget: target,
               targetGuidance: "Use currentTarget for explicit references to the current file, circuit or job. Check its project before editing. Ask when the target is ambiguous. Do not publish, push, merge or submit hardware jobs without explicit confirmation.",
               github: routing && repository ? {
@@ -845,7 +885,7 @@ export function AgentPanel({
     if (
       await (editable && experiment.enabled
         ? experiment.start(attachmentMessage(submitted, snapshot), submitted)
-        : agent.send(text, submitted))
+        : agent.send(text, submitted, undefined, resumeKey, undefined, confirmShared))
     ) {
       setDraft((current) => (current === submitted ? "" : current));
       setExcluded(new Set());
@@ -865,6 +905,8 @@ export function AgentPanel({
     agent.stopping ||
     agent.view.stop === "stopping" ||
     pending > 0;
+  const latestChange = agent.changes.turns[0];
+  const syntax = latestChange?.message === agent.view.task?.messageId ? latestChange?.syntax : undefined;
   const runStatus = agentRunStatus(agent);
   const statusLabel = tr(runStatus);
   const connecting = ["Connecting…", "Synchronizing…", "Reconnecting…"].includes(runStatus);
@@ -897,29 +939,95 @@ export function AgentPanel({
   );
   const followUp = useMemo(() => agentFollowUp(agent.view), [agent.view]);
   const followUpKey = `${agent.session?.id}:${followUp?.key}`;
-  const canContinue = editable && ready && !running && !agent.busy && !agent.pendingDelivery &&
-    !draft && !attachments.length && !experiment.enabled && interruptedTask(agent.view);
+  const resumable = editable && ready && !running && !agent.busy && !agent.pendingDelivery &&
+    !attachments.length && !experiment.enabled && !agent.view.stopQueued && !agent.compacting && !agent.view.context?.compaction &&
+    !agent.changes.loading && !(agent.changes.live && agent.changes.live === agent.view.task?.messageId) &&
+    !roster.some(child => child.pending || child.status === "running") && interruptedTask(agent.view);
+  const canContinue = resumable && !draft;
+  const pauseTurn = editable && ready && agent.view.working && !agent.busy && !pending &&
+    !agent.sending && !agent.stopping && !agent.pendingDelivery && !experiment.enabled &&
+    !agent.view.steering && !agent.view.task?.outcome && agent.view.stop !== "stopping" ? agent.view.task?.turn : undefined;
+  const instruction = !resumeKey && draft.trim() && !draft.trimStart().startsWith("/") && !attachments.length;
+  const guidance = instruction && resumable
+    ? continuationDraft(agent.view, agent.changes.turns, agent.isolated, githubChinese) : undefined;
+  const steer = pauseTurn !== undefined && instruction && agent.session?.backendId === "dsh" &&
+    !includeContext && !useRelated && !reading && !agent.compacting && !agent.view.context?.compaction;
+  const prepareRetry = teamAvailable && !running && !agent.busy && !agent.pendingDelivery &&
+    !draft && !attachments.length && !agent.changes.live && !agent.changes.loading &&
+    !pending && !children.some(childRunning) ? (id: string) => {
+    const next = "/team retry " + id;
+    if (!checkpoint) return;
+    retryBinding.current = { draft: next, revision: checkpoint.revision };
+    setDraft(next);
+    setCaret(next.length);
+    input.current?.focus();
+  } : undefined;
   function continueTask() {
-    const prompt = tr("Review the previous task and existing results. Check what finished before the interruption, then continue the remaining steps without repeating completed actions.");
-    setDraft(prompt);
-    setCaret(prompt.length);
+    if (!canContinue) return;
+    const prompt = continuationDraft(agent.view, agent.changes.turns, agent.isolated, githubChinese);
+    if (!prompt) return;
+    if (checkpoint && !checkpoint.active && checkpoint.tasks.some(t => t.status === "pending" || t.status === "interrupted")) {
+      prompt.draft = "/team resume";
+      retryBinding.current = { draft: prompt.draft, revision: checkpoint.revision };
+    }
+    prepareContinuation(prompt);
+    setCaret(prompt.draft.length);
     input.current?.focus();
   }
   useEffect(() => {
     // The stream can replay earlier turns and reconcile a delivery receipt
     // before the saved turn and its controls arrive.
     if (!resumeTask || !ready || agent.busy || agent.pendingDelivery ||
-        project?.id !== resumeTask.project.id || !agent.view.task ||
+        (project?.id ?? "") !== resumeTask.project.id || !agent.view.task ||
         agent.view.task.turn < (resumeTask.activity.task?.turn ?? 0)) return;
     if (!canContinue && !draft && !attachments.length && !experiment.enabled &&
-        !agent.view.task.outcome) return;
+        (!agent.view.task.outcome || agent.changes.loading ||
+          (agent.changes.live && agent.changes.live === agent.view.task.messageId))) return;
+    if (resumeTask.retryWorker && !checkpoint && !draft && !attachments.length &&
+        agent.view.task.messageId === resumeTask.activity.task?.messageId && agent.session?.id === resumeTask.activity.session.id) return;
     const previous = resumeTask.activity;
-    if (canContinue &&
+    if (resumeTask.retryWorker) {
+      if (previous.team && agent.session?.sessionId === previous.session.sessionId &&
+          agent.session?.backendId === previous.session.backendId && agent.session?.cwd === previous.session.cwd &&
+          previous.task?.messageId === agent.view.task.messageId && previous.task?.turn === agent.view.task.turn &&
+          previous.team.revision === checkpoint?.revision && !checkpoint.active)
+        prepareRetry?.(resumeTask.retryWorker);
+    } else if (canContinue &&
         agent.session?.sessionId === previous.session.sessionId &&
         agent.session?.backendId === previous.session.backendId &&
-        agent.view.task?.turn === previous.task?.turn) continueTask();
+        agent.session?.cwd === previous.session.cwd &&
+        continuationKey(agent.view.task) === continuationKey(previous.task)) continueTask();
     onResumeHandled?.();
-  }, [resumeTask, ready, agent.busy, agent.pendingDelivery, agent.session, agent.view.task, canContinue, project?.id]);
+  }, [resumeTask, ready, agent.busy, agent.pendingDelivery, agent.session, agent.view.task, canContinue, project?.id, checkpoint, agent.changes.loading, agent.changes.live]);
+  const openingHistory = useRef<HistoryTarget | undefined>(undefined);
+  useEffect(() => {
+    if (!historyTarget || historyTarget.project?.id !== project?.id || agent.busy ||
+        !agent.cwd || (!ready && agent.phase !== "ready")) return;
+    const {session, task, action} = historyTarget;
+    if (!agent.session || conversationKey(agent.session) !== conversationKey(session)) {
+      if (openingHistory.current === historyTarget) return;
+      openingHistory.current = historyTarget;
+      void agent.choose(session).then(ok => { if (!ok) clearHistoryTask(); });
+      return;
+    }
+    if (!ready || agent.changes.loading) return;
+    clearHistoryTask();
+    if (action === "fork") {
+      if (!supportsFork || !task.anchor || running || agent.pendingDelivery || agent.compacting)
+        agent.historyError(githubChinese ? "当前会话暂时无法派生" : "Cannot fork this conversation right now.");
+      else void agent.fork(task.anchor);
+      return;
+    }
+    if (!draft && !attachments.length && !running && !agent.pendingDelivery) {
+      if (canContinue && agent.view.task?.messageId === task.messageId) continueTask();
+      else if (agent.view.task?.messageId !== task.messageId) {
+        const next = githubChinese ? "接着第 " + task.turn + " 轮任务，" : "Continuing the task from turn " + task.turn + ", ";
+        setDraft(next);
+        setCaret(next.length);
+      }
+    }
+    input.current?.focus();
+  }, [historyTarget, project?.id, agent.busy, agent.session, agent.phase, ready, agent.changes.loading]);
   const suggestedPrompt = !canContinue &&
     editable &&
     ready &&
@@ -1012,7 +1120,7 @@ export function AgentPanel({
         />
       )}
       {historyOpen && (
-        <AgentHistory
+        <AgentHistory projects={projects} onTask={openHistoryTask}
           key={agent.cwd}
           agent={agent}
           onClose={() => setHistoryOpen(false)}
@@ -1025,6 +1133,7 @@ export function AgentPanel({
       )}
       {settingsTab && (
         <AgentSettings
+          parallel={parallel}
           agent={agent}
           initialTab={settingsTab}
           onHistory={() => {
@@ -1093,12 +1202,27 @@ export function AgentPanel({
         <button
           className="fq-agent-new-chat"
           aria-label={tr("New chat")}
-          title={tr("New chat") + " · /new"}
-          disabled={!agent.cwd || agent.busy || running || !!pending}
-          onClick={() => !agent.session && issue ? start() : void agent.choose()}
+          title={parallel ? (githubChinese ? "新建并行会话 · Git 项目从 HEAD 隔离" :
+            "New parallel chat · Git projects start from HEAD") : tr("New chat") + " · /new"}
+          disabled={!agent.cwd || agent.busy || agent.sending || agent.stopping || !!agent.answering || agent.compacting || experiment.studies.locked || progress?.busy}
+          onClick={() => !agent.session && issue ? start() : void agent.newChat(parallel)}
         >
           <UIIcon name="plus" size={14} />
           <span className="fq-new-chat-label">{tr("New chat")}</span>
+        </button>
+        <button
+          type="button"
+          ref={taskHeader}
+          className="fq-task-toggle"
+          aria-label={taskTitle}
+          aria-description={activeTasks ? taskCount : undefined}
+          aria-expanded={!!taskAnchor}
+          aria-controls={taskAnchor ? "fq-task-center" : undefined}
+          title={[taskTitle, activeTasks && taskCount, "/tasks"].filter(Boolean).join(" · ")}
+          onClick={event => setTaskAnchor(taskAnchor ? undefined : event.currentTarget)}
+        >
+          <UIIcon name="tasks" size={16} />
+          {activeTasks > 0 && <span aria-hidden="true">{activeTasks > 99 ? "99+" : activeTasks}</span>}
         </button>
         <button
           aria-label="Resume Agent session"
@@ -1142,7 +1266,10 @@ export function AgentPanel({
           <strong title={repository ? project.path + " · " + repository.branch : project.path}>
             {project.name}
           </strong>
-          {repository && <span className="fq-project-branch" title={repository.repo + " · " + repository.branch}>{repository.branch}</span>}
+          {agent.isolated && <span className="fq-project-branch" title={agent.session?.cwd}>
+            {githubChinese ? "独立工作区" : "Worktree"} {agent.session?.cwd.split("/").pop()?.slice(0, 8)}
+          </span>}
+          {!agent.isolated && repository && <span className="fq-project-branch" title={repository.repo + " · " + repository.branch}>{repository.branch}</span>}
           {target && <span title={target.name}>{target.name}</span>}
         </div>
       )}
@@ -1152,7 +1279,7 @@ export function AgentPanel({
       {hasThread && startupStatus}
       {!issue && agent.error && (
         <div className="fq-agent-error" role="alert">
-          <span>{agent.error}</span>
+          <span>{tr(agent.error)}</span>
           <button aria-label={tr("Dismiss Agent error")} title={tr("Dismiss Agent error")} onClick={agent.clearError}>
             <UIIcon name="close" size={14} />
           </button>
@@ -1165,7 +1292,9 @@ export function AgentPanel({
           bridge={bridge}
           jobs={jobs}
           deliveryReady={
-            ready && !running && !agent.busy && !agent.view.context?.compaction
+            ready && !agent.busy && !agent.view.context?.compaction &&
+            (agent.pendingDelivery?.expectedTurn === undefined ? !running :
+              agent.view.working && agent.view.task?.turn === agent.pendingDelivery.expectedTurn && !pending && !agent.stopping)
           }
           onPrepare={(prompt) => {
             const next = draft.trim() ? draft + "\n\n" + prompt : prompt;
@@ -1276,6 +1405,7 @@ export function AgentPanel({
           )}
         </Modal>
       )}
+      <div className="fq-task-host" ref={taskHost} />
       <div className="fq-agent-composer">
         {project?.id ? (
           <GitHubIdentity
@@ -1592,6 +1722,27 @@ export function AgentPanel({
             </button>
           </div>
         )}
+        <ProjectAlert report={projectUsage.report} />
+        <BudgetNotice reading={agent.view.budget} />
+        {agent.changes.shared && !running && (
+          <div className="fq-turn-warning" role="alert">
+            <span>{githubChinese ? "其他会话正在编辑同一目录，修改可能相互覆盖。" :
+              "Another chat is editing this folder. Changes may overwrite each other."}</span>
+            <button type="button" onClick={agent.changes.dismissShared}>{tr("Cancel")}</button>
+            <button type="button" disabled={!canSend || !!localCommand || !!prIntent || experiment.enabled}
+              onClick={() => void submit(true)}>{githubChinese ? "仍然发送" : "Send anyway"}</button>
+          </div>
+        )}
+        {syntax?.error && !running && (
+          <div className="fq-turn-warning" role="alert">
+            <span>{syntax.path} · {syntax.error}</span>
+            {!agent.isolated && editable && onProjectTask && taskProgress?.status !== "running" && taskProgress?.status !== "review" &&
+              <button type="button" onClick={() => onProjectTask(
+                "Fix the Python syntax error in " + syntax.path + " and run the project tests.", true)}>
+                {githubChinese ? "修复并测试" : "Fix & test"}
+              </button>}
+          </div>
+        )}
         {agent.changes.warning && (
           <div className="fq-turn-warning" role="alert">
             <UIIcon name="warning" size={14} />
@@ -1618,6 +1769,31 @@ export function AgentPanel({
             {githubChinese ? "轮" : agent.changes.turns.length === 1 ? "turn" : "turns"} →
           </button>
         )}
+        {agent.view.steering && <span role="status" className="fq-access-notice">
+          {githubChinese ? "追加指令等待接收" : "Instructions queued"}
+        </span>}
+        {steer && !exhausted && (
+          <button type="button" className="fq-task-launch" onClick={async () => {
+            const submitted = draft;
+            if (await agent.send(submitted, submitted, undefined, undefined, pauseTurn))
+              setDraft(current => current === submitted ? "" : current);
+          }}>{githubChinese ? "追加到当前任务" : "Add instructions"}</button>
+        )}
+        {pauseTurn !== undefined && (
+          <button type="button" className="fq-task-launch"
+            title={githubChinese ? "中断当前轮次，保留已有修改" : "Interrupt this turn and keep existing edits"}
+            onClick={() => void agent.stop(pauseTurn)}>
+            {githubChinese ? "暂停任务" : "Pause task"}
+          </button>
+        )}
+        {guidance && guidance.draft.length + draft.length + 2 <= 6000 && (
+          <button type="button" className="fq-task-launch" onClick={() => {
+            const next = guidance.draft + "\n\n" + draft;
+            prepareContinuation({...guidance, draft: next}, draft);
+            setCaret(next.length);
+            input.current?.focus();
+          }}>{githubChinese ? "带上补充指令继续" : "Resume with instructions"}</button>
+        )}
         {canContinue && (
           <button type="button" className="fq-task-launch" onClick={continueTask}>{tr("Continue task")}</button>
         )}
@@ -1625,6 +1801,7 @@ export function AgentPanel({
           {tr("Message FlagQAI")}
         </label>
         {editable &&
+          !agent.isolated &&
           project &&
           onProjectTask &&
           taskProgress?.status !== "running" &&
@@ -1661,16 +1838,18 @@ export function AgentPanel({
               }
               onClick={async () => {
                 if (await agent.setChatMode("agent")) {
-                  setDraft((value) =>
-                    value.trim()
-                      ? value
-                      : "Implement the plan above and verify the changes.",
-                  );
+                  const instruction = githubChinese
+                    ? "执行以下确认后的计划并验证修改。以此版本为准。"
+                    : "Implement the plan below and verify the changes. This version supersedes the earlier plan.";
+                  const next = instruction + "\n\n" + lastPlan;
+                  setDraft(value => value.trim() ? value : next.length <= 6000 ? next :
+                    (githubChinese ? "执行上面的计划并验证修改，以下修订优先。\n" :
+                      "Implement the plan above and verify the changes, with these amendments taking priority.\n"));
                   input.current?.focus();
                 }
               }}
             >
-              Use plan →
+              {githubChinese ? "编辑计划 →" : "Edit plan →"}
             </button>
           ) : accessNotice ? (
             <span className="fq-access-notice">{accessNotice}</span>
@@ -1817,6 +1996,7 @@ export function AgentPanel({
 
           <textarea
             id="fq-agent-request"
+            readOnly={agent.switchingChat}
             ref={input}
             rows={2}
             value={draft}
@@ -1995,14 +2175,14 @@ export function AgentPanel({
               <UIIcon name="plus" size={17} />
             </button>
             {compactRelated && relatedToggle}
-            {editable &&
+            {editable && !agent.isolated &&
               ["codex", "dsh"].includes(agent.session?.backendId || "") && (
                 <button
                   type="button"
                   className="fq-experiment-toggle"
                   aria-label="Circuit experiment"
                   aria-pressed={experiment.enabled}
-                  disabled={running}
+                  disabled={running || !!resumeKey}
                   title="Run a circuit, Python optimization or research study"
                   onClick={() => experiment.setEnabled(!experiment.enabled)}
                 >
@@ -2036,7 +2216,7 @@ export function AgentPanel({
                   agent.stopping
                 }
                 onChange={(e) =>
-                  void agent.choose(undefined, e.currentTarget.value)
+                  void agent.newChat(parallel, e.currentTarget.value)
                 }
               >
                 {!agent.session && (
@@ -2064,7 +2244,7 @@ export function AgentPanel({
                 agent={agent}
                 settingsOpen={!!settingsTab}
                 disabled={
-                  agent.busy ||
+                  agent.isolated || agent.busy ||
                   agent.sending ||
                   running ||
                   !!pending ||
@@ -2127,6 +2307,7 @@ export function AgentPanel({
                 disabled={
                   !ready ||
                   agent.busy ||
+                  (agent.sending && !agent.view.working) ||
                   agent.stopping ||
                   agent.view.stop === "stopping"
                 }
@@ -2137,7 +2318,7 @@ export function AgentPanel({
                   } else if (progress?.busy) experiment.stop();
                   else void agent.stop();
                 }}
-                aria-label="Stop Agent"
+                aria-label={agent.sending && !agent.view.working ? (githubChinese ? "正在发送" : "Sending") : "Stop Agent"}
                 title={
                   agent.stopping || agent.view.stop === "stopping"
                     ? "Waiting for native stop confirmation"
@@ -2169,7 +2350,7 @@ export function AgentPanel({
                     ? "Open Agent settings"
                     : !ready
                       ? "Connect to FlagQAI to send"
-                      : editable && !bridge.controls
+                      : editable && !agent.isolated && !bridge.controls
                         ? bridge.error || "Connecting workbench controls…"
                         : pending
                           ? "Answer the pending request first"
@@ -2193,15 +2374,56 @@ export function AgentPanel({
             )}
           </div>
         </div>
+        {ready && teamAvailable && staleRetry && (
+          <span className="fq-turn-warning" role="status">
+            {githubChinese ? "请在任务中心重新选择任务。" : "Select the task again in Task center."}
+          </span>
+        )}
+        {ready && !teamAvailable && /^\/team(?:\s|$)/.test(draft) && (
+          <span className="fq-turn-warning" role="status">
+            {githubChinese ? "请在项目中使用 DSH Agent，并关闭实验模式。" : "Use DSH Agent in a project with experiments off."}
+          </span>
+        )}
         {ready && bridge.error && <small role="alert">{bridge.error}</small>}
         <div
           className="fq-agent-draft-meta"
           role="group"
           aria-label="Conversation controls"
         >
-          {hasTasks && (
+          {(hasTasks || taskAnchor) && (
             <AgentSubagentDock
+              projectUsage={project && <ProjectUsage key={project.id} name={project.name} data={projectUsage} />}
+              empty={!hasTasks}
+              anchor={taskAnchor && !taskAnchor.isConnected ? taskHeader.current ?? taskAnchor : taskAnchor}
+              setAnchor={setTaskAnchor}
+              host={taskHost}
+              lastActivity={lastActivity}
+              waiting={pending > 0}
+              stopCurrent={ready && agent.view.working && !agent.stopping && !agent.sending &&
+                agent.view.stop !== "stopping" ? () => void agent.stop() : undefined}
+              continueCurrent={canContinue ? continueTask : undefined}
               background={backgroundTasks}
+              editOverlaps={editOverlaps}
+              view={ready ? agent.view : undefined}
+              checkpoint={checkpoint}
+              retryTeam={prepareRetry}
+              currentUsage={ready && agent.view.task ? {
+                task: agent.view.task, running: agent.view.working, budget: agent.view.budget,
+                usage: agent.view.metrics?.turns.find(item => item.turn === agent.view.task?.turn),
+                sessionUsage: agent.view.metrics?.session,
+              } : undefined}
+              currentChat={ready && project && agent.session ? {
+                project: project.id, session: agent.session, message: agent.view.task?.messageId,
+                status: agent.changes.turns[0]?.status, live: agent.changes.live,
+              } : undefined}
+              reviewCurrent={openBackground && ((message, path) => {
+                agent.changes.setOpen(message, path);
+                onChanges?.();
+              })}
+              restoreCurrent={openBackground && (message => {
+                agent.changes.setOpen(message, undefined, true);
+                onChanges?.();
+              })}
               openProject={openBackground}
               key={agent.session?.id}
               buttonRef={taskButton}
@@ -2252,7 +2474,16 @@ export function AgentPanel({
               </>
             ) : (
               <>
+                {project && <button className="fq-agent-compact"
+                  disabled={agent.busy || agent.sending || agent.stopping || !!agent.pendingDelivery || !!progress?.busy}
+                  title={githubChinese ? "从最近一次提交创建，未提交更改保留在主目录" : "Start at HEAD and leave uncommitted changes in the main checkout"}
+                  onClick={() => { closeOptions(); void agent.newWorktree(); }}>
+                  {githubChinese ? "在独立工作区新建会话" : "New chat in Git worktree"}
+                </button>}
                 <AgentContextUsage
+                  key={agent.session?.id}
+                  budget={agent.budget}
+                  saveBudget={agent.saveBudget}
                   view={agent.view}
                   onCompact={() => {
                     closeOptions();

@@ -8,7 +8,7 @@ import {
 test("slash menu lists only implemented Web actions and filters command, alias and multilingual keywords", () => {
   assert.deepEqual(
     matchCommands("/").map((c) => c.name),
-    ["new", "resume", "model", "provider", "context", "tasks", "fork", "skills", "mcp"],
+    ["new", "resume", "model", "provider", "context", "tasks", "team", "fork", "skills", "mcp"],
   );
   assert.deepEqual(
     matchCommands("/pro").map((c) => c.name),

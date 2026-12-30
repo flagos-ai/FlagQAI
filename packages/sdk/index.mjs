@@ -190,7 +190,7 @@ export function createFlagQaiClient(options = {}) {
       return (await jsonRequest(`${API_PREFIX}/sessions/${encodeURIComponent(id)}/model`, 200, jsonBody(input, options.signal))).session;
     },
     async listSessions(options = {}) {
-      return (await jsonRequest(`${API_PREFIX}/sessions`, 200, { signal: options.signal })).sessions;
+      return (await jsonRequest(`${API_PREFIX}/sessions${options.tasks ? "?tasks=1" : ""}`, 200, { signal: options.signal })).sessions;
     },
     async openSession(input, options = {}) {
       return (await jsonRequest(`${API_PREFIX}/sessions`, 201, jsonBody(input, options.signal))).session;
@@ -257,10 +257,12 @@ export function createFlagQaiClient(options = {}) {
       );
     },
     async submitMessage(id, input, options = {}) {
+      const body = jsonBody(input, options.signal);
+      if (options.projectId) body.headers["X-FlagQAI-Project"] = options.projectId;
       return (await jsonRequest(
         `${API_PREFIX}/sessions/${encodeURIComponent(id)}/messages`,
         202,
-        jsonBody(input, options.signal),
+        body,
       )).receipt;
     },
     async updateSessionInventory(id, change, options = {}) {

@@ -1,3 +1,4 @@
+import { onWorkspaceSuspend } from "../state/workspace-lifecycle";
 import { createContext, useEffect, useRef, useState } from "react";
 import { projectsAPI } from "../api/projects";
 import { documentLanguage } from "../state/document-language";
@@ -87,6 +88,7 @@ export function useDocuments(id = "", autoSave = false) {
   // file, is enough to detect conflicts when a session is restored.
   const pending = useRef<Session | undefined>(undefined);
   const versions = useRef(new Map<string, string | null>());
+  const saveTimer = useRef<number | undefined>(undefined);
   const flushSession = useRef<() => void>(() => {});
   useEffect(() => {
     if (!id) return;
@@ -98,6 +100,8 @@ export function useDocuments(id = "", autoSave = false) {
       storage(true);
     }
     function flush() {
+      window.clearTimeout(saveTimer.current);
+      saveTimer.current = undefined;
       const value = pending.current;
       if (!value) return;
       try {
@@ -127,18 +131,33 @@ export function useDocuments(id = "", autoSave = false) {
       }
     }
     flushSession.current = flush;
-    window.addEventListener("pagehide", flush);
+    const stop = onWorkspaceSuspend(flush);
     return () => {
-      window.removeEventListener("pagehide", flush);
+      stop();
       flush();
     };
   }, [id]);
   useEffect(() => {
     pending.current = session;
     if (!session || !id) return;
-    const timer = window.setTimeout(() => flushSession.current?.(), 200);
-    return () => window.clearTimeout(timer);
+    // Continuous typing must not postpone crash recovery indefinitely.
+    if (saveTimer.current === undefined)
+      saveTimer.current = window.setTimeout(() => flushSession.current(), 200);
   }, [session, id]);
+  const hasDraft = session?.tabs.some(documentDirty);
+  useEffect(() => {
+    if (!id || !hasDraft) return;
+    const protectDraft = (event: BeforeUnloadEvent) => {
+      // The window may close before the scheduled write detects quota or a
+      // conflicting backup. Prompt only if the final write actually failed.
+      flushSession.current();
+      if (!pending.current) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", protectDraft);
+    return () => window.removeEventListener("beforeunload", protectDraft);
+  }, [id, hasDraft]);
   function update(fn: (s: Session) => Session) {
     set((all) => ({ ...all, [id]: fn(all[id] ?? { tabs: [] }) }));
   }

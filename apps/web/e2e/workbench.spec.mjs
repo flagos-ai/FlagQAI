@@ -1968,6 +1968,16 @@ test("native decisions, uncertain stops and reconnect preserve one task without 
   await expect(
     page.getByRole("status", { name: "Waiting for permission", exact: true }),
   ).toBeVisible();
+  // Disconnect with an outstanding approval. The same decision should
+  // remain available exactly once after the server snapshot arrives.
+  try {
+    await page.request.post(network, { data: { offline: true } });
+    await expect(page.getByRole("status", { name: "Reconnecting…", exact: true })).toBeVisible();
+  } finally {
+    await page.request.post(network, { data: { offline: false } });
+  }
+  await expect(page.getByRole("status", { name: "Waiting for permission", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reject", exact: true })).toHaveCount(1);
   await page.getByRole("button", { name: "Reject", exact: true }).click();
   await expect(
     page.getByRole("status", { name: "Connected", exact: true }),

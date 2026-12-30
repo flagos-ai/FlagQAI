@@ -6,12 +6,13 @@ export function filterSessionHistory(
   sessions: SessionCatalogResource[],
   query: string,
   cwd: string,
+  worktrees: string[] = [],
 ) {
   const search = query.trim().toLocaleLowerCase();
   return sessions
     .filter(
       (s) =>
-        s.cwd === cwd &&
+        (s.cwd === cwd || worktrees.includes(s.cwd)) &&
         [s.title, s.sessionId, s.backendId, s.model, s.branch]
           .filter(Boolean)
           .join(" ")

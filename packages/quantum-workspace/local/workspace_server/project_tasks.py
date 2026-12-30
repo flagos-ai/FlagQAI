@@ -136,6 +136,9 @@ class ProjectTasks:
                 if model is not None and (not isinstance(model, dict) or set(model) != {'provider', 'model'}
                         or not all(isinstance(x, str) and 0 < len(x) <= 256 for x in model.values())):
                     raise ValueError('Choose a configured provider and model.')
+                repairs = data.get('repairs', REPAIRS)
+                if type(repairs) is not int or not 0 <= repairs <= REPAIRS:
+                    raise ValueError('Choose zero to three repair attempts.')
                 tests = data.get('tests', False)
                 if type(tests) is not bool or (tests and entry != ''):
                     raise ValueError('Choose test discovery or one entry script.')
@@ -151,7 +154,7 @@ class ProjectTasks:
                 if tree['snapshot_hash'] != data.get('hash'):
                     raise ProjectConflict('Project changed. Refresh before starting.')
                 files = {p:s for p,s in tree['sources'].items() if p.endswith('.py')}
-                task = dict(id=uuid.uuid4().hex, project=project, backend=backend, model=model, goal=goal, entry=entry, tests=tests, checks=[],
+                task = dict(id=uuid.uuid4().hex, project=project, backend=backend, model=model, goal=goal, entry=entry, tests=tests, repairs=repairs, checks=[],
                             hash=tree['snapshot_hash'], status='running', changes=[], stamps=[time.time()], events=[
                                 'Read ' + (', '.join(files) or 'empty Python project')])
                 return self.launch(task, tree, port)
@@ -332,6 +335,7 @@ class ProjectTasks:
         try:
             original = tree['sources']
             files = {**original, **{c['path']: c['after'] for c in task['changes']}}
+            repairs = task.get('repairs', REPAIRS)
             first = len(task['checks'])
             diagnostic = task['checks'][-1]['diagnostic'] if first else ''
             tests = task.get('tests', False)
@@ -344,12 +348,12 @@ class ProjectTasks:
                     emit('Initial checks failed · ' + diagnostic[-1200:])
                 else:
                     emit('Initial tests passed')
-            for i in range(first, REPAIRS + 1):
+            for i in range(first, repairs + 1):
                 if stop.is_set(): break
                 # A streamed fragment is never a checkpoint. Recheck a complete
                 # proposal interrupted during verification before asking again.
                 if not task.get('pending_check'):
-                    emit('Generating proposal' if not i else 'Repair '+str(i)+' of '+str(REPAIRS))
+                    emit('Generating proposal' if not i else 'Repair '+str(i)+' of '+str(repairs))
                     text = self.ask(port, dict(project=task['project'], cwd=str(self.projects.root), goal=task['goal'], backend=task['backend'],
                         entry=task['entry'], tests=tests, model=task['model'], files={p:s for p,s in files.items() if p.endswith('.py')},
                         diagnostic=diagnostic), stop)
@@ -382,7 +386,7 @@ class ProjectTasks:
                 if not task['events'][-1].endswith('\n'+diagnostic):
                     emit(diagnostic[:2000])
             else:
-                task.update(status='failed', error=f'Checks did not pass after {REPAIRS} repairs. No files saved.')
+                task.update(status='failed', error=f'Checks did not pass after {repairs} repairs. No files saved.')
         except Exception as error:
             task.update(status='failed', error=str(error)[:500], resumable=True)
         finally:
@@ -392,7 +396,7 @@ class ProjectTasks:
                     if task['checks'] and task['checks'][-1]['passed']:
                         task['checks'].pop()
                         task['pending_check'] = True
-                    task.update(status='cancelled', resumable=len(task['checks']) <= REPAIRS)
+                    task.update(status='cancelled', resumable=len(task['checks']) <= task.get('repairs', REPAIRS))
                 self.previews.pop(task['project'], None)
                 self.active.pop(task['project'], None)
                 self.store(task)

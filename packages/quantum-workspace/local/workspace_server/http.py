@@ -14,7 +14,7 @@ from .service import QuantumWorkspaceService, QueueFullError
 from .compute_environments import ComputeEnvironments
 from .remote_files import RemoteFiles
 from .model_bridge import provider_latency
-from threading import BoundedSemaphore
+from threading import BoundedSemaphore, Lock
 from .remote_terminal import RemoteTerminals
 from .execution_profiles import ExecutionProfiles
 from flagquantum_adapter.local_cpu import LocalCPUAdapter
@@ -26,6 +26,8 @@ from .python_runs import PythonRuns
 from .studies import Studies
 from .reviews import Reviews
 from .source_control import SourceControl
+from . import worktrees
+from .project_usage import ProjectUsage
 from .project_tasks import ProjectTasks
 from .experiments import ExperimentImports, MAX_UPLOAD_BYTES
 from .research_packages import ResearchPackages, MAX_PACKAGE
@@ -47,6 +49,7 @@ from flagqai_store import CredentialStore, Conflict as CredentialConflict
 def create_server(settings, service):
     credentials = CredentialStore(settings.database_path)
     probes = BoundedSemaphore(2)
+    checkout_lock = Lock()
     environments = None
     if isinstance(service, QuantumWorkspaceService) and isinstance(service.adapter, (LocalCPUAdapter, SSHCPUAdapter)):
         environments = ComputeEnvironments(settings)
@@ -62,6 +65,7 @@ def create_server(settings, service):
     reviews = Reviews(settings, python_runs.projects)
     control = SourceControl(reviews)
     tasks = ProjectTasks(control, python_runs)
+    usage = ProjectUsage(control.path, settings)
     notebooks = NotebookSessions(settings, python_runs)
     research_packages = ResearchPackages(settings, experiments, python_runs)
     reproductions = Reproductions(settings, research_packages, python_runs, experiments, environments)
@@ -91,7 +95,7 @@ def create_server(settings, service):
         def agent_proxy(self, method):
             # Fixed loopback destination and an explicit protocol subset. Native
             # Harness owns credentials; no arbitrary URL forwarding or Python execution.
-            general = {'GET': {'/v1/health', '/v1/backends', '/v1/sessions', '/v1/providers'},
+            general = {'GET': {'/v1/health', '/v1/backends', '/v1/sessions', '/v1/sessions?tasks=1', '/v1/providers'},
                        'POST': {'/v1/sessions', '/v1/providers', '/v1/providers/discover'}}
             scoped_provider = re.fullmatch(r'/v1/backends/(codex|claude)/providers(?:/discover)?', self.path)
             valid_provider = scoped_provider and (method == 'POST' or method == 'GET' and not self.path.endswith('/discover'))
@@ -118,7 +122,13 @@ def create_server(settings, service):
                     if not isinstance(data, dict):
                         raise ValueError('Use a JSON object.')
                     if self.path == '/v1/sessions' and data.get('cwd') != cwd:
-                        raise ValueError('Agent sessions must use this workspace directory.')
+                        if isinstance(data.get('cwd'), str) and data.get('sessionId'):
+                            try:
+                                worktrees.restore(control, data)
+                            except (ProjectConflict, OSError) as error:
+                                raise ValueError('Could not restore the Git worktree.') from error
+                        if not worktrees.allowed(control, data):
+                            raise ValueError('Agent sessions must use this workspace directory.')
                 except (ValueError, TypeError) as error:
                     return self.reply({'error': {'code': 'invalid_request', 'message': str(error)}}, 400)
             external = (valid_provider or (match and match.group(1).startswith('ext-')) or
@@ -134,7 +144,7 @@ def create_server(settings, service):
                     check = connection.getresponse()
                     payload = json.loads(check.read(2 * 1024 * 1024))
                     if check.status != 200: return self.reply(payload, check.status)
-                    item = next((item for item in payload.get('sessions', []) if item.get('backendId') == unquote(catalog_match.group(1)) and item.get('sessionId') == unquote(catalog_match.group(2)) and item.get('cwd') == cwd), None)
+                    item = next((item for item in payload.get('sessions', []) if item.get('backendId') == unquote(catalog_match.group(1)) and item.get('sessionId') == unquote(catalog_match.group(2)) and (item.get('cwd') == cwd or worktrees.allowed(control, item))), None)
                     if not item: return self.reply({'error': {'code': 'workspace_mismatch', 'message': 'Session not found in this workspace.'}}, 403)
                 if match:
                     connection.request('GET', '/v1/sessions/' + match.group(1))
@@ -142,13 +152,27 @@ def create_server(settings, service):
                     raw = check.read()
                     if check.status != 200:
                         return self.reply(json.loads(raw), check.status)
-                    if json.loads(raw).get('session', {}).get('cwd') != cwd:
+                    bound = json.loads(raw).get('session', {})
+                    if bound.get('cwd') != cwd and not worktrees.allowed(control, bound):
                         return self.reply({'error': {'code': 'workspace_mismatch', 'message': 'This session belongs to another workspace.'}}, 403)
+                    if bound.get('cwd') != cwd and method == 'POST' and suffix in ('fork', 'model'):
+                        return self.reply({'error': {'code': 'isolated_session', 'message': 'Start a new worktree for a different session.'}}, 409)
                 if method == 'POST' and suffix == 'messages' and settings.agent_sdk_preflight:
                     failure = python_runs.check_agent_runtime()
                     if failure:
                         return self.reply({'error': {'code': 'sdk_preflight_failed',
                                                      'message': failure}}, 422)
+                project = self.headers.get('X-FlagQAI-Project') if method == 'POST' and suffix == 'messages' else None
+                if project:
+                    try:
+                        control.projects.get(project)
+                        if bound.get('cwd') != cwd and worktrees.locations(control).get(bound['cwd']) != project:
+                            raise ProjectConflict('Worktree belongs to a different project.')
+                        if usage.active(match.group(1)):
+                            usage.poll(match.group(1))
+                        usage.admit(project, bound, data.get('clientMessageId'), data.get('placement') == 'steer')
+                    except (ValueError, KeyError, FileNotFoundError) as error:
+                        return self.reply({'receipt': {'accepted': False, 'reason': str(error)}}, 202)
                 headers = {'Content-Type': 'application/json'}
                 cursor = self.headers.get('Last-Event-ID')
                 if cursor is not None:
@@ -182,7 +206,7 @@ def create_server(settings, service):
                     raise ValueError('Agent response is too large.')
                 payload = json.loads(raw)
                 if method == 'GET' and upstream.status == 200 and settings.external_agent_port:
-                    key = {'/v1/backends': 'backends', '/v1/sessions': 'sessions',
+                    key = {'/v1/backends': 'backends', '/v1/sessions': 'sessions', '/v1/sessions?tasks=1': 'sessions',
                            '/v1/health': 'backendCount'}.get(self.path)
                     if key:
                         other = HTTPConnection('127.0.0.1', settings.external_agent_port, timeout=10)
@@ -205,8 +229,17 @@ def create_server(settings, service):
                             payload['active'] = default['provider']
                     except (OSError, ValueError, AttributeError, KeyError, TypeError):
                         pass
-                if self.path == '/v1/sessions' and method == 'GET' and upstream.status == 200:
-                    payload['sessions'] = [item for item in payload.get('sessions', []) if item.get('cwd') == cwd]
+                if self.path in ('/v1/sessions', '/v1/sessions?tasks=1') and method == 'GET' and upstream.status == 200:
+                    payload['sessions'] = [item for item in payload.get('sessions', [])
+                                           if item.get('cwd') == cwd or worktrees.allowed(control, item, catalog=True)]
+                if self.path == '/v1/sessions' and method == 'POST' and upstream.status in (200, 201) and data['cwd'] != cwd:
+                    opened = payload.get('session', {})
+                    if opened.get('cwd') != data['cwd'] or not worktrees.allowed(control, opened, bind=True):
+                        return self.reply({'error': {'code': 'workspace_mismatch', 'message': 'Could not bind isolated chat.'}}, 403)
+                if project and upstream.status == 202 and payload.get('receipt', {}).get('accepted') is False:
+                    usage.refused(bound, data['clientMessageId'])
+                if self.path == '/v1/sessions' and method == 'POST' and upstream.status == 201 and data.get('sessionId'):
+                    usage.rebind(payload['session'])
                 return self.reply(payload, upstream.status)
             except (BrokenPipeError, ConnectionResetError):
                 return
@@ -229,7 +262,7 @@ def create_server(settings, service):
                 try:
                     connection.request('GET', '/v1/sessions'); response = connection.getresponse(); payload = json.loads(response.read(2 * 1024 * 1024))
                     if response.status != 200: return self.reply({'error': 'Cannot verify native session history.'}, 503)
-                    item = next((item for item in payload.get('sessions', []) if item.get('backendId') == data['backendId'] and item.get('sessionId') == data['sessionId'] and item.get('cwd') == str(root)), None)
+                    item = next((item for item in payload.get('sessions', []) if item.get('backendId') == data['backendId'] and item.get('sessionId') == data['sessionId'] and (item.get('cwd') == str(root) or worktrees.allowed(control, item))), None)
                     if not item: return self.reply({'error': 'Session not found in this workspace.'}, 403)
                     if data['trashed'] and item.get('availability') == 'occupied': return self.reply({'error': 'This session is in use by another client.'}, 409)
                     if data['trashed'] and item.get('resourceId'):
@@ -430,7 +463,8 @@ def create_server(settings, service):
                         report['install'] = 'unavailable'
                 return self.reply(report)
             if self.path == '/api/agent':
-                return self.reply({'cwd': str(Path(settings.agent_cwd or settings.web_root.parent).resolve())})
+                return self.reply({'cwd': str(Path(settings.agent_cwd or settings.web_root.parent).resolve()),
+                                   'worktrees': worktrees.locations(control)})
             if self.path.startswith('/v1/'):
                 return self.agent_proxy('GET')
             if self.path == '/api/execution-profile':
@@ -698,6 +732,38 @@ def create_server(settings, service):
                         return self.reply(tasks.handle(task_match.group(1), data, self.server.server_port))
                     control_match = re.fullmatch(r'/api/projects/([a-f0-9]{32})/source-control', self.path)
                     if control_match:
+                        if data.get('action') == 'turn-begin' and usage.report(control_match.group(1), summary=True)['ratio'] >= 1:
+                            raise ProjectConflict('Project budget reached. Review the budget in Task center.')
+                        if data.get('action') in ('project-usage', 'project-budget'):
+                            identity = control_match.group(1)
+                            control.projects.get(identity)
+                            if data['action'] == 'project-budget':
+                                if self.headers.get('Origin') != 'http://' + self.headers['Host']:
+                                    return self.reply({'error': 'Local browser required.'}, 403)
+                                return self.reply(usage.report(identity, data.get('limits', False)))
+                            return self.reply(usage.report(identity, summary=data.get("summary") is True))
+                        if data.get('action') in ('worktree-check', 'worktree-release'):
+                            if self.headers.get('Origin') != 'http://' + self.headers['Host']:
+                                return self.reply({'error': 'Local browser required.'}, 403)
+                            port = settings.external_agent_port if data.get('backendId') in ('codex', 'claude') else settings.harness_port
+                            if not port:
+                                raise ProjectConflict('Agent service unavailable.')
+                            with checkout_lock:
+                                connection = HTTPConnection('127.0.0.1', port, timeout=8)
+                                try:
+                                    connection.request('GET', '/v1/sessions')
+                                    result = connection.getresponse()
+                                    if result.status != 200:
+                                        raise ProjectConflict('Cannot verify session availability.')
+                                    catalog = json.loads(result.read(2 * 1024 * 1024)).get('sessions')
+                                    if not isinstance(catalog, list):
+                                        raise ProjectConflict('Cannot verify session availability.')
+                                except HTTPException as error:
+                                    raise ProjectConflict('Agent service unavailable.') from error
+                                finally:
+                                    connection.close()
+                                return self.reply(worktrees.release(control, control_match.group(1), data, catalog,
+                                                                   preview=data['action'] == 'worktree-check'))
                         return self.reply(control.handle(control_match.group(1), data))
                     if self.path == '/api/projects/notebook/check':
                         _, _, bundle, _ = notebook_bundle(settings.web_root, data.get('id'))
@@ -777,6 +843,9 @@ def create_server(settings, service):
             if self.path == '/api/agent/history-trash':
                 return self.history_preferences(True)
             if self.path.startswith('/v1/'):
+                if self.path == '/v1/sessions':
+                    with checkout_lock:
+                        return self.agent_proxy('POST')
                 return self.agent_proxy('POST')
             if self.path in ('/api/reproduction/check', '/api/reproduction/start', '/api/reproduction/list'):
                 try:
@@ -849,6 +918,7 @@ def create_server(settings, service):
     server = WorkspaceHTTPServer(('127.0.0.1', settings.port), WorkspaceHandler)
     original_close = server.server_close
     def close():
+        usage.close()
         with tasks.projects.lock:
             for stop in tasks.active.values(): stop.set()
         terminals.close()

@@ -293,6 +293,35 @@ class ControlTest(TestCase):
         self.assertEqual(self.a.read_text(),'old')
         self.assertEqual(self.b.read_text(),'unrelated')
 
+    def test_range_restore_checks_all_turns_before_writing(self):
+        first = dict(session='chat', message='one')
+        second = dict(session='chat', message='two')
+        path = self.root / 'solver.py'
+        added = self.root / 'created.py'
+        path.write_text('original')
+        self.run_control('turn-begin', **first)
+        path.write_text('one')
+        self.run_control('turn-finish', **first)
+        stale = self.run_control('turn-preview-range', **first)
+        self.run_control('turn-begin', **second)
+        path.write_text('two')
+        added.write_text('test')
+        self.run_control('turn-finish', **second)
+        preview = self.run_control('turn-preview-range', **first)
+        self.assertEqual(preview['removed'], ['created.py'])
+        with self.assertRaises(ProjectConflict):
+            self.run_control('turn-restore-range', token=stale['token'], **first)
+        path.write_text('external')
+        with self.assertRaises(ProjectConflict):
+            self.run_control('turn-restore-range', token=preview['token'], **first)
+        self.assertEqual(added.read_text(), 'test')
+        path.write_text('two')
+        self.run_control('turn-restore-range', token=preview['token'], **first)
+        self.assertEqual(path.read_text(), 'original')
+        self.assertFalse(added.exists())
+        self.assertEqual([t['status'] for t in self.run_control('turn-list', **first)['turns']],
+                         ['restored', 'restored'])
+
     def test_turn_can_review_beyond_the_explorer_and_execution_limits(self):
         data = dict(session='large', message='edit')
         for i in range(140):
@@ -351,6 +380,28 @@ class ControlTest(TestCase):
         self.assertEqual([(c['before'], c['after']) for c in changes], [('first edit', 'second edit')])
         self.assertEqual(self.a.read_text(), 'later edit')
 
+    def test_turn_restores_mixed_document_changes_and_rejects_later_edits(self):
+        data = dict(session='mixed', message='m')
+        existing, created, removed = [self.root / name for name in ('view.tsx', 'new.css', 'notes.md')]
+        existing.write_text('old view')
+        removed.write_text('notes')
+        self.run_control('turn-begin', **data)
+        existing.write_text('new view')
+        removed.unlink()
+        created.write_text('style')
+        self.a.write_text('new python')
+        self.run_control('turn-finish', **data)
+        existing.write_text('manual edit')
+        with self.assertRaises(ProjectConflict):
+            self.run_control('turn-restore', status='review', **data)
+        self.assertEqual(self.a.read_text(), 'new python')
+        existing.write_text('new view')
+        self.run_control('turn-restore', status='review', **data)
+        self.assertEqual(existing.read_text(), 'old view')
+        self.assertEqual(removed.read_text(), 'notes')
+        self.assertFalse(created.exists())
+        self.assertEqual(self.a.read_text(), 'old')
+
     def test_turn_scan_bounds_and_ignored_paths(self):
         data = dict(session='bounded', message='m')
         for name in ['.hidden', 'vendor', 'node_modules']:
@@ -384,6 +435,47 @@ class ControlTest(TestCase):
             self.run_control('turn-finish', **data)
         self.assertEqual(self.run_control('turn-list', **data)['turns'], [])
         self.assertEqual(self.a.read_text(), 'edited')
+
+    def test_review_block_uses_disk_and_review_versions(self):
+        turn = dict(session='inline', message='turn')
+        self.a.write_text('first\ncontext\nlast')
+        self.run_control('turn-begin', **turn)
+        self.a.write_text('first agent\nextra\ncontext\nlast agent')
+        self.b.write_text('agent b')
+        self.run_control('turn-finish', **turn)
+
+        def decide(block, keep, **extra):
+            params = dict(turn, file=0, path=self.a.name, block=block, keep=keep, status='review',
+                          revision=self.projects.read(self.id, self.a.name)['revision'])
+            return self.run_control('turn-block', **dict(params, **extra))
+
+        for index in [-1, True, 2]:
+            with self.assertRaises(ValueError):
+                decide(index, True)
+        with self.assertRaises(ProjectConflict):
+            decide(0, False, revision='stale')
+        first = decide(0, False)
+        self.assertEqual(self.a.read_text(), 'first\ncontext\nlast agent')
+        self.assertEqual(self.b.read_text(), 'agent b')
+        with self.assertRaises(ProjectConflict):
+            decide(1, True)
+        self.a.write_text('manual')
+        with self.assertRaises(ProjectConflict):
+            decide(1, False, blockVersion=first['blockVersion'])
+        self.assertEqual(self.a.read_text(), 'manual')
+        self.a.write_text(first['file']['source'])
+        second = decide(1, True, blockVersion=first['blockVersion'])
+        self.assertEqual(second['status'], 'review')
+        self.assertEqual(self.run_control('turn-list', **turn)['turns'][0]['pendingPaths'], [self.b.name])
+        with self.assertRaises(ProjectConflict):
+            self.run_control('turn-apply', **turn, status='review', picks=[[True, True], [False]])
+        self.run_control('turn-apply', **turn, status='review', picks=[[False, True], [False]],
+                         blockVersion=second['blockVersion'])
+        self.assertEqual(self.a.read_text(), 'first\ncontext\nlast agent')
+        self.assertEqual(self.b.read_text(), 'old b')
+        self.run_control('turn-undo', **turn, status='reviewed')
+        self.assertEqual(self.a.read_text(), 'first agent\nextra\ncontext\nlast agent')
+        self.assertEqual(self.b.read_text(), 'agent b')
 
     def test_review_merge_requires_fresh_confirmation_and_undo_preserves_later_edits(self):
         data = dict(session='session', message='merge', status='review', compare=True)
@@ -427,3 +519,264 @@ class ControlTest(TestCase):
         self.assertTrue(result['conflicts'][0]['blocked'])
         self.assertEqual(self.a.read_text(), 'local')
         self.assertEqual(self.b.read_text(), 'agent b')
+
+    def test_shared_writer_confirmation_and_syntax_result(self):
+        data = dict(session='other', message='two', guardShared=True)
+        self.run_control('turn-begin', session='first', message='one')
+        token = self.run_control('turn-begin', **data)['shared']
+        self.assertIsNone(self.run_control('turn-list', **data)['pending'])
+        self.run_control('turn-begin', session='first', message='replacement')
+        new = self.run_control('turn-begin', confirmedWriters=token, **data)['shared']
+        self.assertNotEqual(new, token)
+        self.run_control('turn-begin', confirmedWriters=new, **data)
+        self.a.write_text('x =')
+        self.run_control('turn-finish', **data)
+        syntax = self.run_control('turn-list', **data)['turns'][0]['syntax']
+        self.assertEqual(syntax['path'], self.a.name)
+        self.assertEqual(syntax['line'], 1)
+
+    def test_shared_checkout_does_not_attribute_one_edit_to_two_writers(self):
+        sessions = ['chat-a', 'chat-b']
+        for chat in sessions:
+            self.run_control('turn-begin', session=chat, message='turn')
+        with patch('workspace_server.turn_reviews.read_at', side_effect=AssertionError):
+            self.assertEqual(self.run_control('turn-overlaps', sessions=sessions),
+                             dict(files=[], pending=True, incomplete=False))
+        self.a.write_text('one change')
+        self.assertEqual(self.run_control('turn-overlaps', sessions=sessions)['files'], [])
+        for chat in sessions:
+            self.run_control('turn-finish', session=chat, message='turn')
+        self.assertEqual(self.run_control('turn-overlaps', sessions=sessions)['files'], [])
+
+    def test_concurrent_turn_limit_keeps_the_oldest_live_checkpoint(self):
+        for i in range(8):
+            self.run_control('turn-begin', session=str(i), message='edit')
+        self.a.write_text('modified')
+        self.run_control('turn-begin', session='0', message='edit')
+        with self.assertRaisesRegex(ProjectConflict, '8 edits'):
+            self.run_control('worktree-create')
+        with self.assertRaisesRegex(ProjectConflict, '8 edits'):
+            self.run_control('turn-begin', session='8', message='edit')
+        self.run_control('turn-finish', session='0', message='edit')
+        old = self.run_control('turn-show', session='0', message='edit')
+        self.assertEqual(old['changes'][0]['before'], 'old')
+        self.run_control('turn-begin', session='8', message='edit')
+
+    def test_automatic_worktree_and_failed_multi_file_merge(self):
+        from workspace_server import worktrees
+        self.assertIsNone(self.run_control('worktree-create', automatic=True)['cwd'])
+        self.git('init', '-q')
+        with self.assertRaisesRegex(ValueError, 'commit'):
+            self.run_control('worktree-create', automatic=True)
+        self.git('add', '--', self.a.name, self.b.name)
+        self.git('-c', 'user.email=test@example.invalid', '-c', 'user.name=Test',
+                 '-c', 'commit.gpgsign=false', 'commit', '-qm', 'base')
+        checkout = self.run_control('worktree-create', automatic=True)
+        root = Path(checkout['cwd'])
+        item = dict(cwd=str(root), backendId='dsh', sessionId='automatic', availability='available')
+        self.assertTrue(worktrees.allowed(self.control, item, bind=True))
+        turn = dict(session=worktrees.key(item), message='edit')
+        self.run_control('turn-begin', **turn)
+        (root/self.a.name).write_text('first')
+        (root/self.b.name).write_text('second')
+        self.run_control('turn-finish', **turn)
+        write = self.projects.write
+        def fail_second(identity, path, *args):
+            if path == self.b.name:
+                raise OSError('disk full')
+            return write(identity, path, *args)
+        with patch.object(self.projects, 'write', fail_second), self.assertRaisesRegex(OSError, 'disk full'):
+            self.run_control('turn-apply', status='review', picks=[[True], [True]], **turn)
+        self.assertEqual((self.a.read_text(), self.b.read_text()), ('old', 'old b'))
+        self.assertEqual(self.run_control('turn-show', **turn)['status'], 'review')
+        self.run_control('turn-apply', status='review', picks=[[True], [True]], **turn)
+        with self.assertRaises(ProjectConflict):
+            worktrees.release(self.control, self.id, dict(item, automatic=True), [item])
+        self.assertEqual((root/self.a.name).read_text(), 'first')
+
+    def test_isolated_chats_merge_and_reverse_only_their_changes(self):
+        from workspace_server import worktrees
+        self.git('init', '-q')
+        self.git('add', '--', self.a.name, self.b.name)
+        self.git('-c', 'user.email=test@example.invalid', '-c', 'user.name=Test',
+                 '-c', 'commit.gpgsign=false', 'commit', '-qm', 'base')
+        self.a.write_text('user')
+        chats = []
+        for name in ('one', 'two'):
+            checkout = self.run_control('worktree-create')
+            root = Path(checkout['cwd'])
+            self.assertEqual((root / self.a.name).read_text(), 'old')
+            item = dict(cwd=str(root), backendId='dsh', sessionId=name)
+            self.assertTrue(worktrees.allowed(self.control, item, bind=True))
+            self.assertFalse(worktrees.allowed(self.control, dict(item, sessionId='foreign')))
+            data = dict(session=worktrees.key(item), message='edit')
+            self.run_control('turn-begin', **data)
+            (root / self.a.name).write_text(name)
+            if chats:
+                sessions = [chats[0]['session'], data['session']]
+                def overlaps():
+                    return self.run_control('turn-overlaps', sessions=sessions)
+                expected = [dict(path=self.a.name, sessions=sorted(sessions))]
+                self.assertEqual(overlaps(), dict(files=expected, pending=True, incomplete=False))
+                with patch('workspace_server.turn_reviews.read_at', side_effect=OSError):
+                    self.assertEqual(overlaps(), dict(files=[], pending=True, incomplete=True))
+                (root / self.a.name).write_text('old')
+                (root / 'nested').mkdir()
+                (root / 'nested' / self.a.name).write_text('different file')
+                self.assertEqual(overlaps()['files'], [])
+                (root / 'nested' / self.a.name).unlink()
+                (root / self.a.name).unlink()
+                self.assertEqual(overlaps()['files'], expected)
+                (root / self.a.name).write_text(name)
+            self.run_control('turn-finish', **data)
+            review = self.run_control('turn-show', **data)
+            self.assertEqual(review['changes'][0]['after'], name)
+            self.assertEqual(review['origin']['head'], checkout['head'])
+            chats.append(dict(data, compare=True, status='review', picks=[[True]]))
+        self.assertEqual(self.a.read_text(), 'user')
+        with patch('workspace_server.turn_reviews.capture', side_effect=AssertionError):
+            self.assertEqual(overlaps(), dict(files=expected, pending=False, incomplete=False))
+        preview = self.run_control('turn-apply', **chats[0])
+        self.assertTrue(preview['conflicts'][0]['blocked'])
+        self.assertEqual(preview['conflicts'][0]['selected'], 'one')
+        self.a.write_text('later')
+        with self.assertRaises(ProjectConflict):
+            self.run_control('turn-apply', **chats[0], revisions=preview['revisions'],
+                             resolutions={self.a.name:'selected'})
+        preview = self.run_control('turn-apply', **chats[0])
+        self.run_control('turn-apply', **chats[0], revisions=preview['revisions'],
+                         resolutions={self.a.name:'selected'})
+        self.assertEqual(self.a.read_text(), 'one')
+        self.assertEqual(overlaps()['files'], [])
+        preview = self.run_control('turn-apply', **chats[1])
+        self.run_control('turn-apply', **chats[1], revisions=preview['revisions'],
+                         resolutions={self.a.name:'disk'})
+        self.assertEqual(self.a.read_text(), 'one')
+        self.run_control('turn-undo', **dict(chats[0], status='reviewed'))
+        self.assertEqual(self.a.read_text(), 'later')
+        self.assertEqual(self.git('diff', '--cached'), '')
+
+    def test_merged_worktree_release_requires_confirmed_identical_copies(self):
+        from workspace_server import worktrees
+        self.git('init', '-q')
+        self.git('add', '--', self.a.name)
+        self.git('-c', 'user.email=test@example.invalid', '-c', 'user.name=Test',
+                 '-c', 'commit.gpgsign=false', 'commit', '-qm', 'base')
+        checkout = self.run_control('worktree-create', automatic=True)
+        item = dict(cwd=checkout['cwd'], backendId='dsh', sessionId='review', availability='available')
+        self.assertTrue(worktrees.allowed(self.control, item, bind=True))
+        data = dict(session=worktrees.key(item), message='edit')
+        self.run_control('turn-begin', **data)
+        duplicate = Path(item['cwd']) / self.a.name
+        duplicate.write_text('x = 2')
+        self.run_control('turn-finish', **data)
+        self.run_control('turn-begin', session='main', message='busy')
+        with self.assertRaisesRegex(ProjectConflict, 'main project'):
+            self.run_control('turn-apply', status='review', picks=[[True]], **data)
+        self.run_control('turn-finish', session='main', message='busy')
+        self.run_control('turn-apply', status='review', picks=[[True]], **data)
+        def release(preview=False, **extra):
+            return worktrees.release(self.control, self.id, dict(item, **extra), [item], preview=preview)
+        with self.assertRaises(ProjectConflict):
+            release(preview=True, automatic=True)
+        check = release(preview=True)
+        self.assertEqual(check['merged'], [self.a.name])
+        with self.assertRaises(ProjectConflict):
+            release()
+        duplicate.write_text('x = 3')
+        with self.assertRaises(ProjectConflict):
+            release(confirmedMerge=check['token'])
+        self.assertEqual(duplicate.read_text(), 'x = 3')
+        duplicate.write_text('x = 2')
+        release(confirmedMerge=check['token'])
+        self.assertFalse(duplicate.parent.exists())
+        self.assertEqual(self.a.read_text(), 'x = 2')
+        worktrees.restore(self.control, item)
+        self.assertEqual(duplicate.read_text(), 'old')
+
+    def test_worktree_disjoint_merge_preserves_local_changes_and_later_edits(self):
+        from workspace_server import worktrees
+        self.git('init', '-q')
+        self.a.write_text('first\ncontext\nlast')
+        self.git('add', '--', self.a.name)
+        self.git('-c', 'user.email=test@example.invalid', '-c', 'user.name=Test',
+                 '-c', 'commit.gpgsign=false', 'commit', '-qm', 'base')
+        checkout = self.run_control('worktree-create')
+        item = dict(cwd=checkout['cwd'], backendId='dsh', sessionId='a')
+        self.assertTrue(worktrees.allowed(self.control, item, bind=True))
+        data = dict(session=worktrees.key(item), message='turn', compare=True, status='review', picks=[[True]])
+        self.run_control('turn-begin', **data)
+        def overview():
+            return self.run_control('turn-overview', sessions=['unknown', data['session']])['summaries']
+        self.assertEqual(overview(), [dict(session=data['session'], message='turn', status='pending')])
+        root = Path(checkout['cwd'])
+        (root / self.a.name).write_text('agent\ncontext\nlast')
+        self.a.write_text('first\ncontext\nlocal')
+        self.run_control('turn-finish', **data)
+        preview = self.run_control('turn-apply', **data)
+        expected = 'agent\ncontext\nlocal'
+        self.assertEqual(preview['conflicts'][0]['merged'], expected)
+        self.run_control('turn-apply', revisions=preview['revisions'], **data)
+        self.assertEqual(self.a.read_text(), expected)
+        self.assertEqual(overview(), [dict(session=data['session'], message='turn', status='merged',
+                                           worktree=root.name[:8], paths=[self.a.name])])
+        self.a.write_text(expected+'\nlater')
+        data['status'] = 'reviewed'
+        preview = self.run_control('turn-undo', **data)
+        self.run_control('turn-undo', revisions=preview['revisions'], **data)
+        self.assertEqual(self.a.read_text(), 'first\ncontext\nlocal\nlater')
+        self.assertNotIn('original', self.run_control('turn-show', **data))
+        self.assertEqual(overview()[0]['status'], 'review')
+        root.rename(root.with_name('moved'))
+        root.symlink_to(self.root, target_is_directory=True)
+        self.assertFalse(worktrees.allowed(self.control, item))
+        with self.assertRaises(ProjectConflict):
+            self.run_control('turn-begin', session=data['session'], message='next')
+
+    def test_archived_checkout_requires_clean_released_identity_and_restores_head(self):
+        from workspace_server import worktrees
+        self.git('init', '-q')
+        self.a.write_text('original')
+        (self.root / '.gitignore').write_text('ignored\n')
+        self.git('add', '--', self.a.name, '.gitignore')
+        def commit(title):
+            self.git('-c', 'user.email=test@example.invalid', '-c', 'user.name=Test',
+                     '-c', 'commit.gpgsign=false', 'commit', '-qm', title)
+        commit('base')
+        checkout = self.run_control('worktree-create')
+        root = Path(checkout['cwd'])
+        item = dict(cwd=str(root), backendId='dsh', sessionId='archive', availability='available')
+        self.assertTrue(worktrees.allowed(self.control, item, bind=True))
+        with self.assertRaisesRegex(ProjectConflict, 'explicit release'):
+            worktrees.release(self.control, self.id, dict(item, automatic=True), [item])
+        def release():
+            worktrees.release(self.control, self.id, item, [item])
+        with self.assertRaises(ProjectConflict):
+            worktrees.release(self.control, self.id, item, [dict(item, availability='active')])
+        for filename in ('ignored', 'untracked', self.a.name):
+            path = root / filename
+            path.write_text('do not lose')
+            with self.assertRaises(ProjectConflict):
+                release()
+            self.assertEqual(path.read_text(), 'do not lose')
+            if filename == self.a.name:
+                path.write_text('original')
+            else:
+                path.unlink()
+        data = dict(session=worktrees.key(item), message='test')
+        self.run_control('turn-begin', **data)
+        with self.assertRaises(ProjectConflict):
+            release()
+        self.run_control('turn-finish', **data)
+        release()
+        self.assertFalse(root.exists())
+        self.assertTrue(worktrees.allowed(self.control, item, catalog=True))
+        self.assertFalse(worktrees.allowed(self.control, item))
+        self.a.write_text('new head')
+        self.git('add', '--', self.a.name)
+        commit('later')
+        worktrees.restore(self.control, dict(item, sessionId='other'))
+        self.assertFalse(root.exists())
+        worktrees.restore(self.control, item)
+        self.assertEqual((root / self.a.name).read_text(), 'original')
+        self.assertTrue(worktrees.allowed(self.control, item))

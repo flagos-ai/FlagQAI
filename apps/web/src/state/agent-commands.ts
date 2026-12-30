@@ -3,7 +3,7 @@ export type AgentCommand = {
   aliases: string[];
   description: string;
   keywords: string;
-  tab: "models" | "providers" | "new" | "resume" | "context" | "tasks" | "fork" | "skills" | "mcp";
+  tab: "models" | "providers" | "new" | "resume" | "context" | "team" | "tasks" | "fork" | "skills" | "mcp";
 };
 export const agentCommands: AgentCommand[] = [
   {
@@ -47,6 +47,13 @@ export const agentCommands: AgentCommand[] = [
     description: "View current tasks and subagents",
     keywords: "任务 进度 子智能体",
     tab: "tasks",
+  },
+  {
+    name: "team",
+    aliases: [],
+    description: "Delegate a goal to a team of native DSH agents",
+    keywords: "协作 编排 并行",
+    tab: "team",
   },
   {
     name: "fork",

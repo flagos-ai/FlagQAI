@@ -4,6 +4,22 @@
 // the local TUI bootstrap; all other arguments retain the mature launcher.
 import { automaticQuantumTask, defaultQuantumSession } from './quantum-route.js'
 
+// Only a bare interactive launch may offer an installation. Never read a
+// piped prompt or prompt a service, diagnostics command or explicit profile.
+const confirmSetup = process.argv.length === 2 && process.stdin.isTTY && process.stdout.isTTY &&
+  process.stderr.isTTY && !process.env.CI ? async root => {
+    const { createInterface } = await import('node:readline')
+    const terminal = createInterface({ input: process.stdin, output: process.stderr })
+    try {
+      return await new Promise(resolve => {
+        terminal.once('close', () => resolve(false))
+        terminal.once('SIGINT', () => resolve(false))
+        terminal.question(`Install the local Harness and FlagQuantum MCP in ${root}? Requires npm, uv and downloads. [y/N] `,
+          answer => resolve(/^(y|yes)$/i.test(answer.trim())))
+      })
+    } finally { terminal.close() }
+  } : undefined
+
 const explicitQuantum = process.argv[2] === 'quantum'
 const autoQuantumTask = explicitQuantum ? null : automaticQuantumTask(process.argv.slice(2))
 const defaultQuantum = !explicitQuantum && defaultQuantumSession(process.argv.slice(2))
@@ -39,7 +55,7 @@ if (explicitQuantum || defaultQuantum || autoQuantumTask) {
   try {
     const { existsSync } = await import('node:fs')
     const sourceCheckout = existsSync(new URL('../../../scripts/lib/flagqai-cli-runtime.mjs', import.meta.url))
-    if (!sourceCheckout) await (await import('./installed-runtime.js')).useInstalledRuntime()
+    if (!sourceCheckout) await (await import('./installed-runtime.js')).useInstalledRuntime(process.env, { confirmSetup, quantum: !!confirmSetup && defaultQuantum })
     const { preflightFlagQuantum } = await import('./quantum-preflight.js')
     if (!jsonCheck) console.error('Checking the pinned FlagQuantum tools and workspace before starting the task...')
     const task = autoQuantumTask ?? (explicitQuantum ? process.argv.slice(jsonCheck ? 5 : checkOnly ? 4 : 3).join(' ') : '')
@@ -131,7 +147,7 @@ if (process.argv[2] === 'desktop' || process.argv[2] === 'web') {
       const { existsSync } = await import('node:fs')
       const sourceCheckout = existsSync(new URL('../../../scripts/lib/flagqai-cli-runtime.mjs', import.meta.url))
       const infoOnly = ['--help', '-h', 'help', '--version', '-v', 'version'].includes(process.argv[2])
-      if (!infoOnly && !sourceCheckout) await (await import('./installed-runtime.js')).useInstalledRuntime()
+      if (!infoOnly && !sourceCheckout) await (await import('./installed-runtime.js')).useInstalledRuntime(process.env, { confirmSetup })
       if (!sourceCheckout && process.env.DSH_HOME === undefined && ['--version', '-v', 'version'].includes(process.argv[2])) {
         // Version stays read-only, but must inspect the same managed profile as setup and doctor.
         process.env.DSH_HOME = (await import('./installed-runtime.js')).installedPaths().dshHome

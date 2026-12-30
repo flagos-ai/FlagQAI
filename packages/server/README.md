@@ -60,6 +60,16 @@ Embedding hosts can set `eventHeartbeatMs` to a positive timer interval; keep
 it shorter than the client's idle deadline. Connection close and server disposal
 clear heartbeat timers.
 
+The SDK option `listSessions({tasks:true})` requests `GET /v1/sessions?tasks=1`.
+The server includes indexed turns from up to 100 recent catalog entries
+within a response budget of about 1.8 MB. Opening a session seeds the index
+from native history. Each session keeps up to 40 user turns and the last 64
+tool and approval steps per turn. The index stores identifiers, timestamps,
+names, outcomes and check summaries without prompt bodies, arguments,
+outputs or approval payloads. Durable storage uses the delivery directory.
+A detached running or waiting turn is marked unverified. Reading the index
+never opens a session or dispatches work.
+
 Backends may also expose their durable session catalog. `GET /v1/sessions`
 projects those records into a backend-neutral list and marks each session as
 available, active in this server, or occupied by another local process. Before
@@ -99,6 +109,11 @@ running. Fork anchors must match an existing user-message history entry.
 `/catalog/{backendId}/{sessionId}/archive` accepts only an inactive record from
 a catalog that explicitly declares `deleteAction: 'archive'`; the host's mount
 reservation covers the offline mutation. Deletion-only backends are rejected.
+
+A message with `placement: "steer"` may specify `expectedTurn`. The server
+checks the running turn immediately before dispatch. A stale instruction
+receives a durable refusal and cannot become a new user turn. A pause uses
+the existing guarded cancellation with cause `interrupt`.
 
 Message admission accepts request IDs up to 512 characters. Repeating identical
 input returns its original receipt; changing text, placement or attachments
@@ -179,12 +194,44 @@ restart behavior remain Harness-owned, with no new durable job store.
 
 ### Native direct-child agents
 
+A turn submission may include a `budget` with any combination of positive
+integer `tokens`, positive integer `seconds` (up to 2147483) and positive
+`amount` paired with `currency` (`USD` or `CNY`).
+The projected view and activity include the turn's budget state. The server
+requests one interrupt at the deadline or the first matching usage sample
+at or over a limit. The clock runs even when no events arrive. A supporting
+projector includes observed direct child calls in the originating turn.
+A sample can arrive after completion. The budget cannot guarantee a spending
+ceiling and is not passed to the model.
+
+Activity may include `task.checks` with counts of passed, failed and
+unconfirmed commands and the last ten command labels and outcomes.
+For team turns, `team` is included only if its saved message ID matches
+the current task. Each worker may carry its own checks. Reading activity
+never dispatches a worker.
+
+With a message delivery directory, each session keeps one atomic
+`last-turn` record for budget and child counters. Restore requires a matching
+finished native turn in the same backend, session and working directory.
+Missing or corrupt records cannot initiate execution or grant permissions.
+
+`GET /v1/sessions/{id}/activity` includes optional `usage` for the current
+task's turn and separate `sessionUsage` totals when the native projection
+reports them. A missing per-turn cost cannot be inferred from the session
+total alone. The response omits earlier usage records and compaction history.
+
 `GET /v1/sessions/{id}/subagents` returns the native direct-child roster,
 observed run state and transcript support. DSH reads Harness's child catalog;
 its bounded lifecycle observation is fenced by the exact delegating parent and
 run ID. A newer residency epoch cannot be ended by a late prior-epoch event.
 Unobserved historical children remain `unknown`, even when a durable transcript
 is readable; absence from the live registry is not completion evidence.
+
+The optional `team` field on the roster contains the latest parent-owned
+plan revision, root, active flag and task status rows with dependency IDs.
+Reading it never schedules work. Team workers allow direct interruption.
+Retry passes through a fresh parent turn with the saved revision to prevent
+continuation in an obsolete or already released worktree.
 
 `GET /v1/sessions/{id}/subagents/{childId}/history?before=<cursor>` delegates
 to the same CLI child transcript reader: exact direct-child authorization,

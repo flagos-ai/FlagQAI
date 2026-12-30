@@ -6,7 +6,21 @@ const object = (value: unknown): Record<string, unknown> =>
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 const short = (value: unknown) => text(value).slice(0, 12);
 
+type TeamReport = {
+  id: string;
+  role: string;
+  status: "completed" | "blocked" | "failed";
+  summary: string;
+};
+
+export function teamReports(reports: unknown): TeamReport[] | undefined {
+  if (!Array.isArray(reports) || !reports.length || reports.length > 8) return;
+  if (reports.every(item => item && ["completed", "blocked", "failed"].includes(item.status) &&
+      [item.id, item.role, item.summary].every(value => typeof value === "string"))) return reports;
+}
+
 const labels: Record<string, string> = {
+  workbench_team: "Team tasks",
   workbench_create_python: "Create model",
   workbench_run_python: "Run Python",
   workbench_wait_run: "Wait for result",
@@ -53,6 +67,18 @@ export function workbenchActivity(
           : output.slice(0, 4000) + "\nFull error available under Raw result.",
     };
   if (!output.trim()) return { ...base, status: "Pending", body: "" };
+  if (name === "workbench_team") {
+    const reports = teamReports(result.reports);
+    if (!reports) return { ...base, status: "Status unavailable", tone: "attention" };
+    const done = reports.filter(row => row.status === "completed").length;
+    return {
+      ...base,
+      detail: done + "/" + reports.length,
+      status: done === reports.length ? "Completed" : "Incomplete",
+      tone: done === reports.length ? "neutral" : "attention",
+      body: reports.map(row => row.role + " · " + row.id + " · " + row.status).join("\n"),
+    };
+  }
   const isRun =
     name === "workbench_run_python" ||
     name === "workbench_wait_run" ||

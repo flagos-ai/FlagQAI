@@ -67,6 +67,25 @@ export function lineDiff(before: string, after: string): DiffRow[] {
     add("equal", oldLines[i]);
   return rows;
 }
+// Keep server block indices stable while the user types. Only the unchanged
+// prefix and suffix have unambiguous coordinates. Hide intersecting blocks.
+export function reviewOffsets(base: string, buffer: string, ranges: [number, number, number, number][]) {
+  if (base === buffer) return;
+  if (buffer.length > 131072) return ranges.map(() => null);
+  const a = base.split("\n"), b = buffer.split("\n");
+  const limit = Math.min(a.length, b.length);
+  let start = 0, tail = 0;
+  while (start < limit && a[start] === b[start]) start++;
+  while (tail < limit - start && a[a.length-1-tail] === b[b.length-1-tail]) tail++;
+  const end = a.length - tail;
+  return ranges.map(([, , from, to]) => {
+    if (from === to && from >= start && from <= end) return null;
+    if (to <= start) return 0;
+    if (from >= end) return b.length - a.length;
+    return null;
+  });
+}
+
 export function changedLines(before: string, after: string) {
   const added = new Set<number>(),
     removedAt = new Set<number>(),

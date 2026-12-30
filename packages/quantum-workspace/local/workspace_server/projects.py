@@ -580,8 +580,14 @@ class Projects:
         if extension(entry) != '.py': raise ValueError('Choose a Python entry file.')
         tree = self.tree(identity, sources=True)
         files = tree.pop('sources')
-        if tree['truncated'] or tree['errors'] or len(files) > FILE_LIMIT or sum(len(s.encode()) for s in files.values()) > BUNDLE_LIMIT:
-            raise ValueError('Use a smaller project: at most 64 readable source files and 512 KiB of text.')
+        scoped = tree['truncated'] or bool(tree['errors']) or len(files) > FILE_LIMIT or sum(len(s.encode()) for s in files.values()) > BUNDLE_LIMIT
+        if scoped:
+            # A reviewed whole-project hash must never authorize a partial run.
+            if not expected_revision or expected_hash is not None or tree['path'].startswith('notebook-copies/'):
+                raise ValueError('Use a smaller project: at most 64 readable source files and 512 KiB of text.')
+            from .project_inputs import entry_inputs
+            files = entry_inputs(self, identity, entry, source, expected_revision)
+            tree['snapshot_hash'] = manifest_hash(files)
         if entry not in files: raise FileNotFoundError('Python entry file not found.')
         if expected_revision is not None and digest(files[entry].encode()) != expected_revision:
             raise ProjectConflict('The entry file changed on disk. Review incoming changes before running.')
@@ -594,6 +600,7 @@ class Projects:
         if sum(len(text.encode()) for text in files.values()) > BUNDLE_LIMIT: raise ValueError('Project input snapshot exceeds 512 KiB.')
         return {'files': files, 'entry': entry, 'project': {
             'id': identity, 'name': tree['name'], 'path': tree['path'], 'entry': entry,
+            **({'scope': 'imports'} if scoped else {}),
             'disk_hash': disk_hash, 'snapshot_hash': manifest_hash(files),
             'files': [{'path': path, 'sha256': digest(text.encode())} for path, text in sorted(files.items())]}}
 

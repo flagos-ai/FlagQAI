@@ -1,3 +1,6 @@
+import type { CostUsageDelta } from '../deepseekPricing.js'
+import { turnChecks } from './turn-checks.js'
+import { webSessionMetrics } from './web-session-metrics.js'
 import { resolveContextOccupancy } from './context-occupancy.js'
 import type { AgentSession } from '../agent/session.js'
 import type { AgentEvent, AgentEventMeta, PendingItem } from '../agent/events.js'
@@ -20,7 +23,9 @@ export function createWebSessionView(session: AgentSession) {
     }),
     costReport: undefined,
   }
+  const metrics = webSessionMetrics(route?.provider ?? '')
   const projector = createChannelProjection(state, {
+    pricingWindow: metrics.pricingWindow, onUsage: metrics.onUsage, onProvider: metrics.onProvider,
     rowIds: { value: 1 }, backendLabel: () => session.ref.backendId,
     resetContextWarning() {}, checkContextWarning() {}, notify: () => () => undefined,
     jobs: { onOutputSeen() {}, onStarted() {} },
@@ -31,6 +36,9 @@ export function createWebSessionView(session: AgentSession) {
   let prior = new Map<number, string>()
   // Keep one turn boundary in snapshots even after its start leaves the SSE ring.
   let userSeq: number | undefined
+  const checks = turnChecks()
+  let team: true | undefined
+  let awaitingStart = false
   let messageId: string | undefined
   let task: { turn: number; startedAt: number; outcome?: string; endedAt?: number } | undefined
   let first = true
@@ -44,11 +52,26 @@ export function createWebSessionView(session: AgentSession) {
     compaction: state.compaction,
     compactSupported: session.capabilities?.compact !== undefined,
   })
+  // Bind direct children at admission, never at the time a late bill arrives.
+  const owners = new Map<string, number>()
   return {
+    restoreChildren: metrics.restoreChildren,
+    childUsage(sample: { id: string; time?: number; model?: string; provider?: string; usage?: CostUsageDelta }) {
+      if (!sample.usage) {
+        owners.delete(sample.id)
+        if (task && !task.outcome) owners.set(sample.id, task.turn)
+        if (owners.size > 100) owners.delete(owners.keys().next().value!)
+        return false
+      }
+      const owner = owners.get(sample.id)
+      if (owner === undefined) return false
+      metrics.onUsage(sample.usage, sample.model ?? '', metrics.pricingWindow(sample.time ?? Date.now()) === 'peak', owner, sample)
+      return true
+    },
     snapshot() {
       return {
-        type: 'session.view', reset: true,
-        task: task && { ...task, userSeq, messageId },
+        type: 'session.view', reset: true, metrics: metrics.snapshot(true),
+        task: task && { ...task, userSeq, messageId, team, checks: checks.snapshot() },
         rows: state.rows.slice(-MAX_ROWS), removed: [],
         order: state.rows.slice(-MAX_ROWS).map(row => row.id),
         model: native?.modelRoute?.model ?? state.model, provider: native?.modelRoute?.provider ?? state.provider, title: state.sessionTitle, working: state.working,
@@ -60,13 +83,27 @@ export function createWebSessionView(session: AgentSession) {
       projector.apply(events, meta)
       for (const event of events) {
         if (!('parentCallId' in event && event.parentCallId)) {
-          if (event.type === 'user.message' && event.source === 'user') {
+          metrics.observe(event)
+          checks.observe(event)
+          // A steering message belongs to the live turn. Preserve its original
+          // checkpoint owner whether the initial message preceded or followed start.
+          if (event.type === 'user.message' && event.source === 'user' &&
+              (!task || task.outcome || !messageId)) {
+            awaitingStart = !task || !!task.outcome
             userSeq = event.seq
             messageId = event.id
+            team = /^\/team\s/.test(event.text) || undefined
             if (task?.outcome) task = undefined
           }
-          if (event.type === 'turn.start')
+          if (event.type === 'turn.start') {
+            if (!awaitingStart) {
+              userSeq = undefined
+              messageId = undefined
+              team = undefined
+            }
+            awaitingStart = false
             task = event.origin === 'user' ? { turn: event.turn, startedAt: event.time } : undefined
+          }
           if (event.type === 'turn.end' && task?.turn === event.turn)
             task = { ...task, outcome: event.reason.kind, endedAt: event.time }
         }
@@ -94,8 +131,8 @@ export function createWebSessionView(session: AgentSession) {
       const reset = first
       first = false
       return {
-        type: 'session.view', reset,
-        task: task && { ...task, userSeq, messageId },
+        type: 'session.view', reset, metrics: metrics.snapshot(reset),
+        task: task && { ...task, userSeq, messageId, team, checks: checks.snapshot() },
         rows: changed, removed, order: rows.map(row => row.id),
         model: native?.modelRoute?.model ?? state.model, provider: native?.modelRoute?.provider ?? state.provider, title: state.sessionTitle, working: state.working,
         context: context(), tokens: state.tokens, contextWindow: state.contextWindow, tps: state.tps,

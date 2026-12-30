@@ -1,0 +1,390 @@
+import { test, expect } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import { writeFile, readFile } from "node:fs/promises";
+import { join } from "node:path";
+
+async function start(page, automatic = false) {
+  const path = "branch-" + Date.now();
+  const created = await page.request.post("/api/projects", { data: { path, create: true } });
+  expect(created.ok()).toBeTruthy();
+  const { root } = await created.json();
+  const git = (...args) => execFileSync("git", ["-C", root, "-c", "core.hooksPath=/dev/null", ...args], {encoding:"utf8"});
+  git("init", "-q");
+  const main = join(root, "a.py");
+  await writeFile(main, "x = 1\n# keep\ny = 2\n");
+  git("add", "--", "a.py");
+  git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "commit", "-qm", "base");
+  await writeFile(main, "x = 3\n# keep\ny = 2\n");
+  const button = name => page.getByRole("button", { name, exact: true });
+  await page.goto("/#model");
+  await button("Switch project").click();
+  await page.locator(".fq-project-switch").getByRole("button", {name:path,exact:true}).click();
+  if (await button("FlagQAI Agent").getAttribute("aria-expanded") !== "true")
+    await button("FlagQAI Agent").click();
+  await button("Connect Agent").click();
+  await expect(page.getByRole("status", {name:"Connected",exact:true})).toBeVisible();
+  if (automatic) {
+    await page.locator("#fq-agent-request").fill("Background project fixture");
+    await button("Send message").click();
+    await expect(button("Stop Agent")).toBeVisible();
+  } else await button("Conversation options").click();
+  const opening = page.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith("/v1/sessions"), {timeout:7000});
+  await button(automatic ? "New chat" : "New chat in Git worktree").click();
+  const response = await opening;
+  expect(response.status(), await response.text()).toBe(201);
+  const {session} = await response.json();
+  expect(session.cwd.startsWith(join(root, ".git", "flagqai-worktrees") + "/")).toBeTruthy();
+  const badge = page.locator(".fq-agent-project .fq-project-branch");
+  await expect(badge).toContainText("Worktree", {timeout:4000});
+  return { session, badge, button, git, main };
+}
+
+test("a detached chat survives reload and merges only reviewed changes", async ({ page }) => {
+  const { session, badge, button, git, main } = await start(page);
+  await page.reload();
+  await expect(badge).toContainText("Worktree", {timeout:5000});
+  const checkout = join(session.cwd, "a.py");
+  expect(await readFile(checkout, "utf8")).toContain("x = 1");
+  await page.locator("#fq-agent-request").fill("Usage fixture");
+  await button("Send message").click();
+  await expect(button("Conversation options")).toHaveText("Compacting", {timeout:5000});
+  await writeFile(checkout, "x = 9\n# keep\ny = 7\n");
+  const changes = page.getByRole("button", {name:/Changes · 1 turn/});
+  await expect(changes).toBeVisible({timeout:8000});
+  let restart = true;
+  async function checkTask(status, reviewFile = false) {
+    await button("New chat").click();
+    if (restart) {
+      restart = false;
+      await expect(page.getByRole("button", {name:/Background chats 1/})).toBeVisible();
+      // Stop the old page's background poll before invalidating its native binding.
+      const url = page.url();
+      await page.evaluate(() => {
+        sessionStorage.clear();
+        for (const key of Object.keys(localStorage))
+          if (key.startsWith("fq-background-chats-v1:")) localStorage.removeItem(key);
+      });
+      await page.goto("about:blank");
+      expect((await page.request.delete("/v1/sessions/" + session.id)).status()).toBe(204);
+      const binding = page.waitForResponse(r => r.request().method() === "POST" &&
+        r.url().endsWith("/v1/sessions") && r.request().postDataJSON().sessionId === session.sessionId, {timeout:8000});
+      await page.goto(url);
+      const mounted = await binding;
+      expect(mounted.status(), await mounted.text()).toBe(201);
+      const rebound = (await mounted.json()).session;
+      expect(rebound.id).not.toBe(session.id);
+      expect(rebound.cwd).toBe(session.cwd);
+    }
+    await page.getByRole("button", {name:/Background chats 1/}).click({timeout:6000});
+    const row = page.locator(".fq-background-project").first();
+    await expect(row).toContainText(status, {timeout:5000});
+    await expect(row).toContainText(session.cwd.split("/").pop().slice(0, 8));
+    await row.locator(".fq-task-scope summary").click();
+    await expect(row.getByText("a.py", {exact:true})).toBeVisible();
+    if (reviewFile) await row.getByRole("button", {name:"Review a.py"}).click();
+    else await row.locator("header button").first().click();
+    await expect(badge).toContainText("Worktree");
+    await expect(changes).toBeVisible();
+  }
+  await checkTask("Awaiting merge", true);
+  const panel = page.locator(".turn-review");
+  await expect(panel).toContainText("Worktree");
+  await panel.locator(".dr-block").last().getByRole("button", {name:"Reject",exact:true}).click();
+  await button("Merge into project").click();
+  await expect(panel).toContainText("x = 3");
+  await expect(panel).toContainText("x = 9");
+  expect(await readFile(main,"utf8")).toContain("x = 3");
+  await button("Use selected file").click();
+  await button("Merge and apply").click();
+  await expect(button("Undo merge")).toBeVisible();
+  expect(await readFile(main,"utf8")).toBe("x = 9\n# keep\ny = 2\n");
+  await checkTask("Merged", true);
+  await button("Undo merge").click();
+  await expect(button("Merge into project")).toBeVisible();
+  expect(await readFile(main,"utf8")).toBe("x = 3\n# keep\ny = 2\n");
+  expect(git("diff", "--cached")).toBe("");
+  await checkTask("Awaiting merge");
+  await button("New chat").click();
+  await button("Resume Agent session").click();
+  const choose = () => page.getByRole("radio", { name: new RegExp(session.sessionId + "$") }).check();
+  await choose();
+  await button("Archive").click();
+  await button("Archived").click();
+  await choose();
+  await button("Release worktree").click();
+  await button("Confirm release of clean worktree").click();
+  await expect(page.getByRole("alert").filter({hasText:"Finish reviewing"})).toBeVisible();
+  await button("Resume selected session").click();
+  await expect(badge).toContainText("Worktree");
+  await expect(changes).toBeVisible();
+});
+
+test("an archived clean checkout releases disk space and can be reopened", async ({page}) => {
+  const { session, badge, button } = await start(page);
+  const checkout = join(session.cwd, "a.py");
+  await page.locator("#fq-agent-request").fill("Usage fixture");
+  await button("Send message").click();
+  await expect(button("Conversation options")).toHaveText("Compacting");
+  await expect(button("Conversation options")).toHaveText("9%");
+  await button("New chat").click();
+  await button("Resume Agent session").click();
+  const choose = () => page.getByRole("radio", {name: new RegExp(session.sessionId + "$")}).check({timeout:5000});
+  await choose();
+  await button("Archive").click();
+  await button("Archived").click();
+  await choose();
+  await button("Release worktree").click();
+  await button("Confirm release of clean worktree").click();
+  await expect(page.getByText(/Worktree released/)).toBeVisible({timeout:6000});
+  await expect(readFile(checkout, "utf8")).rejects.toMatchObject({code:"ENOENT"});
+  await page.evaluate(() => sessionStorage.clear());
+  await page.reload();
+  await button("Resume Agent session").click();
+  await button("Archived").click();
+  await choose();
+  await button("Resume selected session").click();
+  await expect(badge).toContainText("Worktree");
+  expect(await readFile(checkout, "utf8")).toContain("x = 1");
+});
+
+test("parallel chat isolates from a dirty project and archives a clean automatic checkout", async ({page}) => {
+  const {session, button, main, badge} = await start(page, true);
+  const checkout = join(session.cwd, "a.py");
+  expect(await readFile(checkout,"utf8")).toContain("x = 1");
+  expect(await readFile(main,"utf8")).toContain("x = 3");
+  const input = page.locator("#fq-agent-request");
+  await input.fill("Usage fixture");
+  await button("Send message").click();
+  await expect(button("Conversation options")).toHaveText("Compacting");
+  await expect(button("Conversation options")).toHaveText("9%");
+  await input.fill("/new");
+  await input.press("Enter");
+  await expect(badge).not.toHaveAttribute("title", session.cwd);
+  await expect(badge).toContainText("Worktree");
+  await button("Resume Agent session").click();
+  const choose = () => page.getByRole("radio", {name:new RegExp(session.sessionId + "$")}).check();
+  await choose();
+  await button("Archive").click();
+  await expect(page.getByText(/Worktree released/)).toBeVisible({timeout:8000});
+  await expect(readFile(checkout,"utf8")).rejects.toMatchObject({code:"ENOENT"});
+  await button("Archived").click();
+  await choose();
+  await button("Resume selected session").click();
+  await expect(badge).toHaveAttribute("title", session.cwd);
+  expect(await readFile(checkout,"utf8")).toContain("x = 1");
+  expect(await readFile(main,"utf8")).toContain("x = 3");
+});
+
+test("parallel worktrees warn on live edits and clear when the changes are reverted", async ({page}) => {
+  const {session, badge, button, main} = await start(page);
+  async function run() {
+    await page.locator("#fq-agent-request").fill("Background project fixture");
+    await button("Send message").click();
+    await expect(button("Stop Agent")).toBeVisible();
+  }
+  await run();
+  const first = join(session.cwd, "a.py");
+  const original = await readFile(first, "utf8");
+  await writeFile(first, "first edit");
+  const opened = page.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith("/v1/sessions"));
+  await button("New chat").click();
+  const second = (await (await opened).json()).session;
+  await expect(badge).toHaveAttribute("title", second.cwd);
+  await run();
+  await writeFile(join(second.cwd, "0.py"), "different file");
+  await writeFile(join(second.cwd, "a.py"), "second edit");
+  const indicator = page.getByRole("button", {name:/Shared files 1/});
+  await expect(indicator).toBeVisible({timeout:8000});
+  await indicator.click();
+  const warning = page.locator(".fq-subagent-dock-details .fq-edit-overlap");
+  await expect(warning).toContainText("a.py");
+  await expect(warning).toContainText("Current chat");
+  await expect(warning).toContainText(session.sessionId.slice(0, 6));
+  await page.keyboard.press("Escape");
+  await button("Stop Agent").click();
+  await page.getByRole("button", {name:/Changes · 1 turn/}).click({timeout:6000});
+  const review = page.locator(".turn-review .fq-edit-overlap");
+  await review.getByRole("button", {name:"Show shared file · a.py"}).click({timeout:6000});
+  await expect(review).toContainText(session.sessionId.slice(0, 6));
+  await expect(page.locator(".turn-files .fq-shared-file")).toHaveCount(1);
+  await writeFile(first, original);
+  await expect(review).toHaveCount(0, {timeout:8000});
+  await expect(indicator).toHaveCount(0);
+  expect(await readFile(main, "utf8")).toContain("x = 3");
+});
+
+test("a stopped worktree resumes from its checklist and refuses a superseded turn", async ({ page }) => {
+  const {session, badge, button, main} = await start(page);
+  const input = page.locator("#fq-agent-request");
+  const messages = [];
+  page.on("request", r => {
+    if (r.method() === "POST" && r.url().endsWith("/messages")) messages.push(r);
+  });
+  await input.fill("Background project fixture");
+  await button("Send message").click();
+  await expect(button("Stop Agent")).toBeVisible();
+  await writeFile(join(session.cwd, "a.py"), "partial edit");
+  await button("Stop Agent").click();
+  await expect(page.getByRole("button", { name:/Changes · 1 turn/ })).toBeVisible();
+  await button("New chat").click();
+  await expect(badge).toHaveCount(0);
+  await input.fill("Unsent in main chat");
+  await page.getByRole("button", {name:/Background chats 1/}).click({timeout:5000});
+  await page.locator(".fq-background-project").getByRole("button", {name:/Continue task/}).click({timeout:5000});
+  await expect(badge).toHaveAttribute("title", session.cwd);
+  await expect(input).toHaveValue(/In progress · "Check background circuit"/);
+  await expect(input).toHaveValue(/Worktree edits for review · "a.py"/);
+  const draft = await input.inputValue();
+  expect(messages).toHaveLength(1);
+  await page.reload();
+  await expect(badge).toHaveAttribute("title", session.cwd);
+  await expect(input).toHaveValue(draft);
+  await page.route("**/sessions/*/activity", async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    await route.fulfill({response, json:{...data, task:{...data.task, turn:data.task.turn + 1}}});
+  }, {times:1});
+  await button("Send message").click();
+  await expect(page.getByText(/Task state changed/)).toBeVisible({timeout:5000});
+  expect(messages).toHaveLength(1);
+  await expect(input).toHaveValue(draft);
+  await button("Send message").click();
+  await expect.poll(() => messages.length).toBe(2);
+  expect(messages[1].url()).toBe(messages[0].url());
+  expect(messages[1].postDataJSON().text).toContain(draft);
+  expect(messages[1].postDataJSON().clientMessageId).not.toBe(messages[0].postDataJSON().clientMessageId);
+  expect(await readFile(main, "utf8")).toContain("x = 3");
+});
+
+test("Task center opens the selected file across projects and preserves block decisions", async ({page}) => {
+  const source = "review-" + Date.now();
+  const other = "other-" + Date.now();
+  const button = name => page.getByRole("button", {name, exact:true});
+  const select = async name => {
+    await button("Switch project").click();
+    await page.locator(".fq-project-switch").getByRole("button", {name, exact:true}).click();
+  };
+  const create = async path => {
+    const response = await page.request.post("/api/projects", {data:{path, create:true}});
+    expect(response.ok()).toBeTruthy();
+    return (await response.json()).root;
+  };
+  const root = await create(source);
+  const untouched = join(await create(other), "z.py");
+  const file = join(root, "z.py");
+  await writeFile(untouched, "keep = True\n");
+  await writeFile(file, "x = 1\n# keep\ny = 2\n");
+  await page.goto("/#model");
+  await select(source);
+  if (await button("FlagQAI Agent").getAttribute("aria-expanded") !== "true") await button("FlagQAI Agent").click();
+  await button("Connect Agent").click();
+  await expect(page.getByRole("status", {name:"Connected", exact:true})).toBeVisible();
+  const sent = [];
+  page.on("request", request => {
+    if (request.url().endsWith("/messages") && request.method() === "POST") sent.push(request.url());
+  });
+  await page.locator("#fq-agent-request").fill("Usage fixture");
+  await button("Send message").click();
+  await expect(button("Conversation options")).toHaveText("Compacting");
+  await writeFile(join(root, "a.py"), "a = 1\n");
+  const revised = "x = 10\n# keep\ny = 20\n";
+  await writeFile(file, revised);
+  await expect(page.getByRole("button", {name:/Changes · 1 turn/})).toBeVisible();
+  await button("New chat").click();
+  await expect(page.getByRole("button", {name:/Background chats 1/})).toBeVisible();
+  await select(other);
+  await expect(page.locator(".fq-agent-project")).toContainText(other);
+  await page.getByRole("button", {name:/Background chats 1/}).click();
+  const reviewFile = async () => {
+    const center = page.getByRole("region", {name:"Task center"});
+    await center.locator(".fq-task-scope summary").click();
+    await center.getByRole("button", {name:"Review z.py"}).click();
+    await expect(center).toHaveCount(0);
+  };
+  await reviewFile();
+  const review = page.getByRole("region", {name:"Chat changes"});
+  await expect(review.getByRole("button", {name:"z.py", pressed:true})).toBeVisible({timeout:8000});
+  const blocks = review.locator(".dr-block");
+  await expect(blocks).toHaveCount(2);
+  await blocks.first().getByRole("button", {name:"Accept"}).click();
+  await blocks.last().getByRole("button", {name:"Reject"}).click();
+  await blocks.last().getByRole("button", {name:/Undo decision/}).click();
+  await expect(blocks.last().getByRole("button", {name:"Reject"})).toHaveAttribute("aria-pressed","false");
+  await blocks.last().getByRole("button", {name:"Reject"}).click();
+  await review.getByRole("button", {name:/New · a.py/}).click();
+  await page.evaluate(() => sessionStorage.clear());
+  await page.reload();
+  await page.getByRole("button", {name:/Changes · 1 turn/}).click();
+  await expect(review.getByRole("button", {name:/New · a.py/, pressed:true})).toBeVisible();
+  await page.getByRole("button", {name:/Tasks · Completed/}).click();
+  await reviewFile();
+  await expect(review.getByRole("button", {name:"z.py", pressed:true})).toBeFocused();
+  await expect(blocks.first().getByRole("button", {name:"Accept"})).toHaveAttribute("aria-pressed","true");
+  await expect(blocks.last().getByRole("button", {name:"Reject"})).toHaveAttribute("aria-pressed","true");
+  expect(await readFile(file,"utf8")).toBe(revised);
+  await button("Apply decisions").click();
+  await expect(button("Undo review")).toBeVisible();
+  expect(await readFile(file,"utf8")).toBe("x = 10\n# keep\ny = 2\n");
+  await button("Undo review").click();
+  await expect(review.getByRole("button", {name:"Accept file"})).toBeVisible();
+  await expect(blocks.first().getByRole("button", {name:"Accept"})).toHaveAttribute("aria-pressed","false");
+  expect(await page.evaluate(() => Object.keys(localStorage).some(k => k.startsWith("fq-turn-review-v1:")))).toBe(false);
+  expect(await readFile(file,"utf8")).toBe(revised);
+  expect(await readFile(untouched,"utf8")).toBe("keep = True\n");
+  expect(sent).toHaveLength(1);
+});
+
+test("fully merged copies need explicit confirmation before worktree removal", async ({page}) => {
+  const {session,button,main} = await start(page);
+  await writeFile(main,"x = 1\n# keep\ny = 2\n");
+  const checkout = join(session.cwd, "a.py");
+  await page.locator("#fq-agent-request").fill("Usage fixture");
+  await button("Send message").click();
+  await expect(button("Conversation options")).toHaveText("Compacting");
+  await writeFile(checkout,"x = 5\n# keep\ny = 2\n");
+  await page.getByRole("button",{name:/Changes · 1 turn/}).click({timeout:8000});
+  await button("Merge into project").click();
+  await expect(button("Undo merge")).toBeVisible();
+  await button("New chat").click();
+  await button("Resume Agent session").click();
+  const choose = () => page.getByRole("radio",{name:new RegExp(session.sessionId+"$")}).check();
+  await choose();
+  await button("Archive").click();
+  await button("Archived").click();
+  await choose();
+  await button("Release worktree").click();
+  await button("Confirm release of clean worktree").click();
+  await expect(page.getByRole("alert").filter({hasText:"a.py"})).toBeVisible();
+  expect(await readFile(checkout,"utf8")).toContain("x = 5");
+  await button("Confirm removal of merged copies").click();
+  await expect(page.getByText(/Worktree released/)).toBeVisible();
+  await expect(readFile(checkout, "utf8")).rejects.toMatchObject({code:"ENOENT"});
+  expect(await readFile(main,"utf8")).toContain("x = 5");
+});
+
+test("a failed automatic syntax check prepares a bounded repair without sending", async ({page}) => {
+  const path = "syntax-" + Date.now();
+  const created = await page.request.post("/api/projects", {data:{path,create:true}});
+  const {root} = await created.json();
+  const button = name => page.getByRole("button",{name,exact:true});
+  await page.goto("/#model");
+  await button("Switch project").click();
+  await page.locator(".fq-project-switch").getByRole("button",{name:path,exact:true}).click();
+  if (await button("FlagQAI Agent").getAttribute("aria-expanded") !== "true") await button("FlagQAI Agent").click();
+  await button("Connect Agent").click();
+  const posts = [];
+  page.on("request", r => {
+    if (r.method() === "POST" && r.url().endsWith("/messages")) posts.push(r.url());
+  });
+  await page.locator("#fq-agent-request").fill("Usage fixture");
+  await button("Send message").click();
+  await expect(button("Conversation options")).toHaveText("Compacting");
+  await writeFile(join(root,"broken.py"),"x =");
+  await expect(page.locator(".fq-turn-warning")).toContainText("broken.py",{timeout:8000});
+  await button("Fix & test").click();
+  const panel = page.getByRole("dialog",{name:"Project task"});
+  await expect(panel.getByRole("textbox",{name:"Task",exact:true})).toHaveValue(/broken.py/);
+  await expect(panel.getByLabel("Verification")).toHaveValue("tests");
+  await expect(panel.getByLabel("Automatic repairs")).toHaveValue("3");
+  expect(posts).toHaveLength(1);
+});

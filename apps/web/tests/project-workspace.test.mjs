@@ -159,8 +159,8 @@ test("disk decisions update multiple open files while preserving dirty drafts an
   assert.equal(s.source, "old");
   s = reduce(s, { type: "project-tab", id: file("a.py").id });
   assert.equal(s.source, "my draft");
-  assert.equal(s.editorLink.base, "partial");
-  assert.equal(s.editorLink.incoming, undefined);
+  assert.equal(s.editorLink.base, "base");
+  assert.deepEqual(s.editorLink.incoming, { source: "partial", revision: "partial" });
 });
 test("reordering open tabs preserves active draft and order across reload", () => {
   let state = open(open(initial(), "first.py", "one"), "second.py", "two");

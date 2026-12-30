@@ -18,6 +18,6 @@ export async function sourceControlRequest<T>(
       "This server does not have Source Control. Restart the Web service.",
     );
   const body = await r.json();
-  if (!r.ok) throw Error(body.error ?? "Could not complete operation.");
+  if (!r.ok) throw Object.assign(Error(body.error ?? "Could not complete operation."), {status: r.status});
   return body;
 }

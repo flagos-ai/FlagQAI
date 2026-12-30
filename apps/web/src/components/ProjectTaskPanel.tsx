@@ -51,6 +51,7 @@ export function ProjectTaskPanel({
   const [models, setModels] = useState<{ provider: string; model: string }[]>(
     [],
   );
+  const [repairs, setRepairs] = useState(3);
   const [tests, setTests] = useState(initialTests);
   const [run, setRun] = useState(!!initialEntry || initialTests),
     [entry, setEntry] = useState(initialEntry || "main.py");
@@ -84,9 +85,9 @@ export function ProjectTaskPanel({
   }, [form, backend]);
   async function call(action: string, extra: object = {}) {
     if (lock.current) {
-      // The apply request waits for isolated checks. Only cancellation may
-      // run alongside it. Its response must never replace the apply result.
-      if (action === "cancel" && applying && task) {
+      // A status poll or an isolated selection check must not swallow Stop.
+      // Leave the in-flight request in charge of rendering the eventual result.
+      if (action === "cancel" && task && (applying || task.status === "running")) {
         try {
           await taskRequest(project.id, "cancel", { id: task.id });
         } catch (e) {
@@ -108,6 +109,7 @@ export function ProjectTaskPanel({
         backend,
         model: model ? JSON.parse(model) : undefined,
         tests: run && tests,
+        repairs,
         entry: run && !tests ? entry.trim() : "",
         ...extra,
       });
@@ -179,6 +181,7 @@ export function ProjectTaskPanel({
         call={call}
         close={close}
         create={() => {
+          setRepairs(task.repairs ?? 3);
           setGoal(initialGoal || task.goal);
           setBackend(initialGoal ? initialAgent : task.backend);
           setModel(
@@ -252,6 +255,15 @@ export function ProjectTaskPanel({
               maxLength={4000}
               onChange={(e) => setGoal(e.target.value)}
             />
+          </label>
+          <label>
+            Automatic repairs
+            <select value={repairs} onChange={e => setRepairs(Number(e.target.value))}>
+              <option value={0}>Off</option>
+              <option value={1}>1 attempt</option>
+              <option value={2}>2 attempts</option>
+              <option value={3}>3 attempts</option>
+            </select>
           </label>
           <label className="fq-task-run">
             <input

@@ -37,7 +37,8 @@ export function ChangeBlocks({
     return (
       <div key={i}>
         {inline && equal(diff.blocks[i - 1]?.end ?? 0, b.start)}
-        <section className="dr-block" data-choice={choices[i]}>
+        <section className="dr-block" data-choice={choices[i]} data-block={i}
+          role={inline ? "group" : undefined} tabIndex={inline ? -1 : undefined} aria-label={inline ? tr("Line") + " " + (b.line + offset) : undefined}>
           <header>
             <strong>{tr("Line")} {b.line + offset}</strong>
             {readOnly ? (
@@ -47,7 +48,8 @@ export function ChangeBlocks({
                 {choices[i] !== undefined && (
                   <button
                     aria-label={"Undo decision at line " + (b.line + offset)}
-                    onClick={() => {
+                    onClick={event => {
+                      if (inline) event.currentTarget.closest<HTMLElement>(".dr-block")?.focus({preventScroll:true});
                       const next = { ...choices };
                       delete next[i];
                       setChoices(next);

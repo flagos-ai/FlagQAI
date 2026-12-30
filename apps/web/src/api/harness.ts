@@ -6,7 +6,7 @@ export const harnessClient = createFlagQaiClient() as FlagQaiClient;
 
 export async function workspaceAgentConfig(
   signal?: AbortSignal,
-): Promise<{ cwd: string }> {
+): Promise<{ cwd: string; worktrees?: Record<string,string> }> {
   const response = await fetch("/api/agent", { signal });
   if (!response.ok)
     throw new Error("Cannot load the local Agent workspace configuration.");

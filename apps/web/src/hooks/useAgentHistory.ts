@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { SessionCatalogResource } from "../../../../packages/sdk/index.d.ts";
 import { historyTrash, type HistoryRef } from "../api/history-preferences";
 import { harnessClient } from "../api/harness";
-export function useAgentHistory() {
+export function useAgentHistory(tasks = false) {
   const [sessions, setSessions] = useState<SessionCatalogResource[]>([]),
     [loading, setLoading] = useState(false),
     [error, setError] = useState(""),
@@ -20,7 +20,7 @@ export function useAgentHistory() {
     setError("");
     try {
       const [list, hidden] = await Promise.all([
-        harnessClient.listSessions({ signal: request.signal }),
+        harnessClient.listSessions({ tasks, signal: request.signal }),
         historyTrash(undefined, request.signal),
       ]);
       if (!request.signal.aborted) {
@@ -37,7 +37,7 @@ export function useAgentHistory() {
     } finally {
       if (!request.signal.aborted) setLoading(false);
     }
-  }, []);
+  }, [tasks]);
   useEffect(() => {
     live.current = true;
     let mounted = true;

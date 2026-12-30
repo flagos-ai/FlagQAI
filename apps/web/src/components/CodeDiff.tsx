@@ -75,7 +75,7 @@ export function CodeDiff({
   );
   const visible = new Set<number>();
   rows.forEach((row, index) => {
-    if (chunk || all || row.kind !== "equal")
+    if (chunk || row.kind !== "equal")
       for (
         let i = Math.max(0, index - 3);
         i <= Math.min(rows.length - 1, index + 3);
@@ -83,6 +83,8 @@ export function CodeDiff({
       )
         visible.add(i);
   });
+  const canFold = !!chunk || visible.size < rows.length;
+  if (all && !chunk) rows.forEach((_, index) => visible.add(index));
   const added =
       chunk?.added ?? rows.filter((row) => row.kind === "added").length,
     removed =
@@ -120,14 +122,16 @@ export function CodeDiff({
             </button>
           </span>
         )}
-        <button
-          onClick={() => {
-            setPage(0);
-            setAll(!all);
-          }}
-        >
-          {all ? "Changes only" : "Show unchanged lines"}
-        </button>
+        {canFold && (added > 0 || removed > 0) && (
+          <button
+            onClick={() => {
+              setPage(0);
+              setAll(!all);
+            }}
+          >
+            {all ? (cn ? "仅看更改" : "Changes only") : (cn ? "显示未改动行" : "Show unchanged lines")}
+          </button>
+        )}
       </div>
       {!added && !removed ? (
         <p>No code differences.</p>

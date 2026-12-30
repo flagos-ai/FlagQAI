@@ -214,6 +214,9 @@ test("Agent task repairs an invalid proposal, reviews and undoes across clients"
       panel.getByRole("textbox", { name: "Task", exact: true }),
     ).not.toHaveAttribute("placeholder");
     await panel.screenshot({ path: test.info().outputPath("form.png") });
+    const attempts = panel.getByRole("combobox", {name:"Automatic repairs"});
+    await expect(attempts).toHaveValue("3");
+    if (!run) await attempts.selectOption("1");
     await btn(run ? "Start and run" : "Start task").click();
     await expect(panel.locator(".te-live")).toContainText("x =");
     await expect(page.locator(".fq-task-pulse")).toContainText(

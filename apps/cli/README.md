@@ -60,6 +60,11 @@ flagqai setup
 flagqai
 ```
 
+If setup is missing, running the installed `flagqai` without arguments in an
+interactive terminal offers to install the local runtime. Press Enter to
+decline or type `y` to proceed. Setup checks for `uv` before downloading the
+runtime. For scripts, pipes and CI, run `flagqai setup` explicitly.
+
 Use Node.js 22.19 or Node.js 24+, with npm. `flagqai setup` downloads the pinned
 Harness 0.2.1-rc.2, pnpm 11.26.0, and the pinned FlagQuantum MCP into
 `~/.flagqai/cli`, then creates a native
@@ -68,6 +73,10 @@ needed and setup does not fetch FlagQAI from the registry. Internet access is
 required for dependencies. The first CLI release uses the Harness-backed DSH
 session; an Anthropic API gateway is configured as a model provider, not as a
 separate Agent backend. Re-running a ready setup does not reinstall it.
+Setup numbers only the remaining steps. If a step fails, correct the reported
+problem and repeat the command. A missing MCP alone skips the Harness and
+profile steps. Setup checks for at least 2 GiB free before downloading the
+Harness on a fresh installation and checks again during MCP installation.
 After replacing an older `0.1.0` preview archive, run `flagqai setup --refresh`
 and confirm `flagqai doctor` reports Harness `0.2.1-rc.2`; the CLI version
 alone cannot distinguish same-version preview archives.

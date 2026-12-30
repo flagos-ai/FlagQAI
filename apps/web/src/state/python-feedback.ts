@@ -29,7 +29,7 @@ export function pythonResultFreshness(
   const tree = state.project?.id === project.id ? state.project : undefined;
   if (!tree?.files || tree.truncated || tree.errors?.length) return "unknown";
   const sources = tree.files.filter((file) => file.kind === "source");
-  if (sources.length !== project.files.length) return "changed";
+  if (project.scope !== "imports" && sources.length !== project.files.length) return "changed";
   for (const file of project.files) {
     const disk = sources.find((current) => current.path === file.path);
     if (!disk || (file.path !== project.entry && disk.revision !== file.sha256))

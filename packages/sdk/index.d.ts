@@ -116,7 +116,19 @@ export interface ProviderState {
   configured: Array<{ route: string; kind: ProviderKind; baseURL?: string; api?: ProviderProtocol; models: string[]; keyConfigured: boolean }>;
 }
 export interface ProviderResource { route: string; model: string; keyConfigured: boolean }
+export interface TaskRecord {
+  messageId: string;
+  anchor?: string;
+  turn: number;
+  startedAt: number;
+  endedAt?: number;
+  state: string;
+  truncated?: boolean;
+  checks?: TaskChecks;
+  steps: { kind: "tool" | "approval"; name: string; state: string; time?: number; endedAt?: number }[];
+}
 export interface SessionCatalogResource {
+  tasks?: TaskRecord[];
   backendId: string;
   sessionId: string;
   title: string;
@@ -131,7 +143,21 @@ export interface SessionCatalogResource {
   availability: "available" | "active" | "occupied";
   resourceId?: string;
   ownerPid?: number;
-  actions?: { archive: boolean; rename?: boolean };
+  actions?: { archive: boolean; rename?: boolean; fork?: boolean };
+}
+export type TaskChecks = {passed: number; failed: number; unknown: number;
+    recent: {name: string; status: "passed" | "failed" | "unknown"}[]};
+export interface TeamProgress {
+  messageId?: string;
+  revision: string;
+  root: string;
+  active: boolean;
+  tasks: Array<{
+    id: string; after: string[]; kind: string;
+    checks?: TaskChecks; childId?: string; checkout?: string; summary?: string;
+    durationMs?: number; files?: number; paths?: string[];
+    status: "pending" | "running" | "interrupted" | "completed" | "failed" | "blocked";
+  }>;
 }
 export interface SessionSubagentView {
   readonly startedAt?: number;
@@ -170,7 +196,25 @@ export interface SessionJobView {
   truncated: boolean;
 }
 
+export type TaskBudget = { tokens?: number; seconds?: number } & (
+  { amount: number; currency: "USD" | "CNY" } | { amount?: undefined; currency?: undefined }
+);
+export interface BudgetReading {
+  limits: TaskBudget;
+  metric?: "tokens" | "cost" | "time";
+  elapsedMs?: number;
+  ratio?: number;
+  costUnavailable?: boolean;
+  tokensUnavailable?: boolean;
+  estimated?: boolean;
+  state: "tracking" | "warning" | "reached" | "stopping" | "stopped" | "unconfirmed";
+}
 export interface SessionActivity {
+  team?: TeamProgress;
+  budget?: BudgetReading;
+  /** Latest user turn only. A session charge may have no per-turn attribution. */
+  usage?: AgentUsage & { turn: number };
+  sessionUsage?: AgentUsage;
   session: SessionResource;
   task?: SessionViewEvent["task"];
   todos?: SessionTodoItem[];
@@ -223,8 +267,32 @@ export interface SessionTodoItem {
   content: string;
   status: 'pending' | 'in_progress' | 'completed';
 }
+export interface AgentUsage {
+  children?: Array<{ id: string; usage: AgentUsage }>;
+  /** Some backends report a session charge without a token breakdown. */
+  input?: number;
+  output?: number;
+  cacheRead?: number;
+  cacheWrite?: number;
+  cost?: { amount: number; currency: string; source: "backend" | "estimate" };
+}
+export interface AgentMetrics {
+  session?: AgentUsage;
+  turns: (AgentUsage & { turn: number })[];
+  compactions: {
+    endedAt: number;
+    startedAt?: number;
+    trigger?: "manual" | "auto";
+    outcome: "replaced" | "ended" | "failed";
+    preTokens?: number;
+    postTokens?: number;
+  }[];
+}
 export interface SessionViewEvent {
-  task?: { turn: number; messageId?: string; startedAt: number; userSeq?: number; outcome?: string; endedAt?: number };
+  budget?: BudgetReading;
+  metrics?: AgentMetrics;
+  task?: { team?: boolean; checks?: TaskChecks;
+    turn: number; messageId?: string; startedAt: number; userSeq?: number; outcome?: string; endedAt?: number };
   type: "session.view";
   reset: boolean;
   rows: SessionViewRow[];
@@ -290,7 +358,7 @@ export interface FlagQaiClient {
   configureProvider(input: ProviderDraft & { models: string[] }, options?: RequestOptions & { backendId?: string }): Promise<ProviderResource>;
   listSessionModels(id: string, options?: RequestOptions): Promise<{ available: boolean; current?: { provider?: string; model: string }; models: Array<{ provider?: string; id: string; label: string }> }>;
   switchSessionModel(id: string, input: { provider?: string; model: string }, options?: RequestOptions): Promise<SessionResource>;
-  listSessions(options?: RequestOptions): Promise<SessionCatalogResource[]>;
+  listSessions(options?: RequestOptions & {tasks?: boolean}): Promise<SessionCatalogResource[]>;
   openSession(input: { backendId: string; cwd: string; sessionId?: string }, options?: RequestOptions): Promise<SessionResource>;
   sessionActivity(id: string, options?: RequestOptions): Promise<SessionActivity>;
   getSession(id: string, options?: RequestOptions): Promise<SessionResource>;
@@ -311,13 +379,13 @@ export interface FlagQaiClient {
   workspaceFiles(id: string, query?: string, options?: RequestOptions): Promise<Array<{ path: string; kind: 'file' | 'directory' }>>;
   previewContext(id: string, text: string, options?: RequestOptions): Promise<{ references: Array<{ start: number; end: number; path: string; available: boolean }>; blocks: string[]; missing: string[] }>;
   messageDelivery(id: string, clientMessageId: string, options?: RequestOptions): Promise<{ status: "accepted" | "refused" | "unconfirmed" | "not_received"; reason?: string }>;
-  submitMessage(id: string, input: { clientMessageId: string; text: string; placement?: MessagePlacement; images?: Array<{ name: string; mediaType: string; data: string }> }, options?: RequestOptions): Promise<SubmitReceipt>;
+  submitMessage(id: string, input: { clientMessageId: string; text: string; budget?: TaskBudget; placement?: MessagePlacement; expectedTurn?: number; images?: Array<{ name: string; mediaType: string; data: string }> }, options?: RequestOptions & { projectId?: string }): Promise<SubmitReceipt>;
   updateSessionInventory(id: string, change:
     | { action: "install" | "connect" | "disconnect"; name: "flagquantum" }
     | { action: "add"; name: string; description: string; content: string }
     | { action: "remove" | "enable" | "disable"; name: string }, options?: RequestOptions): Promise<{updated: true}>;
   sessionInventory(id: string, options?: RequestOptions): Promise<{ server?: string; skills: string[] | null; mcp: string[] | null; editable?: boolean; disabled?: string[]; added?: string[] }>;
-  listSessionSubagents(id: string, options?: RequestOptions): Promise<{ supported: boolean; history: boolean; subagents: SessionSubagentView[] }>;
+  listSessionSubagents(id: string, options?: RequestOptions): Promise<{ supported: boolean; history: boolean; team?: TeamProgress; subagents: SessionSubagentView[] }>;
   controlSubagent(id: string, childId: string, input: NonNullable<SessionSubagentView['control']>, options?: RequestOptions): Promise<{ accepted: true }>;
   subagentHistory(id: string, childId: string, before?: number, options?: RequestOptions): Promise<SubagentTranscriptPage>;
   listSessionJobs(id: string, options?: RequestOptions): Promise<{ supported: boolean; jobs: SessionJobView[] }>;

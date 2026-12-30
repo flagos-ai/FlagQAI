@@ -147,6 +147,7 @@ export type NotebookEnvironment = {
 };
 
 export type ProjectTask = {
+  repairs?: number;
   project: string;
   id: string;
   status:

@@ -327,11 +327,11 @@ export function createNativeTranslator(deps) {
       // dsh-session's typed map): the host writes `compaction/start` before
       // the summarizer runs and `compaction/end` once the checkpoint is
       // committed or abandoned. The checkpoint `user/message` tells which,
-      // so the close itself carries no outcome.
+      // and newer hosts also mark failures on the closing event.
       case 'compaction/start':
-        return [{ type: 'compaction.start', trigger: 'auto', cancellable: false, time: event.time }];
+        return [{ type: 'compaction.start', trigger: event.data?.turn === null ? 'manual' : 'auto', cancellable: false, time: event.time }];
       case 'compaction/end':
-        return [{ type: 'compaction.end', ok: true, time: event.time }];
+        return [{ type: 'compaction.end', ok: event.data?.error === undefined, time: event.time }];
       default:
         // Custom plugin events: the tuiRenderers seam decides whether they
         // render at all.

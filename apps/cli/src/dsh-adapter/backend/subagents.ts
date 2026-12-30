@@ -1,3 +1,4 @@
+import { teamProgress } from '../team-state.js'
 import { workspaceReviewPath } from '../../channel/file-change-review.js'
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
@@ -9,7 +10,7 @@ import { createNativeSubagentsCapability } from '#flagqai/harness-adapter/sessio
 
 /** Bind the host catalog, public persistence and carrier-scoped native events. */
 export function createDshSubagentsCapability(ctx: Context, agent: Agent, createTranslator: () => DshTranslator) {
-  return createNativeSubagentsCapability({
+  const native = createNativeSubagentsCapability({
     agent, createTranslator, readChildTranscriptPage,
     service: () => ctx.get('subagents' as never) as SubagentsServiceView | undefined,
     lookupChild: id => (ctx.get('agents') as { get(id: string): { status?: string; session?: unknown; options?: { model?: string } } | undefined } | undefined)?.get(id),
@@ -30,4 +31,8 @@ export function createDshSubagentsCapability(ctx: Context, agent: Agent, createT
     onStart: listener => ctx.on('subagent/start' as never, listener as never),
     onEnd: listener => ctx.on('subagent/end' as never, listener as never),
   })
+  if (native.capability) Object.assign(native.capability, {
+    team: () => teamProgress(String(agent.session.id)),
+  })
+  return native
 }

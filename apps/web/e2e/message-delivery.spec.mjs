@@ -265,3 +265,30 @@ test("inline delivery recovery: later admission supersedes an earlier absence lo
   await expect(composer(page)).toHaveValue(chatDraft);
   await expect(editor(page)).toHaveValue(editorDraft);
 });
+
+test("budget stop and child usage survive service restart without replay", async ({page}) => {
+  const button = name => page.getByRole("button", {name, exact:true});
+  const before = await stats(page);
+  await button("Conversation options").click();
+  await page.locator(".fq-budget summary").click();
+  await page.getByLabel("Token limit", {exact:true}).fill("100");
+  await button("Save budget").click();
+  await page.keyboard.press("Escape");
+  await send(page, "Child budget fixture");
+  await expect(page.locator(".fq-budget-notice")).toContainText("task stopped");
+  await composer(page).fill(chatDraft);
+  await configure(page, {offline:true, restartAgent:true});
+  const stream = page.waitForRequest(r => r.url().endsWith("/events"));
+  await configure(page, {offline:false});
+  await page.reload();
+  await connected(page);
+  await expect(page.locator(".fq-budget-notice")).toContainText("task stopped");
+  await expect(composer(page)).toHaveValue(chatDraft);
+  const url = (await stream).url().replace(/\/events$/, "/activity");
+  const activity = await (await page.request.get(url)).json();
+  expect(activity.budget.ratio).toBe(1);
+  expect(activity.usage.children[0].usage.input).toBe(60);
+  const after = await stats(page);
+  expect(after.submissionCount).toBe(before.submissionCount + 1);
+  expect(after.cancellationCount).toBe(before.cancellationCount + 1);
+});

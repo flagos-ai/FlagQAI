@@ -23,11 +23,12 @@ export type AgentView = {
   progress?: Record<number, TurnProgress>;
   todoSnapshot?: string;
   task?: SessionViewEvent["task"];
+  budget?: SessionViewEvent["budget"];
   lastUserSeq?: number;
   activeTiming?: { turn: unknown; startedAt: number; userSeq?: number };
   turnTimings?: Record<
     number,
-    { durationMs: number; outcome?: string; startedAt?: number }
+    { durationMs: number; outcome?: string; startedAt?: number; turn?: number }
   >;
   rows: Record<number, SessionViewRow>;
   order: number[];
@@ -37,8 +38,10 @@ export type AgentView = {
   title?: string;
   contextWindow?: number;
   context?: SessionViewEvent["context"];
+  metrics?: SessionViewEvent["metrics"];
   stop?: string;
   stopQueued?: number;
+  steering?: boolean;
   permissions: Record<string, PermissionRequestView>;
   questions: Record<string, QuestionRequestView>;
 };
@@ -59,6 +62,8 @@ export function applyAgentRecord(
   if (record.id <= previous.cursor) return previous;
   const next = { ...previous, cursor: record.id },
     event = record.event;
+  if (event.type === "pending.changed" && Array.isArray(event.items))
+    next.steering = event.items.some(item => item.placement === "steer");
   next.reply = experimentReply(previous.reply, event);
   next.codeStream = codeStream(previous.codeStream, record);
   // Native timestamps survive replay/reconnect; never time a turn from browser arrival.
@@ -95,6 +100,7 @@ export function applyAgentRecord(
       next.turnTimings = {
         ...previous.turnTimings,
         [timing.userSeq]: {
+          turn: typeof timing.turn === "number" ? timing.turn : undefined,
           durationMs: event.time - timing.startedAt,
           startedAt: timing.startedAt,
           outcome: reason?.kind,
@@ -106,13 +112,14 @@ export function applyAgentRecord(
   if (event.type === "session.view") {
     const task = event.task as SessionViewEvent["task"];
     next.task = task;
+    next.budget = event.budget as SessionViewEvent["budget"];
     if (task?.userSeq !== undefined) {
       const { userSeq, startedAt, endedAt, outcome, turn } = task;
       next.lastUserSeq = userSeq;
       next.activeTiming = outcome ? undefined : { userSeq, turn, startedAt };
       if (endedAt !== undefined && endedAt >= startedAt)
         next.turnTimings = { ...next.turnTimings,
-          [userSeq]: { startedAt, durationMs: endedAt - startedAt, outcome } };
+          [userSeq]: { turn, startedAt, durationMs: endedAt - startedAt, outcome } };
     }
   }
   const seq = next.activeTiming?.userSeq ?? next.lastUserSeq;
@@ -204,6 +211,7 @@ export function applyAgentRecord(
     next.order = (event.order || []) as number[];
     next.working = event.working === true;
     next.projected = true;
+    if (event.reset || event.metrics) next.metrics = event.metrics as SessionViewEvent["metrics"];
     next.context = event.context as SessionViewEvent["context"];
     next.contextWindow = event.contextWindow as number | undefined;
     next.model = typeof event.model === "string" ? event.model : previous.model;

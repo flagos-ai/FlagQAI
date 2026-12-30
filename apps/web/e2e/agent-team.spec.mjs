@@ -1,0 +1,94 @@
+import { test, expect } from "@playwright/test";
+
+test("Team delivery keeps the plan, blockers and file review in Task center", async ({page}) => {
+  const path = "team-" + Date.now();
+  expect((await page.request.post("/api/projects", {data: {path, create:true}})).ok()).toBeTruthy();
+  const other = "other-" + Date.now();
+  expect((await page.request.post("/api/projects", {data:{path:other,create:true}})).ok()).toBeTruthy();
+  const button = name => page.getByRole("button", {name, exact:true});
+  await page.goto("/#model");
+  await button("Switch project").click();
+  await page.locator(".fq-project-switch").getByRole("button", {name:path,exact:true}).click();
+  if (await button("FlagQAI Agent").getAttribute("aria-expanded") !== "true") await button("FlagQAI Agent").click();
+  await button("Connect Agent").click();
+  await expect(page.getByRole("status", {name:"Connected",exact:true})).toBeVisible();
+  const input = page.locator("#fq-agent-request");
+  if (process.env.FQ_TEST_TEAM !== "1") {
+    await input.fill("/team Check the solver");
+    await expect(button("Send message")).toBeDisabled();
+    await expect(page.getByText(/Use DSH Agent/)).toBeVisible();
+    return;
+  }
+  const submissions = [];
+  page.on("request", request => {
+    if (request.method() === "POST" && request.url().endsWith("/messages"))
+      submissions.push(request.postDataJSON().text.split("\n")[0]);
+  });
+  let finishes = 0;
+  await page.route("**/source-control", route => {
+    if (route.request().postDataJSON()?.action === "turn-finish" && ++finishes === 1)
+      return route.abort("failed");
+    return route.continue();
+  });
+  await input.fill("/tea");
+  await input.press("Enter");
+  await expect(input).toHaveValue("/team ");
+  await input.fill("/team Check the solver");
+  await button("Send message").click();
+  await expect(page.getByRole("button", {name:/Changes · 1 turn/})).toBeVisible({timeout:8000});
+  expect(finishes).toBeGreaterThanOrEqual(2);
+  await button("Resume Agent session").click();
+  const history = page.getByRole("dialog", {name:"Resume Agent session"});
+  await history.getByRole("button", {name:"Tasks",exact:true}).click();
+  await history.locator(".fq-turn-toggle").first().click();
+  await expect(history).toContainText("Checks · 1 failed");
+  await history.locator("summary").filter({hasText:"Changed files"}).click({timeout:6000});
+  await expect(history.getByText("solver.py",{exact:true})).toBeVisible();
+  await button("Close session history").click();
+  await input.fill("/tasks");
+  await input.press("Enter");
+  const center = page.getByRole("region", {name:"Task center"});
+  await expect(center).toContainText("Incomplete");
+  await expect(center).toContainText("Checks · 1 failed");
+  const reports = center.getByRole("group", {name:"Team results"});
+  await expect(reports).toContainText("Developer · solver · Completed");
+  await expect(reports).toContainText("Test author · test · Failed");
+  await expect(reports).toContainText("Verifier · check · Blocked");
+  await center.locator(".fq-task-scope summary").filter({hasText:"1 file"}).click();
+  await center.getByRole("button",{name:"Review solver.py"}).click();
+  await expect(center).not.toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("status", {name:"Connected",exact:true})).toBeVisible();
+  await input.fill("/tasks");
+  await input.press("Enter");
+  await center.locator(".fq-task-scope summary").filter({hasText:"1 file"}).click();
+  await center.getByRole("button",{name:"Restore turn…"}).click();
+  await expect(button("Restore files")).toBeVisible();
+  await button("Cancel").click();
+  await expect(button("Restore files")).toHaveCount(0);
+  await button("Switch project").click();
+  await page.locator(".fq-project-switch").getByRole("button", {name:other,exact:true}).click();
+  await expect(page.locator(".fq-agent-project")).toContainText(other);
+  await button("Task center").click();
+  const row = center.getByRole("region", {name:path, exact:true});
+  await expect(row).toContainText("Incomplete", {timeout:7000});
+  await expect(row).toContainText("Checks · 1 failed");
+  await reports.getByText("Test author · test · Failed", {exact:true}).click();
+  await reports.getByRole("button", {name:"Retry task"}).click({timeout:6000});
+  await expect(input).toHaveValue("/team retry test", {timeout:10000});
+  await expect(page.locator(".fq-agent-project")).toContainText(path);
+  expect(submissions).toEqual(["/team Check the solver"]);
+  await button("Send message").click();
+  await expect(input).toHaveValue("");
+  await input.fill("/tasks");
+  await input.press("Enter");
+  await expect(center).toContainText("Checks · 1 passed");
+  await expect(reports).toContainText("Verifier · check · Completed", {timeout:8000});
+  await expect(reports).toContainText("Developer · solver · Completed");
+  await expect(reports).toContainText("Test author · test · Completed");
+  await expect(reports.getByRole("button", {name:"Retry task"})).toHaveCount(0);
+  expect(submissions).toEqual(["/team Check the solver", "/team retry test"]);
+  await reports.getByText("Developer · solver · Completed", {exact:true}).click();
+  await expect(reports.getByText("Checks · 1 passed",{exact:true})).toHaveCount(3);
+  await expect(reports.getByText("Checks · 1 passed",{exact:true}).first()).toBeVisible();
+});

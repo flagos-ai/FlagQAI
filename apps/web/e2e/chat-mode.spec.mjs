@@ -203,10 +203,12 @@ test("switch modes, gate execution and use a plan without sending it", async ({
   await button("Send message").click();
   await expect.poll(() => sent.length).toBe(2);
   expect(sent[1].text).toContain('"chatMode":"plan"');
-  await button("Use plan →").click();
+  await button("Edit plan →").click();
   await expect(page.locator(".fq-access-notice")).toHaveCount(0);
   await expect(input).toHaveValue(/Implement the plan/);
   await expect(button("Circuit experiment")).toBeVisible();
+  await expect(input).toHaveValue(/1. Inspect files\n2. Add tests/);
+  await input.fill((await input.inputValue()).replace("Add tests", "Run tests"));
   expect(sent.length).toBe(2);
   await selectMode("ask");
   controls.mode.current = "workspace-write";

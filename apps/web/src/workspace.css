@@ -3331,6 +3331,7 @@ body,
   width: min(440px, calc(100vw - 28px));
 }
 .fq-workspace.fq-ui-controls .fq-agent-history-dialog > footer {
+  flex-wrap: wrap;
   margin-top: 8px;
   padding-top: 10px;
   border-top: 1px solid var(--ui-line);
@@ -4050,6 +4051,21 @@ body,
   outline: 1px solid light-dark(#1e79bd, #8fc5ed);
   outline-offset: 1px;
 }
+.fq-workspace .fq-subagent-indicator[data-overlap] {
+  color: var(--ui-warning);
+  background: color-mix(in srgb, var(--ui-warning) 9%, transparent);
+}
+.fq-shared-file { color: var(--ui-warning); margin-inline-end: 4px; }
+.fq-edit-overlap {
+  color: var(--ui-warning);
+  padding: 6px 10px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--pane-line);
+}
+.fq-edit-overlap ul { list-style: none; padding: 0; margin: 0; max-height: 132px; overflow: auto; }
+.fq-edit-overlap li { margin-top: 5px; color: var(--quiet); }
+.fq-edit-overlap code { color: var(--ink); }
 .fq-subagent-status-dot {
   width: 6px;
   height: 6px;
@@ -4929,20 +4945,6 @@ body,
   margin-left: 12px;
   width: calc(100% - 12px);
 }
-.fq-project-start {
-  padding: 6px 0 12px;
-  color: var(--muted);
-  line-height: 1.6;
-}
-.fq-project-start h3 {
-  margin: 0 0 4px;
-  color: var(--text);
-  font-size: 14px;
-  font-weight: 500;
-}
-.fq-project-start p {
-  margin: 0 0 8px;
-}
 .fq-project-outputs {
   margin-top: 12px;
   border-top: 1px solid light-dark(#1525360c, #ffffff0c);
@@ -4966,27 +4968,6 @@ body,
   color: var(--muted);
   font-size: 10px;
   margin-top: 3px;
-}
-.fq-project-recents {
-  margin-top: 20px;
-  border-top: 1px solid light-dark(#15253610, #ffffff10);
-  padding-top: 16px;
-}
-.fq-project-recents button {
-  display: block;
-  width: 100%;
-  text-align: left;
-  background: transparent;
-  box-shadow: none;
-  border: 0;
-  padding: 9px 4px;
-  font-size: 12px;
-}
-.fq-project-recents small {
-  display: block;
-  font-size: 11px;
-  color: var(--muted);
-  margin-top: 4px;
 }
 .fq-editor-file-actions {
   position: relative;
@@ -8552,4 +8533,87 @@ body,
 .fq-background-project > header button { padding: 4px 6px; color: var(--mark); background: transparent; border: 0; box-shadow: none; }
 .fq-background-project > header button:first-child { flex: 1; min-width: 0; color: var(--ink); text-align: left; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fq-background-project > header button:hover { background: var(--wash); }
+.fq-background-project > header .fq-task-waiting { font-weight: 600; }
+.fq-task-scope { padding: 2px 6px 4px; color: var(--quiet); font-size: 12px; line-height: 1.6; }
+.fq-task-scope details { margin-top: 2px; }
+.fq-task-scope summary { cursor: pointer; width: fit-content; color: var(--ink); }
+.fq-task-scope ul { list-style: none; padding: 0 0 0 13px; margin: 2px 0; overflow-wrap: anywhere; }
 .fq-project-activity { margin-left: auto; color: var(--mark); white-space: nowrap; }
+
+/* Task center shares the Agent pane with the transcript and composer. */
+.fq-task-host:empty { display: none; }
+.fq-task-host {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 38%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid var(--pane-line);
+  background: var(--pane);
+}
+.fq-task-host .fq-subagent-dock-details { padding: 0 12px 6px; }
+.fq-task-host .fq-subagent-dock-details:focus-visible { outline-offset: -2px; }
+.fq-task-host .fq-subagent-dock-details > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 0;
+  color: var(--ink);
+  font-size: 12px;
+}
+.fq-task-host .fq-subagent-dock-details > header button {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  color: var(--quiet);
+  font-size: 16px;
+}
+.fq-task-host .fq-subagent-dock-details > header button:hover { background: var(--wash); }
+.fq-task-host .fq-background-project > header { flex-wrap: wrap; gap: 4px; }
+.fq-task-host .fq-background-project > header strong { margin-right: auto; }
+.fq-task-host .fq-background-project > header button:first-child { min-width: min(96px, 100%); }
+.fq-task-host .fq-background-project:last-child { border: 0; }
+.fq-agent-draft-meta .fq-agent-subagent-dock { min-width: 0; max-width: 100%; }
+.fq-agent-draft-meta .fq-subagent-indicator { max-width: 100%; }
+.fq-subagent-indicator > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fq-task-scope li > button {
+  display: block;
+  max-width: 100%;
+  padding: 3px 6px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  text-align: left;
+  color: var(--mark);
+  font: inherit;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.fq-task-scope li > button:hover:not(:disabled) { background: var(--wash); }
+
+.fq-task-history section { border-bottom: 1px solid var(--line); }
+.fq-task-history .fq-turn-toggle {
+  display: flex; width: 100%; text-align: left; justify-content: space-between;
+  gap: 12px; align-items: center; padding: 9px 10px; background: transparent;
+  border: 0; color: var(--ink); box-shadow: none; font-size: 13px;
+}
+.fq-turn-toggle > span:first-child { min-width: 0; }
+.fq-turn-toggle strong, .fq-turn-toggle small {
+  display: block; text-overflow: ellipsis; white-space: nowrap; overflow: hidden;
+}
+.fq-turn-toggle small, .fq-turn-toggle > span:last-child, .fq-turn-events time {
+  color: var(--quiet); font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.fq-task-history .fq-turn-toggle:is(:hover,[aria-expanded=true]) { background: var(--wash); }
+.fq-turn-events { padding: 6px 12px 12px; font-size: 12px; }
+.fq-turn-events ol { list-style: none; padding: 0 0 0 14px; border-inline-start: 1px solid var(--line); }
+.fq-turn-events li { padding-block: 3px; overflow-wrap: anywhere; }
+.fq-turn-events li span { margin-inline-start: 10px; color: var(--quiet); }
+.fq-turn-events time { float: right; }
+.fq-turn-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.fq-agent-history-dialog .fq-history-toolbar { flex-wrap: wrap; }
+.fq-agent-history-dialog .fq-history-toolbar nav { flex-wrap: wrap; }
+.fq-agent-history-dialog .fq-history-search { min-width: min(100%, 255px); }

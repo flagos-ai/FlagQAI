@@ -115,6 +115,9 @@ export interface ChannelProjectionDeps {
      * usage lands in the `idle` bucket.
      */
     pricingWindow?: (time: number) => PricingWindow;
+    /** Called once per admitted usage, after sequence deduplication. */
+    onUsage?: (usage: import('../protocol/agent/events.mjs').UsageDelta, model: string, peak: boolean, turn?: number) => void;
+    onProvider?: (provider: string) => void;
 }
 
 

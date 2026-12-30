@@ -16,6 +16,7 @@ export function contextUsage(
   return {
     used: validUsed ? used : undefined,
     capacity: validCapacity ? capacity : undefined,
+    remaining: validUsed && validCapacity ? Math.max(0, capacity - used) : undefined,
     percent,
     fill: percent === undefined ? undefined : Math.min(100, percent),
     sampled: reading?.source === "sample",

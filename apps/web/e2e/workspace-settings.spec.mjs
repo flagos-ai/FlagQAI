@@ -259,3 +259,42 @@ test("single Agent settings keep model entry and recovery available in a narrow 
   await expect(dialog.getByText("test-model", { exact: true })).toBeVisible();
   expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
+
+test("empty project sidebar keeps onboarding separate from file actions", async ({ page }, info) => {
+  await page.goto("/#model");
+  const explorer = page.locator(".fq-project-explorer");
+  const actions = explorer.locator(".fq-start-options button");
+  const guide = explorer.locator(".fq-welcome");
+  await expect(actions).toHaveText(["Open project", "Open remote folder"]);
+  await expect(guide.locator("img")).toHaveCount(0);
+  const button = name => page.getByRole("button", { name, exact: true });
+  for (const width of [1440, 1024]) {
+    await page.setViewportSize({ width, height: 640 });
+    await expect(guide).toBeVisible();
+    await expect.poll(() => explorer.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await expect.poll(() => guide.evaluate(el =>
+      el.parentElement.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom,
+    )).toBeLessThan(20);
+    const sidebar = page.locator(".fq-app > .fq-sidebar:not(.fq-agent-right)");
+    await sidebar.screenshot({ path: info.outputPath("sidebar-" + width + ".png") });
+    if (width === 1440) {
+      const edge = page.getByRole("separator", { name: "Resize left sidebar" });
+      await edge.press("Home");
+      await expect(edge).toHaveAttribute("aria-valuenow", "170");
+      await expect.poll(() => actions.evaluateAll(([local, remote]) =>
+        remote.offsetHeight <= local.offsetHeight,
+      )).toBe(true);
+      await sidebar.screenshot({ path: info.outputPath("sidebar-min.png") });
+      await button("Workspace settings").click();
+      await button("简体中文").click();
+      await button("深色").click();
+      await page.keyboard.press("Escape");
+      await expect(guide.getByRole("button", { name: "快速入门" })).toBeVisible();
+    }
+  }
+  await guide.getByRole("button", { name: "快速入门" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(button("关闭入门提示")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(guide).toHaveCount(0);
+});

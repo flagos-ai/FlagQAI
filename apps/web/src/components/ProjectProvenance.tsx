@@ -13,10 +13,10 @@ export function ProjectProvenance({
   if (!project) return null;
   const current = state.project?.id === project.id ? state.project : undefined;
   const entryDraft =
-    current?.snapshot_hash === project.disk_hash &&
+    (project.scope === "imports" || current?.snapshot_hash === project.disk_hash) &&
     project.disk_hash !== project.snapshot_hash;
   const changed =
-    current?.snapshot_hash &&
+    project.scope !== "imports" && current?.snapshot_hash &&
     !entryDraft &&
     current.snapshot_hash !== project.snapshot_hash;
   const drafts = state.projectTabs?.some(
@@ -38,6 +38,8 @@ export function ProjectProvenance({
             ? "This run includes an entry draft. Saved disk inputs differ from that snapshot."
             : drafts
               ? "Unsaved project drafts exist. This result belongs to the recorded input snapshot."
+              : project.scope === "imports"
+                ? "Entry and static local imports only. See recorded inputs."
               : current
                 ? "Project disk inputs match the recorded snapshot."
                 : "Saved project snapshot"}
