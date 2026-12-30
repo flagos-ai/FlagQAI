@@ -90,6 +90,31 @@ def decide(item, picks):
     return result
 
 
+def merge_later(base, disk, selected):
+    """Combine disjoint line edits against the same snapshot, never infer file identity."""
+    if selected == base:
+        return disk
+    if None in (base, disk, selected):
+        raise ProjectConflict('File created or deleted.')
+    edits = []
+    for source in (disk, selected):
+        lines = source.split('\n')
+        for a, b, c, d in change('', base, source)['ranges']:
+            edits.append((a, b, lines[c:d]))
+    edits.sort()
+    result = base.split('\n')
+    boundary = len(result) + 1
+    for a, b, lines in reversed(edits):
+        if b > boundary or a == boundary:
+            raise ProjectConflict('Overlapping edits.')
+        result[a:b] = lines
+        boundary = a
+    merged = '\n'.join(result)
+    if len(merged.encode()) > TEXT_LIMIT:
+        raise ProjectConflict('Merged file too large.')
+    return merged
+
+
 def initialize(db):
     db.execute('''CREATE TABLE IF NOT EXISTS chat_turns (
         project TEXT, session TEXT, message TEXT, stamp INTEGER, status TEXT,
@@ -168,9 +193,11 @@ def handle(control, project, data):
                        "(SELECT rowid FROM chat_turns WHERE project=? AND status!='pending' ORDER BY rowid DESC LIMIT 20)",
                        (project, project))
             return {}
-        if action not in ('turn-apply', 'turn-restore') or status == 'pending':
+        if action not in ('turn-apply', 'turn-restore', 'turn-undo') or status == 'pending':
             raise ValueError('Invalid review operation.')
-        if status != data.get('status') or status == 'restored' or (action == 'turn-apply' and status != 'review'):
+        if (status != data.get('status') or status == 'restored'
+                or (action == 'turn-apply' and status != 'review')
+                or (action == 'turn-undo' and status != 'reviewed')):
             raise ProjectConflict('Review changed. Reopen Changes.')
         sources = capture(control.projects, root)
         snapshot = unpack(blob)
@@ -179,13 +206,35 @@ def handle(control, project, data):
         picks = data.get('picks') if action == 'turn-apply' else [[False]*len(c['ranges']) for c in changes]
         if not isinstance(picks, list) or len(picks) != len(changes):
             raise ValueError('Review every file.')
+        if action == 'turn-undo':
+            picks = [[True]*len(c['ranges']) for c in changes]
         target = {}
+        conflicts = []
+        revisions = {}
         for i, item in enumerate(changes):
             path = item['path']
             expected = decide(item, prior[i]) if prior else item['after']
-            if sources.get(path) != expected:
+            disk = sources.get(path)
+            selected = decide(item, picks[i])
+            if isinstance(disk, dict):
                 raise ProjectConflict('Later edits detected in '+path+'. No files changed.')
-            target[path] = decide(item, picks[i])
+            revisions[path] = digest(disk.encode()) if disk is not None else None
+            target[path] = selected
+            if disk == expected:
+                continue
+            if data.get('compare') is not True:
+                raise ProjectConflict('Later edits detected in '+path+'. No files changed.')
+            conflict = dict(path=path, expected=expected, disk=disk)
+            try:
+                target[path] = merge_later(expected, disk, selected)
+                conflict['merged'] = target[path]
+            except ProjectConflict:
+                conflict['blocked'] = True
+            conflicts.append(conflict)
+        if 'revisions' in data and data['revisions'] != revisions:
+            raise ProjectConflict('Files changed again. Compare again before applying.')
+        if conflicts and ('revisions' not in data or any(c.get('blocked') for c in conflicts)):
+            return dict(conflicts=conflicts, revisions=revisions)
         paths = [p for p in target if sources.get(p) != target[p]]
         # Validate kept files too before the first write. Return their original
         # revisions to editors which have not observed the external edits yet.
@@ -206,7 +255,9 @@ def handle(control, project, data):
         for path, source in target.items():
             if source is None:
                 db.execute('DELETE FROM heads WHERE id=?', ('project:'+project+':'+path,))
-        state = 'restored' if action == 'turn-restore' else 'reviewed'
+        state = {'turn-restore': 'restored', 'turn-apply': 'reviewed', 'turn-undo': 'review'}[action]
+        if action == 'turn-undo':
+            picks = None
         db.execute('UPDATE chat_turns SET status=?,contents=?'+where,
                    (state, pack(dict(changes=changes, picks=picks)), *key))
         return dict(files=written, status=state, changes=changes, picks=picks)

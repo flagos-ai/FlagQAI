@@ -11,6 +11,7 @@ import { sourceControlRequest as request } from "../api/source-control";
 import { projectsAPI } from "../api/projects";
 import { checkpointProject, projectDirty } from "../state/project-workspace";
 import { reviewBlocks } from "../state/code-diff";
+import { CodeDiff } from "./CodeDiff";
 import { ChangeBlocks } from "./ChangeBlocks";
 type FileChange = {
   path: string;
@@ -21,6 +22,17 @@ type FileChange = {
   ranges: [number, number, number, number][];
 };
 type Review = { status: string; changes: FileChange[]; picks?: boolean[][] };
+type Operation = "turn-apply" | "turn-restore" | "turn-undo";
+type Comparison = {
+  revisions: Record<string, string | null>;
+  conflicts: {
+    path: string;
+    expected: string | null;
+    disk: string | null;
+    merged?: string | null;
+    blocked?: boolean;
+  }[];
+};
 type Result = Review & {
   files: (
     | (Extract<WorkspaceAction, { type: "disk-reviewed" }>["files"][number] & {
@@ -59,6 +71,7 @@ export function TurnChanges({
   const [review, setReview] = useState<Review>();
   const [index, select] = useState(0);
   const [choices, set] = useState<Record<number, boolean>[]>([]);
+  const [comparison, compare] = useState<Comparison & { action: Operation }>();
   const [busy, wait] = useState(false);
   const [error, fail] = useState("");
   const drafts = changes.drafts.current;
@@ -125,23 +138,30 @@ export function TurnChanges({
     (n, f, i) => n + f.ranges.length - Object.keys(choices[i] ?? {}).length,
     0,
   );
-  async function apply(restore: boolean) {
+  async function apply(action: Operation) {
     if (!review || locked) return;
     confirm(false);
     wait(true);
     fail("");
     try {
-      const result = await request<Result>(
+      const result = await request<Result | Comparison>(
         project.id,
-        restore ? "turn-restore" : "turn-apply",
+        action,
         {
           ...params,
           status: review.status,
+          compare: true,
+          revisions: comparison?.revisions,
           picks: files.map((f, i) =>
             f.ranges.map((_, j) => choices[i][j] ?? true),
           ),
         },
       );
+      if ("conflicts" in result) {
+        compare({ ...result, action });
+        return;
+      }
+      compare(undefined);
       show(result);
       changes.reload();
       dispatch({
@@ -155,6 +175,7 @@ export function TurnChanges({
       const tree = await projectsAPI.tree(project.id);
       dispatch({ type: "project-select", project: tree, refresh: true });
     } catch (e) {
+      compare(undefined);
       fail((e as Error).message);
     } finally {
       wait(false);
@@ -184,7 +205,38 @@ export function TurnChanges({
         </button>
       </header>
       {!review && !error && <div role="status">{cn ? "加载中…" : "Loading…"}</div>}
-      {file && (
+      {comparison ? (
+        <>
+          <div className="te-source" onKeyDown={e => {
+            if (e.key === "Escape" && !busy) { e.stopPropagation(); compare(undefined); }
+          }}>
+            {comparison.conflicts.map(c => (
+              <section key={c.path}>
+                <strong>{c.path}</strong>
+                <CodeDiff before={c.expected ?? ""} after={c.disk ?? ""} language="plain"
+                  beforeLabel={cn ? "审查版本" : "Expected"} afterLabel={cn ? "磁盘版本" : "On disk"} />
+                {c.blocked ? (
+                  <p>{cn ? "冲突无法自动合并" : "Cannot merge safely"}</p>
+                ) : c.merged !== c.disk && (
+                  <CodeDiff before={c.disk ?? ""} after={c.merged ?? ""} language="plain"
+                    beforeLabel={cn ? "磁盘版本" : "On disk"} afterLabel={cn ? "合并后" : "Merged"} />
+                )}
+              </section>
+            ))}
+          </div>
+          <footer onKeyDown={e => {
+            if (e.key === "Escape" && !busy) { e.stopPropagation(); compare(undefined); }
+          }}>
+            <span role="alert">{cn ? "检测到后续修改，尚未写入" : "Later edits detected. No files changed."}</span>
+            <button autoFocus disabled={busy} onClick={() => compare(undefined)}>{tr("Cancel")}</button>
+            {!comparison.conflicts.some(c => c.blocked) && (
+              <button className="primary" disabled={locked} onClick={() => void apply(comparison.action)}>
+                {cn ? "合并并应用" : "Merge and apply"}
+              </button>
+            )}
+          </footer>
+        </>
+      ) : file && (
         <>
           <div className="turn-files">
             <nav aria-label={cn ? "更改的文件" : "Changed files"}>
@@ -280,7 +332,7 @@ export function TurnChanges({
                     : `Restore all ${files.length} files? Files created during this turn will be removed.`}
                 </span>
                 <button autoFocus onClick={() => confirm(false)}>{tr("Cancel")}</button>
-                <button disabled={locked} onClick={() => void apply(true)}>
+                <button disabled={locked} onClick={() => void apply("turn-restore")}>
                   {cn ? "还原文件" : "Restore files"}
                 </button>
               </>
@@ -299,13 +351,18 @@ export function TurnChanges({
                           ? cn ? "已还原 · 原始差异" : "Restored · Original diff"
                           : cn ? "已审阅 · 原始差异" : "Reviewed · Original diff"}
                 </span>
+                {review?.status === "reviewed" && (
+                  <button disabled={locked} onClick={() => void apply("turn-undo")}>
+                    {cn ? "撤销审查" : "Undo review"}
+                  </button>
+                )}
                 {review?.status !== "restored" && (
                   <button disabled={locked} onClick={() => confirm(true)}>
                     {cn ? "还原本轮" : "Restore turn"}
                   </button>
                 )}
                 {editable && (
-                  <button className="primary" disabled={locked} onClick={() => void apply(false)}>
+                  <button className="primary" disabled={locked} onClick={() => void apply("turn-apply")}>
                     {choices.some((c) => Object.values(c).includes(false))
                       ? cn ? "应用决定" : "Apply decisions"
                       : cn ? "保留全部" : "Keep all"}

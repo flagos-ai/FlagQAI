@@ -384,3 +384,46 @@ class ControlTest(TestCase):
             self.run_control('turn-finish', **data)
         self.assertEqual(self.run_control('turn-list', **data)['turns'], [])
         self.assertEqual(self.a.read_text(), 'edited')
+
+    def test_review_merge_requires_fresh_confirmation_and_undo_preserves_later_edits(self):
+        data = dict(session='session', message='merge', status='review', compare=True)
+        self.a.write_text('first\ncontext\nlast')
+        self.run_control('turn-begin', **data)
+        self.a.write_text('agent\ncontext\nlast')
+        self.b.write_text('agent b')
+        self.run_control('turn-finish', **data)
+        self.a.write_text('agent\ncontext\nlocal')
+        data['picks'] = [[False], [False]]
+        preview = self.run_control('turn-apply', **data)
+        self.assertEqual(preview['conflicts'][0]['merged'], 'first\ncontext\nlocal')
+        self.assertEqual(self.b.read_text(), 'agent b')
+        self.a.write_text('agent\ncontext\nnewer')
+        with self.assertRaises(ProjectConflict):
+            self.run_control('turn-apply', revisions=preview['revisions'], **data)
+        self.assertEqual(self.b.read_text(), 'agent b')
+        preview = self.run_control('turn-apply', **data)
+        self.run_control('turn-apply', revisions=preview['revisions'], **data)
+        self.assertEqual(self.a.read_text(), 'first\ncontext\nnewer')
+        self.assertEqual(self.b.read_text(), 'old b')
+        data['status'] = 'reviewed'
+        preview = self.run_control('turn-undo', **data)
+        result = self.run_control('turn-undo', revisions=preview['revisions'], **data)
+        self.assertEqual(result['status'], 'review')
+        self.assertEqual(self.a.read_text(), 'agent\ncontext\nnewer')
+        self.assertEqual(self.b.read_text(), 'agent b')
+        with self.assertRaises(ProjectConflict):
+            self.run_control('turn-undo', **data)
+
+    def test_review_blocks_conflicting_hunks_even_with_confirmation(self):
+        data = dict(session='session', message='conflict', status='review', compare=True)
+        self.run_control('turn-begin', **data)
+        self.a.write_text('agent')
+        self.b.write_text('agent b')
+        self.run_control('turn-finish', **data)
+        self.a.write_text('local')
+        preview = self.run_control('turn-restore', **data)
+        self.assertTrue(preview['conflicts'][0]['blocked'])
+        result = self.run_control('turn-restore', revisions=preview['revisions'], **data)
+        self.assertTrue(result['conflicts'][0]['blocked'])
+        self.assertEqual(self.a.read_text(), 'local')
+        self.assertEqual(self.b.read_text(), 'agent b')
