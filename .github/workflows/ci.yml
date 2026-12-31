@@ -31,7 +31,7 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: pnpm
           cache-dependency-path: apps/cli/pnpm-lock.yaml
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           # Let setup-python resolve a patch available on the runner image.
           python-version: '3.11'
