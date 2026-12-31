@@ -62,7 +62,7 @@ jobs:
       PYTHONPATH: ${{ github.workspace }}/.ci-flagquantum-sdk
       FQ_LOCAL_PYTHON: python3
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: ./.github/actions/web-acceptance
