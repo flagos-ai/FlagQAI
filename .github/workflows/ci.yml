@@ -90,7 +90,7 @@ jobs:
       - run: pnpm --dir apps/cli run verify:package
       - name: Inventory release candidate files
         run: node docs/releases/release-file-inventory.mjs --out "${{ runner.temp }}/release-file-inventory.json"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: release-file-inventory-${{ matrix.os }}-node-${{ matrix.node }}
