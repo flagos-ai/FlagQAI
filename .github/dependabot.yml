@@ -12,6 +12,12 @@ updates:
     directory: "/apps/cli"
     schedule:
       interval: "weekly"
+    # The @deepseek-ai/dsh-* runtime cohort is version-pinned as a whole
+    # (0.2.1-rc.2 peer lines). Dependabot updating a single member breaks
+    # the cohort (see PRs #153/#154/#155); upgrades are done manually.
+    ignore:
+      - dependency-name: "@deepseek-ai/*"
+      - dependency-name: "@deepseek-ai/schemastery"
   - package-ecosystem: "npm"
     directory: "/apps/cli/standalone"
     schedule:
