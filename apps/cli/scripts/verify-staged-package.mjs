@@ -46,7 +46,7 @@ try {
   if (runtimePins.error || runtimePins.status !== 0) throw new Error('Staged CLI package is missing the managed Harness peer pins')
   assert.equal(JSON.parse(runtimePins.stdout)['@deepseek-ai/dsh-scope'], '0.2.1-rc.2', 'installed profile must use the validated Harness cohort')
   assert.equal(stagedManifest.scripts.prepare, undefined, 'staged package must not require source-only prepare')
-  assert.equal(stagedManifest.optionalDependencies.sharp, '0.35.4', 'image support must retain the reviewed optional sharp version')
+  assert.equal(stagedManifest.optionalDependencies.sharp, '0.35.6', 'image support must retain the reviewed optional sharp version')
   assert.ok(!stagedManifest.bundledDependencies.includes('sharp'), 'sharp must be installed from the registry, not bundled')
   assert.ok(!stagedManifest.bundledDependencies.some(name => name.startsWith('@img/')), '@img binaries must not be bundled')
   const notices = spawnSync('tar', ['-xOzf', report.path, 'package/OPEN_SOURCE_NOTICES.md'], { encoding: 'utf8' })
@@ -56,11 +56,11 @@ try {
   if (readme.error || readme.status !== 0) throw new Error('Staged CLI package is missing its user README')
   assert.doesNotMatch(readme.stdout, privateReviewLink, 'Staged CLI README depends on a private review link')
   for (const source of [
-    'sharp@0.35.4',
-    '@img/sharp-wasm32@0.35.4',
-    'github.com/lovell/sharp/tree/v0.35.4',
-    'github.com/lovell/sharp-libvips/tree/v1.3.3',
-    'github.com/lovell/sharp-libvips/blob/v1.3.3/THIRD-PARTY-NOTICES.md',
+    'sharp@0.35.6',
+    '@img/sharp-wasm32@0.35.6',
+    'github.com/lovell/sharp/tree/v0.35.6',
+    'github.com/lovell/sharp-libvips/tree/v1.3.5',
+    'github.com/lovell/sharp-libvips/blob/v1.3.5/THIRD-PARTY-NOTICES.md',
   ]) assert.ok(notices.stdout.includes(source), `Staged notices omit optional image dependency source: ${source}`)
   const quantumPreflight = spawnSync('tar', ['-xOzf', report.path, 'package/bin/quantum-preflight.js'], { encoding: 'utf8' })
   if (quantumPreflight.error || quantumPreflight.status !== 0) throw new Error('Staged CLI package is missing the quantum preflight')
