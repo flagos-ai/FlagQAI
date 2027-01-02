@@ -45,20 +45,20 @@ notice does not grant rights to that source or to the excluded assets.
 
 ## Optional image-processing dependency
 
-The CLI declares `sharp@0.35.4` as an optional registry dependency to preserve
+The CLI declares `sharp@0.35.6` as an optional registry dependency to preserve
 terminal image handling. The FlagQAI CLI tarball does not bundle `sharp` or
 `@img/*` packages; npm may install platform-specific prebuilt packages
 separately. The pinned sharp source and its license are at
-https://github.com/lovell/sharp/tree/v0.35.4 and
-https://github.com/lovell/sharp/blob/v0.35.4/LICENSE.
+https://github.com/lovell/sharp/tree/v0.35.6 and
+https://github.com/lovell/sharp/blob/v0.35.6/LICENSE.
 
 Installed packages observed in the release inventory include
-`@img/sharp-libvips-<platform>@1.3.3` and, on Linux,
-`@img/sharp-wasm32@0.35.4`. The corresponding upstream source,
+`@img/sharp-libvips-<platform>@1.3.5` and, on Linux,
+`@img/sharp-wasm32@0.35.6`. The corresponding upstream source,
 build scripts, license and third-party notices are at
-https://github.com/lovell/sharp-libvips/tree/v1.3.3,
-https://github.com/lovell/sharp-libvips/blob/v1.3.3/LICENSE and
-https://github.com/lovell/sharp-libvips/blob/v1.3.3/THIRD-PARTY-NOTICES.md.
+https://github.com/lovell/sharp-libvips/tree/v1.3.5,
+https://github.com/lovell/sharp-libvips/blob/v1.3.5/LICENSE and
+https://github.com/lovell/sharp-libvips/blob/v1.3.5/THIRD-PARTY-NOTICES.md.
 The prebuilt package's README contains a licensing summary, but the exact
 installed binaries and applicable redistribution obligations still require
 review. The development inventory records platform-specific installed-package
